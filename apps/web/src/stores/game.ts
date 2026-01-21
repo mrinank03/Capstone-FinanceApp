@@ -1,0 +1,59 @@
+/**
+ * Game Store - Player state and actions
+ */
+
+import { create } from 'zustand';
+import { api } from '../services/api';
+
+interface GameState {
+    simTime: string;
+    cash: number;
+    netWorth: number;
+    monthlyIncome: number;
+    xp: number;
+    level: number;
+    hearts: number;
+    quizStreak: number;
+    activeDays: number;
+}
+
+interface GameStore {
+    gameState: GameState | null;
+    isLoading: boolean;
+    error: string | null;
+
+    // Actions
+    fetchGameState: () => Promise<void>;
+    refreshGameState: () => Promise<void>;
+}
+
+export const useGameStore = create<GameStore>((set) => ({
+    gameState: null,
+    isLoading: false,
+    error: null,
+
+    fetchGameState: async () => {
+        try {
+            set({ isLoading: true, error: null });
+            const response = await api.get('/api/user/me');
+            set({
+                gameState: response.data.data.gameState,
+                isLoading: false
+            });
+        } catch (error: any) {
+            set({
+                error: error.response?.data?.error || 'Failed to fetch game state',
+                isLoading: false
+            });
+        }
+    },
+
+    refreshGameState: async () => {
+        try {
+            const response = await api.get('/api/user/me');
+            set({ gameState: response.data.data.gameState });
+        } catch (error) {
+            // Silently fail on refresh
+        }
+    },
+}));

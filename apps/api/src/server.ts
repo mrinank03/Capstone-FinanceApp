@@ -1,0 +1,127 @@
+/**
+ * FinCraft API Server
+ * 
+ * Main Express server with all middleware and routes.
+ */
+
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+
+// Routes
+import authRoutes from './routes/auth';
+import userRoutes from './routes/user';
+import portfolioRoutes from './routes/portfolio';
+import investRoutes from './routes/invest';
+import shopRoutes from './routes/shop';
+import quizRoutes from './routes/quiz';
+import feedbackRoutes from './routes/feedback';
+import eventsRoutes from './routes/events';
+import simRoutes from './routes/simulation';
+
+// Middleware
+import { errorHandler } from './middleware/error-handler';
+import { requestLogger } from './middleware/request-logger';
+
+const app = express();
+const PORT = process.env.API_PORT || 3001;
+
+// ===========================================
+// GLOBAL MIDDLEWARE
+// ===========================================
+
+// Security headers
+app.use(helmet());
+
+// CORS configuration
+app.use(cors({
+    origin: process.env.WEB_URL || 'http://localhost:5173',
+    credentials: true,
+}));
+
+// Parse JSON bodies
+app.use(express.json({ limit: '10kb' }));
+
+// Parse cookies
+app.use(cookieParser());
+
+// Request logging
+app.use(requestLogger);
+
+// Rate limiting
+const limiter = rateLimit({
+    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000'), // 15 minutes
+    max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100'),
+    message: { success: false, error: 'Too many requests, please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+app.use('/api', limiter);
+
+// ===========================================
+// HEALTH CHECK
+// ===========================================
+
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        version: process.env.npm_package_version || '0.1.0',
+    });
+});
+
+app.get('/api/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        services: {
+            database: 'ok', // TODO: Actual health check
+            redis: 'ok',    // TODO: Actual health check
+        },
+    });
+});
+
+// ===========================================
+// API ROUTES
+// ===========================================
+
+app.use('/api/auth', authRoutes);
+app.use('/api/user', userRoutes);
+app.use('/api/portfolio', portfolioRoutes);
+app.use('/api/invest', investRoutes);
+app.use('/api/shop', shopRoutes);
+app.use('/api/quiz', quizRoutes);
+app.use('/api/feedback', feedbackRoutes);
+app.use('/api/events', eventsRoutes);
+app.use('/api/sim', simRoutes);
+
+// ===========================================
+// ERROR HANDLING
+// ===========================================
+
+// 404 handler
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        error: 'Endpoint not found',
+        path: req.path,
+    });
+});
+
+// Global error handler
+app.use(errorHandler);
+
+// ===========================================
+// SERVER START
+// ===========================================
+
+app.listen(PORT, () => {
+    console.log(`🚀 FinCraft API running on http://localhost:${PORT}`);
+    console.log(`📖 Health check: http://localhost:${PORT}/health`);
+    console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+});
+
+export default app;

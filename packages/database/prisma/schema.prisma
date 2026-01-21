@@ -1,0 +1,351 @@
+// Complete Prisma schema for FinCraft gamified finance simulation
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ===========================================
+// USER & AUTHENTICATION
+// ===========================================
+
+enum UserRole {
+  child
+  parent
+}
+
+enum AgeBracket {
+  age_8_11   @map("8-11")
+  age_12_14  @map("12-14")
+  age_15_17  @map("15-17")
+  age_18_plus @map("18+")
+}
+
+model User {
+  id            String      @id @default(auto()) @map("_id") @db.ObjectId
+  email         String      @unique
+  passwordHash  String
+  displayName   String
+  role          UserRole
+  parentId      String?     @db.ObjectId
+  parent        User?       @relation("ParentChild", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children      User[]      @relation("ParentChild")
+  ageBracket    AgeBracket
+  seed          String      // Deterministic RNG seed
+  consentGiven  Boolean     @default(false)
+  consentAt     DateTime?
+  consentMethod String?     // "email" | "inperson" | "other"
+  timezone      String      @default("UTC")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relations
+  gameState         GameState?
+  transactions      Transaction[]
+  investments       Investment[]
+  inventory         Inventory[]
+  occurredEvents    OccurredEvent[]
+  feedbackRequests  FeedbackRequest[]
+  quizAttempts      QuizAttempt[]
+}
+
+// ===========================================
+// GAME STATE (Snapshot)
+// ===========================================
+
+model GameState {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String    @unique @db.ObjectId
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Simulation time
+  simTime         DateTime  @default(now())
+  
+  // Finances (all in coins - integer)
+  cash            Int       @default(100000) // Starting cash: 1000.00 coins
+  netWorth        Int       @default(100000)
+  monthlyIncome   Int       @default(30000)  // Base salary: 300.00 coins/month
+  
+  // Progression
+  xp              Int       @default(0)
+  level           Int       @default(1)
+  
+  // Quiz mechanics
+  hearts          Int       @default(7)  // Reset daily
+  lastHeartsReset DateTime  @default(now())
+  lastQuizAt      DateTime?
+  quizStreak      Int       @default(0)
+  
+  // Engagement tracking
+  activeDays      Int       @default(0)
+  lastActiveDate  DateTime?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// ===========================================
+// IMMUTABLE TRANSACTION LEDGER
+// ===========================================
+
+enum TransactionType {
+  income
+  expense
+  invest_buy
+  invest_sell
+  dividend
+  interest
+  fd_deposit
+  fd_withdraw
+  fd_maturity
+  shop_purchase
+  event_cost
+  event_reward
+  loan
+  loan_repay
+  fee
+  refund
+  quiz_reward
+}
+
+model Transaction {
+  id            String          @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String          @db.ObjectId
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  timestamp     DateTime        @default(now())
+  type          TransactionType
+  amount        Int             // Positive = credit, Negative = debit (in coins)
+  balanceAfter  Int             // Cash balance after this transaction
+  
+  // Metadata for different transaction types
+  description   String?
+  assetId       String?         @db.ObjectId
+  eventId       String?         @db.ObjectId
+  investmentId  String?         @db.ObjectId
+  itemId        String?         @db.ObjectId
+  
+  @@index([userId, timestamp])
+}
+
+// ===========================================
+// INVESTMENTS
+// ===========================================
+
+model Asset {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  symbol        String    @unique
+  name          String
+  category      String    // "stock" | "fd"
+  
+  // Current state
+  currentPrice  Int       // In coins (for stocks)
+  
+  // GBM parameters (for stocks)
+  drift         Float     @default(0.08)   // Annual expected return (mu)
+  volatility    Float     @default(0.25)   // Annual volatility (sigma)
+  
+  // FD parameters
+  apy           Float?    // Annual percentage yield
+  minTerm       Int?      // Minimum term in months
+  
+  // Metadata
+  description   String?
+  riskLevel     String    @default("medium") // "low" | "medium" | "high"
+  isActive      Boolean   @default(true)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  investments   Investment[]
+  priceHistory  PriceHistory[]
+}
+
+model PriceHistory {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  assetId   String   @db.ObjectId
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  price     Int
+  timestamp DateTime @default(now())
+  
+  @@index([assetId, timestamp])
+}
+
+model Investment {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assetId       String    @db.ObjectId
+  asset         Asset     @relation(fields: [assetId], references: [id])
+  
+  // For stocks
+  quantity      Float     @default(0)  // Fractional shares up to 4 decimals
+  avgPrice      Int       @default(0)  // Average purchase price
+  
+  // For FDs
+  principal     Int?
+  termMonths    Int?
+  startDate     DateTime?
+  maturityDate  DateTime?
+  lockedUntil   DateTime?
+  isMatured     Boolean   @default(false)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@unique([userId, assetId])
+}
+
+// ===========================================
+// SHOP & INVENTORY
+// ===========================================
+
+enum ItemCategory {
+  avatar
+  accessory
+  background
+  badge
+  property  // Unlocks passive income
+  boost     // Temporary multipliers
+}
+
+model ShopItem {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  name        String       @unique
+  description String
+  price       Int          // In coins
+  category    ItemCategory
+  xpReward    Int          @default(0)
+  
+  // Unlock requirements
+  minLevel    Int          @default(1)
+  
+  // For property items (passive income)
+  passiveIncome Int?       // Monthly income this generates
+  
+  // Visual
+  imageUrl    String?
+  
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  
+  inventory   Inventory[]
+}
+
+model Inventory {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String    @db.ObjectId
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId      String    @db.ObjectId
+  item        ShopItem  @relation(fields: [itemId], references: [id])
+  unlockedAt  DateTime  @default(now())
+  isEquipped  Boolean   @default(false)
+  
+  @@unique([userId, itemId])
+}
+
+// ===========================================
+// RANDOM EVENTS
+// ===========================================
+
+enum EventSeverity {
+  minor
+  moderate
+  major
+  catastrophic
+}
+
+model EventDefinition {
+  id                  String        @id @default(auto()) @map("_id") @db.ObjectId
+  name                String        @unique
+  description         String
+  monthlyProbability  Float         // 0.0 to 1.0
+  severity            EventSeverity
+  
+  // Impact distribution
+  impactType          String        // "fixed" | "uniform" | "normal" | "percentage"
+  impactMin           Int?          // Min cost/reward
+  impactMax           Int?          // Max cost/reward
+  impactMean          Int?          // For normal distribution
+  impactStdDev        Int?          // For normal distribution
+  impactPercentage    Float?        // For percentage-based impacts
+  
+  // Whether it's a cost or reward
+  isNegative          Boolean       @default(true)
+  
+  // Tags for filtering
+  tags                String[]
+  
+  occurredEvents      OccurredEvent[]
+}
+
+model OccurredEvent {
+  id            String          @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String          @db.ObjectId
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  definitionId  String          @db.ObjectId
+  definition    EventDefinition @relation(fields: [definitionId], references: [id])
+  
+  occurredAt    DateTime        @default(now())
+  impact        Int             // Actual impact (negative = cost)
+  wasHandled    Boolean         @default(true)
+  
+  @@index([userId, occurredAt])
+}
+
+// ===========================================
+// QUIZZES
+// ===========================================
+
+model QuizAttempt {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String    @db.ObjectId
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  questions       Json      // Array of questions asked
+  answers         Json      // Array of user's answers
+  correctAnswers  Int
+  totalQuestions  Int
+  heartsLost      Int       @default(0)
+  rewardEarned    Int       @default(0)
+  
+  completedAt     DateTime  @default(now())
+  
+  @@index([userId, completedAt])
+}
+
+// ===========================================
+// AI FEEDBACK AUDIT
+// ===========================================
+
+model FeedbackRequest {
+  id                    String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId                String    @db.ObjectId
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Anonymized data
+  userHash              String    // Hashed user ID
+  contextHash           String    // Hash of the context for caching
+  sanitizedContext      Json      // The context sent to AI (no PII)
+  
+  // Rule-based output (always computed)
+  ruleBasedOutput       Json
+  
+  // Gemini interaction (optional)
+  geminiPrompt          String?
+  geminiResponse        Json?
+  geminiLatencyMs       Int?
+  usedFallback          Boolean   @default(false)
+  
+  // Final output sent to user
+  finalOutput           Json
+  
+  createdAt             DateTime  @default(now())
+  
+  @@index([userId, createdAt])
+  @@index([contextHash])
+}

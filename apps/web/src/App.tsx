@@ -1,0 +1,69 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuthStore } from './stores/auth';
+
+// Pages
+import Login from './pages/Login';
+import Register from './pages/Register';
+import Dashboard from './pages/Dashboard';
+import Portfolio from './pages/Portfolio';
+import Shop from './pages/Shop';
+import Quiz from './pages/Quiz';
+import Feedback from './pages/Feedback';
+import Events from './pages/Events';
+import ParentDashboard from './pages/ParentDashboard';
+
+// Layout
+import Layout from './components/Layout';
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+    const { user, isLoading } = useAuthStore();
+
+    if (isLoading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900">
+                <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
+            </div>
+        );
+    }
+
+    if (!user) {
+        return <Navigate to="/login" replace />;
+    }
+
+    return <>{children}</>;
+}
+
+function App() {
+    return (
+        <BrowserRouter>
+            <Routes>
+                {/* Public routes */}
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+
+                {/* Protected routes */}
+                <Route
+                    path="/"
+                    element={
+                        <ProtectedRoute>
+                            <Layout />
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route index element={<Dashboard />} />
+                    <Route path="parent" element={<ParentDashboard />} />
+                    <Route path="portfolio" element={<Portfolio />} />
+                    <Route path="shop" element={<Shop />} />
+                    <Route path="quiz" element={<Quiz />} />
+                    <Route path="feedback" element={<Feedback />} />
+                    <Route path="events" element={<Events />} />
+                </Route>
+
+                {/* Fallback */}
+                <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+        </BrowserRouter>
+    );
+}
+
+export default App;

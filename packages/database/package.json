@@ -1,0 +1,23 @@
+{
+    "name": "@fincraft/database",
+    "version": "0.1.0",
+    "private": true,
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "scripts": {
+        "build": "tsc",
+        "dev": "tsc --watch",
+        "generate": "prisma generate",
+        "push": "prisma db push",
+        "studio": "prisma studio",
+        "lint": "eslint src/",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@prisma/client": "^5.8.0"
+    },
+    "devDependencies": {
+        "prisma": "^5.8.0",
+        "typescript": "^5.3.0"
+    }
+}

@@ -1,0 +1,23 @@
+{
+    "name": "@fincraft/worker",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "build": "tsc",
+        "start": "node dist/index.js",
+        "lint": "eslint src/",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@fincraft/database": "*",
+        "@fincraft/shared": "*",
+        "@fincraft/simulation": "*",
+        "dotenv": "^16.3.1",
+        "ioredis": "^5.3.2"
+    },
+    "devDependencies": {
+        "tsx": "^4.7.0",
+        "typescript": "^5.3.0"
+    }
+}
