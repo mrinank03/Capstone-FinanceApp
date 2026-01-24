@@ -4,7 +4,11 @@
  * Runs simulation ticks, processes events, and handles scheduled tasks.
  */
 
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env from project root
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 import { prisma } from '@fincraft/database';
 import { GAME_CONFIG } from '@fincraft/shared';
 import { createRNG, gbmStep, calculateMonthlyInterest, generateEvents } from '@fincraft/simulation';

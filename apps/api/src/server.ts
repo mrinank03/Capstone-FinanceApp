@@ -4,7 +4,11 @@
  * Main Express server with all middleware and routes.
  */
 
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env from project root
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -59,7 +63,10 @@ const limiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
 });
-app.use('/api', limiter);
+
+if (process.env.NODE_ENV === 'production') {
+    app.use('/api', limiter);
+}
 
 // ===========================================
 // HEALTH CHECK

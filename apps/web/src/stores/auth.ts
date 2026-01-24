@@ -58,7 +58,11 @@ export const useAuthStore = create<AuthState>((set) => ({
     register: async (data) => {
         try {
             set({ isLoading: true, error: null });
-            const response = await api.post('/api/auth/register', data);
+            const payload = {
+                ...data,
+                parentEmail: data.parentEmail || undefined,
+            };
+            const response = await api.post('/api/auth/register', payload);
             set({ user: response.data.user, isLoading: false });
         } catch (error: any) {
             set({

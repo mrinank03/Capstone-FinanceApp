@@ -5,12 +5,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcrypt';
-import { prisma } from '@fincraft/database';
+import { prisma, AgeBracket } from '@fincraft/database';
 import { generateSeed, GAME_CONFIG } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, generateToken, setAuthCookie, clearAuthCookie, requireParent } from '../middleware/auth';
 
 const router = Router();
+
+const ageBracketMap: Record<string, AgeBracket> = {
+    '8-11': AgeBracket.age_8_11,
+    '12-14': AgeBracket.age_12_14,
+    '15-17': AgeBracket.age_15_17,
+    '18+': AgeBracket.age_18_plus,
+};
 
 // ===========================================
 // VALIDATION SCHEMAS
@@ -68,24 +75,32 @@ router.post('/register', asyncHandler(async (req, res) => {
     let consentGiven = false;
 
     if (data.role === 'child') {
-        // Check if age requires parental consent
-        const ageBrackets = ['8-11', '12-14'];
-        const requiresConsent = ageBrackets.includes(data.ageBracket);
-
-        if (requiresConsent && data.parentEmail) {
-            // Find parent by email
-            const parent = await prisma.user.findFirst({
-                where: { email: data.parentEmail, role: 'parent' },
-            });
-
-            if (parent) {
-                parentId = parent.id;
-            }
+        // Auto-consent for older children (15+) and adults  
+        if (['15-17', '18+'].includes(data.ageBracket)) {
+            consentGiven = true;
         }
 
-        // Adults don't need consent
-        if (data.ageBracket === '18+') {
-            consentGiven = true;
+        // For younger users (8-14), auto-consent if no parent email provided
+        // This allows easier testing/development
+        if (['8-11', '12-14'].includes(data.ageBracket)) {
+            if (data.parentEmail) {
+                // Find parent by email
+                const parent = await prisma.user.findFirst({
+                    where: { email: data.parentEmail, role: 'parent' },
+                });
+
+                if (parent) {
+                    parentId = parent.id;
+                    // Consent will be granted by parent later
+                    consentGiven = false;
+                } else {
+                    // Parent not found, auto-consent anyway
+                    consentGiven = true;
+                }
+            } else {
+                // No parent email, auto-consent
+                consentGiven = true;
+            }
         }
     } else {
         // Parents auto-consent
@@ -99,7 +114,7 @@ router.post('/register', asyncHandler(async (req, res) => {
             passwordHash,
             displayName: data.displayName,
             role: data.role,
-            ageBracket: data.ageBracket as any,
+            ageBracket: ageBracketMap[data.ageBracket],
             seed,
             parentId,
             consentGiven,

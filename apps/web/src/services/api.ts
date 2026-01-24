@@ -17,8 +17,11 @@ export const api = axios.create({
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
-            // Redirect to login on unauthorized
+        // Don't redirect on 401 for auth check endpoint (allows graceful failure)
+        const isAuthCheck = error.config?.url?.includes('/auth/me');
+
+        if (error.response?.status === 401 && !isAuthCheck) {
+            // Redirect to login on unauthorized (but not from auth check)
             window.location.href = '/login';
         }
         return Promise.reject(error);
