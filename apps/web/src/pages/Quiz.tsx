@@ -21,6 +21,12 @@ interface QuizResult {
     heartsLost: number;
     heartsRemaining: number;
     rewardEarned: number;
+    xpEarned: number;
+    xpBreakdown: {
+        baseXP: number;
+        perfectScoreBonus: number;
+        streakBonus: number;
+    };
     results: { questionId: string; isCorrect: boolean; correctAnswer: number }[];
 }
 
@@ -135,13 +141,36 @@ export default function Quiz() {
                         </div>
                     )}
 
+                    {/* XP Earned */}
+                    {result.xpEarned > 0 && (
+                        <div className="bg-primary-50 dark:bg-primary-900/30 rounded-xl p-4 mb-4">
+                            <div className="flex items-center justify-center gap-2 mb-2">
+                                <Zap className="w-5 h-5 text-primary-600 dark:text-primary-400 fill-primary-600 dark:fill-primary-400" />
+                                <span className="text-primary-700 dark:text-primary-300 font-bold text-lg">
+                                    +{result.xpEarned} XP Earned!
+                                </span>
+                            </div>
+                            <div className="text-xs text-primary-600 dark:text-primary-400 space-y-1">
+                                {result.xpBreakdown.baseXP > 0 && (
+                                    <div>Base XP: +{result.xpBreakdown.baseXP}</div>
+                                )}
+                                {result.xpBreakdown.perfectScoreBonus > 0 && (
+                                    <div className="font-semibold">Perfect Score Bonus: +{result.xpBreakdown.perfectScoreBonus}</div>
+                                )}
+                                {result.xpBreakdown.streakBonus > 0 && (
+                                    <div className="font-semibold">Streak Bonus: +{result.xpBreakdown.streakBonus}</div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="flex items-center justify-center gap-1 mb-6">
                         {[...Array(7)].map((_, i) => (
                             <Heart
                                 key={i}
                                 className={`w-6 h-6 ${i < result.heartsRemaining
-                                        ? 'text-danger-400 fill-danger-400'
-                                        : 'text-slate-300'
+                                    ? 'text-danger-400 fill-danger-400'
+                                    : 'text-slate-300'
                                     }`}
                             />
                         ))}
@@ -184,8 +213,8 @@ export default function Quiz() {
                             <Heart
                                 key={i}
                                 className={`w-5 h-5 ${i < (status?.hearts || 7)
-                                        ? 'text-danger-400 fill-danger-400'
-                                        : 'text-slate-300'
+                                    ? 'text-danger-400 fill-danger-400'
+                                    : 'text-slate-300'
                                     }`}
                             />
                         ))}
@@ -253,8 +282,8 @@ export default function Quiz() {
                             <Heart
                                 key={i}
                                 className={`w-6 h-6 ${i < (status?.hearts || 0)
-                                        ? 'text-danger-400 fill-danger-400'
-                                        : 'text-slate-300'
+                                    ? 'text-danger-400 fill-danger-400'
+                                    : 'text-slate-300'
                                     }`}
                             />
                         ))}

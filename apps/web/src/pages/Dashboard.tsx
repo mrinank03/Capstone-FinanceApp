@@ -15,6 +15,7 @@ import {
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { useGameStore } from '../stores/game';
 import { formatCoins, api } from '../services/api';
+import Avatar from '../components/Avatar';
 
 // Mock data for chart - in production, fetch from API
 const mockNetWorthHistory = [
@@ -53,18 +54,63 @@ export default function Dashboard() {
         );
     }
 
-    const levelProgress = (gameState.xp % 1000) / 10; // 0-100%
+    // Calculate level progress using the new XP system
+    // Level thresholds: L1=0, L2=100, L3=300, L4=600, L5=1000, etc.
+    const calculateLevelProgress = (xp: number, level: number) => {
+        // Calculate XP needed for current level
+        let xpForCurrentLevel = 0;
+        for (let i = 1; i < level; i++) {
+            xpForCurrentLevel += i * 100;
+        }
+
+        // XP needed for next level
+        const xpForNextLevel = xpForCurrentLevel + (level * 100);
+
+        // If at max level
+        if (level >= 10) {
+            return {
+                progress: 100,
+                xpInLevel: 0,
+                xpNeeded: 0,
+                xpForNextLevel: xpForCurrentLevel
+            };
+        }
+
+        // Progress in current level
+        const xpInLevel = xp - xpForCurrentLevel;
+        const xpNeeded = xpForNextLevel - xpForCurrentLevel;
+        const progress = Math.min(100, Math.max(0, (xpInLevel / xpNeeded) * 100));
+
+        return {
+            progress,
+            xpInLevel,
+            xpNeeded,
+            xpForNextLevel
+        };
+    };
+
+    const levelInfo = calculateLevelProgress(gameState.xp, gameState.level);
 
     return (
         <div className="space-y-6 pb-20 lg:pb-0">
-            {/* Welcome Header */}
+            {/* Welcome Header with Avatar */}
             <div className="bg-gradient-to-r from-primary-500 to-primary-600 rounded-2xl p-6 text-white">
-                <h1 className="text-2xl font-display font-bold mb-2">
-                    Welcome back! 🎉
-                </h1>
-                <p className="text-primary-100">
-                    Keep up the great work managing your finances!
-                </p>
+                <div className="flex items-center gap-6">
+                    {/* Avatar */}
+                    <div className="flex-shrink-0">
+                        <Avatar />
+                    </div>
+
+                    {/* Welcome text */}
+                    <div className="flex-1">
+                        <h1 className="text-2xl font-display font-bold mb-2">
+                            Welcome back! 🎉
+                        </h1>
+                        <p className="text-primary-100">
+                            Keep up the great work managing your finances!
+                        </p>
+                    </div>
+                </div>
             </div>
 
             {/* Stats Grid */}
@@ -122,9 +168,11 @@ export default function Dashboard() {
                     </div>
                     <div className="progress-bar mt-2">
                         <div className="progress-fill bg-gradient-to-r from-purple-400 to-purple-600"
-                            style={{ width: `${levelProgress}%` }} />
+                            style={{ width: `${levelInfo.progress}%` }} />
                     </div>
-                    <span className="text-xs text-slate-500 mt-1">{levelProgress.toFixed(0)}% to next level</span>
+                    <span className="text-xs text-slate-500 mt-1">
+                        {Math.round(levelInfo.xpInLevel)}/{levelInfo.xpNeeded} XP ({levelInfo.progress.toFixed(0)}%)
+                    </span>
                 </div>
             </div>
 

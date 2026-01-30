@@ -188,6 +188,31 @@ async function processUserTick(userId: string): Promise<void> {
         });
     }
 
+    // Recalculate level based on XP (using progressive thresholds)
+    const currentXP = user.gameState.xp;
+    let calculatedLevel = 1;
+    let cumulativeXP = 0;
+
+    // Progressive XP thresholds: L2=100, L3=300, L4=600, L5=1000, etc.
+    for (let level = 2; level <= GAME_CONFIG.MAX_LEVEL; level++) {
+        const xpNeededForLevel = (level - 1) * 100;
+        cumulativeXP += xpNeededForLevel;
+
+        if (currentXP >= cumulativeXP) {
+            calculatedLevel = level;
+        } else {
+            break;
+        }
+    }
+
+    // Update level if it changed
+    if (calculatedLevel !== user.gameState.level) {
+        await prisma.gameState.update({
+            where: { userId },
+            data: { level: calculatedLevel },
+        });
+    }
+
     // Update simulation time
     await prisma.gameState.update({
         where: { userId },

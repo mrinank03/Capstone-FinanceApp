@@ -6,7 +6,7 @@ export const GAME_CONFIG = {
     // Progression
     MAX_LEVEL: 10,
     HEARTS_PER_DAY: 7,
-    QUIZ_QUESTIONS_PER_DAY: 3,
+    QUIZ_QUESTIONS_PER_DAY: 4,
 
     // Compliance
     COPPA_AGE: 13,
@@ -52,15 +52,36 @@ export const GAME_CONFIG = {
 // ===========================================
 
 export const STOCKS = [
+    // High-growth tech (mostly up)
     {
         symbol: 'NOVA',
         name: 'NovaTech Industries',
-        description: 'A leading technology company specializing in innovative software solutions.',
+        description: 'A leading technology company specializing in innovative software solutions and AI.',
         initialPrice: 25000,  // 250.00 coins
         drift: 0.12,          // 12% expected annual return
         volatility: 0.30,     // 30% annual volatility
         riskLevel: 'high' as const,
     },
+    {
+        symbol: 'BYTE',
+        name: 'ByteForge Systems',
+        description: 'Cloud computing and data center infrastructure company with strong growth.',
+        initialPrice: 45000,  // 450.00 coins
+        drift: 0.15,
+        volatility: 0.35,
+        riskLevel: 'high' as const,
+    },
+    {
+        symbol: 'CRFT',
+        name: 'CraftWorks Studios',
+        description: 'Entertainment and gaming content creator with viral hits.',
+        initialPrice: 22000,  // 220.00 coins
+        drift: 0.14,
+        volatility: 0.40,
+        riskLevel: 'high' as const,
+    },
+
+    // Stable growth (medium risk, up)
     {
         symbol: 'AQUA',
         name: 'AquaDynamics Corp',
@@ -69,15 +90,6 @@ export const STOCKS = [
         drift: 0.08,
         volatility: 0.22,
         riskLevel: 'medium' as const,
-    },
-    {
-        symbol: 'BYTE',
-        name: 'ByteForge Systems',
-        description: 'Cloud computing and data center infrastructure company.',
-        initialPrice: 45000,  // 450.00 coins
-        drift: 0.15,
-        volatility: 0.35,
-        riskLevel: 'high' as const,
     },
     {
         symbol: 'SOLR',
@@ -89,40 +101,100 @@ export const STOCKS = [
         riskLevel: 'medium' as const,
     },
     {
+        symbol: 'MEDR',
+        name: 'MedReach Healthcare',
+        description: 'Healthcare technology and telemedicine services expanding globally.',
+        initialPrice: 32000,  // 320.00 coins
+        drift: 0.09,
+        volatility: 0.20,
+        riskLevel: 'medium' as const,
+    },
+
+    // Stable/slow growth (low risk)
+    {
         symbol: 'GRNZ',
         name: 'GreenHorizon Foods',
-        description: 'Organic food production and sustainable agriculture.',
+        description: 'Organic food production and sustainable agriculture with steady demand.',
         initialPrice: 8000,   // 80.00 coins
         drift: 0.06,
         volatility: 0.18,
         riskLevel: 'low' as const,
     },
     {
-        symbol: 'MEDR',
-        name: 'MedReach Healthcare',
-        description: 'Healthcare technology and telemedicine services.',
-        initialPrice: 32000,  // 320.00 coins
-        drift: 0.09,
-        volatility: 0.20,
-        riskLevel: 'medium' as const,
-    },
-    {
         symbol: 'LOGX',
         name: 'LogiMax Shipping',
-        description: 'Global logistics and supply chain management.',
+        description: 'Global logistics and supply chain management - stable industry leader.',
         initialPrice: 18000,  // 180.00 coins
         drift: 0.07,
         volatility: 0.15,
         riskLevel: 'low' as const,
     },
     {
-        symbol: 'CRFT',
-        name: 'CraftWorks Studios',
-        description: 'Entertainment and gaming content creator.',
-        initialPrice: 22000,  // 220.00 coins
-        drift: 0.14,
-        volatility: 0.40,
+        symbol: 'UTIL',
+        name: 'UtilityFirst Services',
+        description: 'Electric and water utilities provider - reliable and predictable returns.',
+        initialPrice: 28000,  // 280.00 coins
+        drift: 0.05,
+        volatility: 0.12,
+        riskLevel: 'low' as const,
+    },
+
+    // Declining stocks (negative drift - realistic market)
+    {
+        symbol: 'PRNT',
+        name: 'PrintMedia Corp',
+        description: 'Traditional print media company struggling with digital transition.',
+        initialPrice: 16000,  // 160.00 coins
+        drift: -0.08,         // -8% annual decline
+        volatility: 0.25,
         riskLevel: 'high' as const,
+    },
+    {
+        symbol: 'RETL',
+        name: 'RetailMart Stores',
+        description: 'Brick-and-mortar retail chain facing online competition.',
+        initialPrice: 11000,  // 110.00 coins
+        drift: -0.05,         // -5% annual decline
+        volatility: 0.30,
+        riskLevel: 'medium' as const,
+    },
+
+    // Volatile/uncertain (could go either way)
+    {
+        symbol: 'CRYP',
+        name: 'CryptoVault Tech',
+        description: 'Cryptocurrency and blockchain technology - highly volatile and speculative.',
+        initialPrice: 35000,  // 350.00 coins
+        drift: 0.03,          // Small positive but very volatile
+        volatility: 0.60,     // Extreme volatility
+        riskLevel: 'high' as const,
+    },
+    {
+        symbol: 'BIOT',
+        name: 'BioGenesis Labs',
+        description: 'Biotech research company - high potential but risky clinical trials.',
+        initialPrice: 19000,  // 190.00 coins
+        drift: 0.02,
+        volatility: 0.50,
+        riskLevel: 'high' as const,
+    },
+    {
+        symbol: 'TRVL',
+        name: 'TravelWings Airlines',
+        description: 'Airline company with seasonal fluctuations and market uncertainty.',
+        initialPrice: 14000,  // 140.00 coins
+        drift: -0.02,
+        volatility: 0.35,
+        riskLevel: 'medium' as const,
+    },
+    {
+        symbol: 'AUTO',
+        name: 'AutoDrive Motors',
+        description: 'Traditional automaker transitioning to electric vehicles.',
+        initialPrice: 24000,  // 240.00 coins
+        drift: 0.01,
+        volatility: 0.28,
+        riskLevel: 'medium' as const,
     },
 ] as const;
 
@@ -173,7 +245,7 @@ export const EVENTS = [
     // Negative events
     {
         name: 'car_breakdown',
-        description: 'Your car broke down and needs repairs!',
+        description: '🚗 Oh no! Your car made a strange noise and won\'t start. The mechanic says it needs new parts to get back on the road safely.',
         monthlyProbability: 0.05,
         severity: 'moderate' as const,
         impactType: 'uniform' as const,
@@ -184,7 +256,7 @@ export const EVENTS = [
     },
     {
         name: 'medical_expense',
-        description: 'Unexpected medical bills to pay.',
+        description: '🏥 You had an unexpected visit to the doctor. While you\'re feeling better now, there are medical bills that need to be paid.',
         monthlyProbability: 0.03,
         severity: 'moderate' as const,
         impactType: 'normal' as const,
@@ -195,7 +267,7 @@ export const EVENTS = [
     },
     {
         name: 'device_repair',
-        description: 'Your phone/laptop needs fixing.',
+        description: '📱 Oops! Your phone screen cracked when you dropped it, or your laptop is running very slowly and needs repairs to work properly again.',
         monthlyProbability: 0.08,
         severity: 'minor' as const,
         impactType: 'uniform' as const,
@@ -206,7 +278,7 @@ export const EVENTS = [
     },
     {
         name: 'scam_attempt',
-        description: 'You fell for a suspicious deal and lost money!',
+        description: '😓 You fell for a deal that seemed too good to be true - and it was! A lesson learned about being careful with money decisions.',
         monthlyProbability: 0.01,
         severity: 'major' as const,
         impactType: 'percentage' as const,
@@ -216,7 +288,7 @@ export const EVENTS = [
     },
     {
         name: 'home_repair',
-        description: 'Something at home needs urgent fixing.',
+        description: '🏠 Something broke at home! The plumbing is leaking, a window cracked, or the heater stopped working. Time to call a repair person.',
         monthlyProbability: 0.04,
         severity: 'moderate' as const,
         impactType: 'uniform' as const,
@@ -229,7 +301,7 @@ export const EVENTS = [
     // Positive events
     {
         name: 'bonus_received',
-        description: 'You received a surprise bonus!',
+        description: '🎉 Great news! You did such amazing work that you received a surprise bonus! Your hard work is paying off.',
         monthlyProbability: 0.02,
         severity: 'moderate' as const,
         impactType: 'uniform' as const,
@@ -240,7 +312,7 @@ export const EVENTS = [
     },
     {
         name: 'gift_money',
-        description: 'A relative sent you a gift!',
+        description: '🎁 A family member remembered you! They sent a thoughtful gift of money for your birthday, a holiday, or just because they care.',
         monthlyProbability: 0.03,
         severity: 'minor' as const,
         impactType: 'uniform' as const,
@@ -251,7 +323,7 @@ export const EVENTS = [
     },
     {
         name: 'side_gig_success',
-        description: 'Your side project earned some extra coins!',
+        description: '💼 Your side project is taking off! Whether it\'s selling crafts, tutoring, or freelancing, your extra effort earned you some nice coins.',
         monthlyProbability: 0.04,
         severity: 'minor' as const,
         impactType: 'uniform' as const,
@@ -262,7 +334,7 @@ export const EVENTS = [
     },
     {
         name: 'market_opportunity',
-        description: 'You spotted a great investment opportunity!',
+        description: '📈 You spotted a great investment opportunity! Market conditions are favorable, and your smart research is about to pay off.',
         monthlyProbability: 0.02,
         severity: 'minor' as const,
         impactType: 'fixed' as const,

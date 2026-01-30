@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api, formatCoins, formatPercent } from '../services/api';
 import { useGameStore } from '../stores/game';
+import StockChart from '../components/StockChart';
 
 interface Holding {
     assetId: string;
@@ -48,6 +49,7 @@ export default function Portfolio() {
     const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
     const [buyAmount, setBuyAmount] = useState('');
     const [error, setError] = useState('');
+    const [priceHistory, setPriceHistory] = useState<Record<string, { date: string; price: number }[]>>({});
     const { gameState, refreshGameState } = useGameStore();
 
     useEffect(() => {
@@ -69,10 +71,30 @@ export default function Portfolio() {
     const fetchAssets = async () => {
         try {
             const response = await api.get('/api/invest/assets');
-            setAssets(response.data.data || []);
+            const assetsData = response.data.data || [];
+            setAssets(assetsData);
+
+            // Fetch price history for all stocks
+            fetchPriceHistory(assetsData.filter((a: Asset) => a.category === 'stock'));
         } catch (error) {
             console.error('Failed to fetch assets:', error);
         }
+    };
+
+    const fetchPriceHistory = async (stocks: Asset[]) => {
+        const historyMap: Record<string, { date: string; price: number }[]> = {};
+
+        for (const stock of stocks) {
+            try {
+                const response = await api.get(`/api/invest/price-history/${stock.id}?limit=30`);
+                historyMap[stock.id] = response.data.data || [];
+            } catch (error) {
+                console.error(`Failed to fetch history for ${stock.symbol}:`, error);
+                historyMap[stock.id] = [];
+            }
+        }
+
+        setPriceHistory(historyMap);
     };
 
     const handleBuy = async () => {
@@ -220,7 +242,7 @@ export default function Portfolio() {
             <div className="card">
                 <div className="p-4 border-b border-slate-200 dark:border-slate-700">
                     <h2 className="font-semibold text-slate-900 dark:text-white">
-                        Available Stocks
+                        Market Stocks ({stocks.length} available)
                     </h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
@@ -236,7 +258,24 @@ export default function Portfolio() {
                                     {asset.riskLevel}
                                 </span>
                             </div>
-                            <p className="text-sm text-slate-500 mb-3">{asset.name}</p>
+                            <p className="text-sm text-slate-500 mb-3 line-clamp-2">{asset.name}</p>
+
+                            {/* Price Chart */}
+                            {priceHistory[asset.id] && priceHistory[asset.id].length > 0 ? (
+                                <div className="mb-3">
+                                    <StockChart
+                                        priceHistory={priceHistory[asset.id]}
+                                        currentPrice={asset.currentPrice}
+                                        width={240}
+                                        height={80}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="mb-3 h-20 flex items-center justify-center text-xs text-slate-400">
+                                    Loading chart...
+                                </div>
+                            )}
+
                             <div className="flex items-center justify-between">
                                 <span className="font-medium text-slate-900 dark:text-white">
                                     {formatCoins(asset.currentPrice)}

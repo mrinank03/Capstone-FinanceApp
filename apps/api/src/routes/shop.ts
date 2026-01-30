@@ -9,6 +9,7 @@ import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction } from '../services/ledger';
 import { calculateActionXP } from '@fincraft/simulation';
+import { updateUserLevel } from '../services/level';
 
 const router = Router();
 
@@ -131,20 +132,13 @@ router.post('/purchase', authenticate, requireConsent, asyncHandler(async (req, 
     let newLevel: number | undefined;
 
     if (xpGained > 0) {
-        const updated = await prisma.gameState.update({
+        await prisma.gameState.update({
             where: { userId },
             data: { xp: { increment: xpGained } },
         });
 
-        // Check for level up (simplified)
-        const newLevelCheck = Math.floor(updated.xp / 1000) + 1;
-        if (newLevelCheck > gameState.level) {
-            newLevel = Math.min(newLevelCheck, 10);
-            await prisma.gameState.update({
-                where: { userId },
-                data: { level: newLevel },
-            });
-        }
+        // Update level based on new XP
+        newLevel = await updateUserLevel(userId);
     }
 
     // If property, add passive income

@@ -6,10 +6,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@fincraft/database';
 import { GAME_CONFIG } from '@fincraft/shared';
-import { isPanicSellCondition, calculatePriceChange7d } from '@fincraft/simulation';
+import { isPanicSellCondition, calculatePriceChange7d, calculateActionXP } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction, TransactionInput } from '../services/ledger';
+import { updateUserLevel } from '../services/level';
 
 const router = Router();
 
@@ -52,6 +53,32 @@ router.get('/assets', authenticate, asyncHandler(async (req, res) => {
     res.json({
         success: true,
         data: assets,
+    });
+}));
+
+/**
+ * GET /api/invest/price-history/:assetId
+ * Get price history for a stock (for charts)
+ */
+router.get('/price-history/:assetId', authenticate, asyncHandler(async (req, res) => {
+    const { assetId } = req.params;
+    const limit = parseInt(req.query.limit as string) || 30; // Default 30 data points
+
+    const priceHistory = await prisma.priceHistory.findMany({
+        where: { assetId },
+        orderBy: { timestamp: 'desc' },
+        take: limit,
+    });
+
+    // Reverse to get chronological order
+    const history = priceHistory.reverse().map(ph => ({
+        date: ph.timestamp.toISOString(),
+        price: ph.price,
+    }));
+
+    res.json({
+        success: true,
+        data: history,
     });
 }));
 
@@ -143,6 +170,18 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
         investmentId: investment.id,
     });
 
+    // Award XP for making an investment
+    const xpEarned = calculateActionXP('investment'); // 15 XP
+    await prisma.gameState.update({
+        where: { userId },
+        data: {
+            xp: { increment: xpEarned },
+        },
+    });
+
+    // Update level based on new XP
+    const newLevel = await updateUserLevel(userId);
+
     res.json({
         success: true,
         data: {
@@ -154,6 +193,8 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
                 currentPrice: asset.currentPrice,
             },
             transaction,
+            xpEarned,
+            level: newLevel,
         },
     });
 }));

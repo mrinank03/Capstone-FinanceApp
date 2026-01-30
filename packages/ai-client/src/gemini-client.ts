@@ -37,7 +37,7 @@ export class GeminiClient implements FeedbackGenerator, QuizGenerator {
         this.config = config;
         this.genAI = new GoogleGenerativeAI(apiKey);
         this.model = this.genAI.getGenerativeModel({
-            model: config.modelName || 'gemini-1.5-flash',
+            model: config.modelName || 'gemini-2.5-flash',
             safetySettings: [
                 {
                     category: HarmCategory.HARM_CATEGORY_HARASSMENT,
@@ -125,7 +125,7 @@ export class GeminiClient implements FeedbackGenerator, QuizGenerator {
                 .filter(q => this.isValidQuestion(q))
                 .map((q, i) => ({
                     ...q,
-                    id: `q_${Date.now()}_${i}`,
+                    id: `q_${crypto.randomUUID()}`,
                 }));
         } catch (error) {
             console.error('Gemini quiz generation error:', error);
@@ -164,9 +164,6 @@ Constraints:
         return `${systemPrompt}\n\n${userPrompt}`;
     }
 
-    /**
-     * Build quiz generation prompt
-     */
     private buildQuizPrompt(
         ageBracket: AgeBracket,
         count: number,
@@ -174,31 +171,79 @@ Constraints:
     ): string {
         const difficulty = this.getDifficultyForAge(ageBracket);
 
-        return `Generate ${count} multiple-choice quiz questions about personal finance for children aged ${ageBracket}. 
-    
-Topics: ${categories.join(', ')}
-Difficulty: ${difficulty}
+        // Age-specific context and examples
+        const ageContext = this.getAgeContextExamples(ageBracket);
 
-Requirements:
-- Questions should be educational and age-appropriate
-- Each question must have exactly 4 options
-- Include a brief explanation for the correct answer
-- Use simple language appropriate for the age group
-- Questions should teach practical money concepts
+        return `You are creating a financial literacy quiz for children aged ${ageBracket}. 
+Generate ${count} multiple-choice questions that are educational, engaging, and age-appropriate.
 
-Return ONLY valid JSON in this format:
+DIFFICULTY LEVEL: ${difficulty}
+TOPICS: ${categories.join(', ')}
+
+AGE-APPROPRIATE CONTEXT:
+${ageContext}
+
+REQUIREMENTS:
+1. Questions should use real-world scenarios relevant to the age group
+2. Each question must have exactly 4 options (one correct, three plausible distractors)
+3. Difficulty should match the age bracket (avoid too simple or too complex questions)
+4. Use clear, simple language appropriate for the age group
+5. Include practical money concepts they can apply in real life
+6. Make questions engaging and relatable to their daily experiences
+7. Mix difficulty levels: include some easier and some challenging questions
+8. Avoid overly obvious answers - make learners think critically
+
+QUESTION DIFFICULTY GUIDELINES:
+- Easy: Basic definitions and simple concepts (e.g., "What is saving?")
+- Medium: Practical application and comparison (e.g., "Which is a better saving strategy?")
+- Hard: Analysis and decision-making (e.g., "What should you do if...")
+
+Return ONLY valid JSON in this exact format:
 {
   "questions": [
     {
       "question": "string",
       "options": ["option1", "option2", "option3", "option4"],
       "correctIndex": 0-3,
-      "explanation": "Brief explanation of why this is correct",
+      "explanation": "Brief explanation of why this is correct and why it matters",
       "category": "budgeting|saving|investing|spending",
       "difficulty": "easy|medium|hard"
     }
   ]
-}`;
+}
+
+IMPORTANT: Generate ${count} questions with varied difficulty levels. Do not make all questions too easy.`;
+    }
+
+    /**
+     * Get age-specific context examples
+     */
+    private getAgeContextExamples(ageBracket: AgeBracket): string {
+        switch (ageBracket) {
+            case '8-11':
+                return `- Use scenarios like allowance, chores, saving for toys/games, spending at school
+- Focus on basic concepts: needs vs wants, saving vs spending, earning money
+- Use concrete examples they encounter daily`;
+
+            case '12-14':
+                return `- Use scenarios like birthday money, part-time jobs, saving for electronics/clothes
+- Include budgeting for activities, comparing prices, understanding value
+- Introduce basic concepts of earning, interest, and smart spending`;
+
+            case '15-17':
+                return `- Use scenarios like first job, saving for college/car, managing larger amounts
+- Include topics like bank accounts, investing basics, opportunity cost
+- Discuss financial planning and long-term goals`;
+
+            case '18+':
+                return `- Use scenarios like college expenses, first apartment, starting career
+- Include credit, loans, investments, retirement planning basics
+- Discuss advanced concepts like compound interest, diversification, financial independence`;
+
+            default:
+                return `- Use age-appropriate scenarios and language
+- Focus on practical, relatable financial situations`;
+        }
     }
 
     /**

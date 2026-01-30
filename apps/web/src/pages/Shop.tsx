@@ -69,113 +69,146 @@ export default function Shop() {
 
     return (
         <div className="space-y-6 pb-20 lg:pb-0">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-accent-500 to-accent-600 rounded-2xl p-6 text-white">
-                <div className="flex items-center gap-3 mb-2">
-                    <ShoppingBag className="w-8 h-8" />
-                    <h1 className="text-2xl font-display font-bold">Shop</h1>
+            {/* Header with gradient */}
+            <div className="bg-gradient-to-r from-accent-500 via-accent-600 to-primary-500 rounded-2xl p-8 text-white shadow-xl">
+                <div className="flex items-center gap-3 mb-3">
+                    <div className="p-3 bg-white/20 backdrop-blur-sm rounded-xl">
+                        <ShoppingBag className="w-8 h-8" />
+                    </div>
+                    <h1 className="text-3xl font-display font-bold">Coin Shop</h1>
                 </div>
-                <p className="text-accent-100">
-                    Customize your avatar and unlock new features!
+                <p className="text-accent-50 text-lg">
+                    🎨 Customize your experience & unlock powerful upgrades!
                 </p>
-                <div className="mt-4 flex items-center gap-2 bg-white/20 rounded-lg px-4 py-2 w-fit">
-                    <Sparkles className="w-5 h-5" />
-                    <span className="font-semibold">{formatCoins(gameState?.cash || 0)} coins</span>
+                <div className="mt-6 inline-flex items-center gap-2 bg-white/90 text-accent-700 rounded-xl px-5 py-3 font-bold shadow-lg">
+                    <Sparkles className="w-6 h-6" />
+                    <span className="text-xl">{formatCoins(gameState?.cash || 0)}</span>
+                    <span className="text-sm font-normal">available</span>
                 </div>
             </div>
 
-            {/* Category Filter */}
-            <div className="flex gap-2 overflow-x-auto pb-2">
+            {/* Category Filter with icons */}
+            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
                 {categories.map((cat) => (
                     <button
                         key={cat}
                         onClick={() => setSelectedCategory(cat)}
-                        className={`px-4 py-2 rounded-full whitespace-nowrap transition-colors ${selectedCategory === cat
-                                ? 'bg-primary-500 text-white'
-                                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        className={`px-6 py-3 rounded-xl whitespace-nowrap transition-all font-medium ${selectedCategory === cat
+                            ? 'bg-gradient-to-r from-primary-500 to-primary-600 text-white shadow-lg scale-105'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:scale-105'
                             }`}
                     >
-                        {cat === 'all' ? '🛍️ All' : `${getCategoryIcon(cat)} ${cat}`}
+                        {cat === 'all' ? '🛍️ All Items' : `${getCategoryIcon(cat)} ${cat.charAt(0).toUpperCase() + cat.slice(1)}`}
                     </button>
                 ))}
             </div>
 
-            {/* Items Grid */}
+            {/* Items Grid - Enhanced */}
             {isLoading ? (
-                <div className="flex justify-center py-12">
-                    <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
+                <div className="flex justify-center py-20">
+                    <div className="animate-spin rounded-full h-16 w-16 border-4 border-primary-500 border-t-transparent" />
                 </div>
             ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                     {filteredItems.map((item) => (
                         <div
                             key={item.id}
-                            className={`card p-4 relative ${item.isOwned ? 'border-success-300 dark:border-success-700' : ''
+                            className={`group card p-6 relative transition-all duration-300 hover:scale-105 hover:shadow-2xl ${item.isOwned
+                                ? 'border-2 border-success-400 dark:border-success-600 bg-gradient-to-br from-success-50 to-white dark:from-success-900/20 dark:to-slate-800'
+                                : !item.canPurchase
+                                    ? 'opacity-75 bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-900'
+                                    : 'bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 hover:from-primary-50 dark:hover:from-primary-900/20'
                                 }`}
                         >
                             {/* Owned badge */}
                             {item.isOwned && (
-                                <div className="absolute top-2 right-2 bg-success-500 text-white rounded-full p-1">
-                                    <Check className="w-4 h-4" />
+                                <div className="absolute -top-2 -right-2 bg-gradient-to-r from-success-500 to-success-600 text-white rounded-full p-2 shadow-lg animate-bounce">
+                                    <Check className="w-5 h-5" />
                                 </div>
                             )}
 
-                            {/* Item icon */}
-                            <div className="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-xl flex items-center justify-center text-3xl mx-auto mb-3">
+                            {/* Locked overlay */}
+                            {!item.canPurchase && !item.isOwned && gameState && gameState.level < item.minLevel && (
+                                <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm rounded-xl flex items-center justify-center z-10">
+                                    <div className="text-center">
+                                        <Lock className="w-12 h-12 text-white mx-auto mb-2" />
+                                        <p className="text-white font-semibold">Level {item.minLevel} Required</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Item icon - larger and more prominent */}
+                            <div className={`w-24 h-24 bg-gradient-to-br ${item.isOwned
+                                ? 'from-success-100 to-success-200 dark:from-success-800 dark:to-success-900'
+                                : 'from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-800'
+                                } rounded-2xl flex items-center justify-center text-5xl mx-auto mb-4 shadow-inner group-hover:scale-110 transition-transform`}>
                                 {getCategoryIcon(item.category)}
                             </div>
 
                             {/* Item info */}
-                            <h3 className="font-semibold text-slate-900 dark:text-white text-center text-sm">
+                            <h3 className="font-bold text-slate-900 dark:text-white text-center text-lg mb-2">
                                 {item.name}
                             </h3>
 
-                            <p className="text-xs text-slate-500 text-center mt-1 line-clamp-2">
+                            <p className="text-sm text-slate-600 dark:text-slate-400 text-center mb-4 min-h-[40px]">
                                 {item.description}
                             </p>
 
-                            {/* XP and level */}
-                            <div className="flex items-center justify-center gap-2 mt-3">
+                            {/* Passive income badge */}
+                            {item.passiveIncome && item.passiveIncome > 0 && (
+                                <div className="mb-3 bg-gradient-to-r from-accent-100 to-accent-200 dark:from-accent-900/30 dark:to-accent-800/30 rounded-lg px-3 py-2 text-center">
+                                    <span className="text-accent-700 dark:text-accent-300 font-semibold text-sm">
+                                        💰 +{formatCoins(item.passiveIncome)}/month
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* XP and level badges */}
+                            <div className="flex items-center justify-center gap-2 mb-4">
                                 {item.xpReward > 0 && (
-                                    <span className="badge-primary text-xs">
-                                        +{item.xpReward} XP
+                                    <span className="badge-primary text-sm px-3 py-1">
+                                        ⚡ +{item.xpReward} XP
                                     </span>
                                 )}
                                 {item.minLevel > 1 && (
-                                    <span className="badge-warning text-xs flex items-center gap-1">
+                                    <span className="badge-warning text-sm px-3 py-1 flex items-center gap-1">
                                         <Star className="w-3 h-3" />
                                         Lvl {item.minLevel}
                                     </span>
                                 )}
                             </div>
 
-                            {/* Price and buy */}
-                            <div className="mt-4">
+                            {/* Price and buy button */}
+                            <div className="mt-auto">
                                 {item.isOwned ? (
-                                    <div className="text-center text-success-600 dark:text-success-400 font-medium text-sm">
-                                        Owned ✓
+                                    <div className="bg-gradient-to-r from-success-500 to-success-600 text-white font-bold py-3 rounded-xl text-center shadow-lg">
+                                        ✓ Owned
                                     </div>
                                 ) : (
                                     <>
-                                        <div className="text-center font-bold text-accent-600 dark:text-accent-400 mb-2">
-                                            {item.price === 0 ? 'Free' : formatCoins(item.price)}
+                                        <div className="text-center font-bold text-2xl text-accent-600 dark:text-accent-400 mb-3">
+                                            {item.price === 0 ? (
+                                                <span className="text-success-600">FREE 🎁</span>
+                                            ) : (
+                                                formatCoins(item.price)
+                                            )}
                                         </div>
                                         <button
                                             onClick={() => handlePurchase(item.id)}
                                             disabled={!item.canPurchase}
-                                            className={`w-full py-2 rounded-lg text-sm font-medium transition-colors ${item.canPurchase
-                                                    ? 'bg-accent-500 text-white hover:bg-accent-600'
-                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                            className={`w-full py-3 rounded-xl text-sm font-bold transition-all duration-200 ${item.canPurchase
+                                                ? 'bg-gradient-to-r from-accent-500 to-accent-600 text-white hover:from-accent-600 hover:to-accent-700 shadow-lg hover:shadow-xl active:scale-95'
+                                                : 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-500 cursor-not-allowed'
                                                 }`}
                                         >
                                             {!item.canPurchase && gameState && gameState.level < item.minLevel ? (
-                                                <span className="flex items-center justify-center gap-1">
+                                                <span className="flex items-center justify-center gap-2">
                                                     <Lock className="w-4 h-4" /> Locked
                                                 </span>
                                             ) : !item.canPurchase ? (
-                                                'Not enough coins'
+                                                'Not Enough Coins'
                                             ) : (
-                                                'Buy'
+                                                'Buy Now'
                                             )}
                                         </button>
                                     </>
