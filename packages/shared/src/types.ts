@@ -10,6 +10,12 @@ export type RiskLevel = 'low' | 'medium' | 'high';
 
 export type EventSeverity = 'minor' | 'moderate' | 'major' | 'catastrophic';
 
+export type AssetCategory = 'stock' | 'fd' | 'commodity' | 'crypto' | 'bond' | 'mutual_fund';
+
+export type MarketSentiment = 'strong_bull' | 'bull' | 'neutral' | 'bear' | 'strong_bear';
+
+export type TradeType = 'day_trade' | 'swing_trade' | 'position_trade' | 'long_term';
+
 // ===========================================
 // API REQUEST/RESPONSE TYPES
 // ===========================================
@@ -68,7 +74,7 @@ export interface PortfolioHolding {
     assetId: string;
     symbol: string;
     name: string;
-    category: 'stock' | 'fd';
+    category: AssetCategory;
     quantity: number;
     avgPrice: number;
     currentPrice: number;
@@ -76,11 +82,15 @@ export interface PortfolioHolding {
     profitLoss: number;
     profitLossPercent: number;
     riskLevel: RiskLevel;
+    unlockLevel?: number;
+    isLocked?: boolean;
     // FD specific
     principal?: number;
     maturityDate?: string;
     apy?: number;
     isMatured?: boolean;
+    // Mutual fund specific
+    managementFee?: number;
 }
 
 export interface PortfolioResponse {
@@ -155,6 +165,65 @@ export interface InvestmentResponse {
     investment?: PortfolioHolding;
     transaction?: TransactionResponse;
     error?: string;
+}
+
+// ===========================================
+// MARKET DATA & CHARTS
+// ===========================================
+
+export interface CandleData {
+    timestamp: string;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume?: number;
+}
+
+export interface PriceHistoryResponse {
+    assetId: string;
+    symbol: string;
+    data: {
+        date: string;
+        price: number;
+    }[];
+    candles?: CandleData[];
+}
+
+export interface AssetInfo {
+    id: string;
+    symbol: string;
+    name: string;
+    description?: string;
+    category: AssetCategory;
+    currentPrice: number;
+    drift: number;
+    volatility: number;
+    riskLevel: RiskLevel;
+    unlockLevel: number;
+    isLocked: boolean;
+    apy?: number;
+    managementFee?: number;
+}
+
+export interface MarketOverview {
+    sentiment: MarketSentiment;
+    sentimentLabel: string;
+    sentimentColor: string;
+    avgDrift: number;
+    activeEvents: ActiveMacroEventInfo[];
+    topGainers: { symbol: string; changePercent: number }[];
+    topLosers: { symbol: string; changePercent: number }[];
+}
+
+export interface ActiveMacroEventInfo {
+    eventName: string;
+    description: string;
+    startDate: string;
+    endDate: string;
+    marketImpact: string;
+    affectedCategories: string[];
+    daysRemaining: number;
 }
 
 // ===========================================
@@ -237,6 +306,37 @@ export interface GameEvent {
     impact: number;
     isNegative: boolean;
     occurredAt: string;
+}
+
+// ===========================================
+// EDUCATION / LEARNING CENTER
+// ===========================================
+
+export interface LearningModule {
+    id: string;
+    title: string;
+    description: string;
+    category: 'basics' | 'trading' | 'investing' | 'market' | 'risk';
+    difficulty: 'beginner' | 'intermediate' | 'advanced';
+    unlockLevel: number;
+    isLocked: boolean;
+    content: LearningContent[];
+    completionReward?: number;
+}
+
+export interface LearningContent {
+    type: 'text' | 'example' | 'tip' | 'warning' | 'quiz';
+    title?: string;
+    content: string;
+    examples?: string[];
+}
+
+export interface TradingConcept {
+    id: string;
+    title: string;
+    definition: string;
+    examples: string[];
+    relatedConcepts: string[];
 }
 
 // ===========================================

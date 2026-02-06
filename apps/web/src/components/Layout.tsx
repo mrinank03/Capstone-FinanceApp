@@ -15,7 +15,8 @@ import {
     Coins,
     Heart,
     Star,
-    Shield
+    Shield,
+    BookOpen
 } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
@@ -44,6 +45,7 @@ export default function Layout() {
             { path: '/portfolio', icon: Wallet, label: 'Portfolio' },
             { path: '/shop', icon: ShoppingBag, label: 'Shop' },
             { path: '/quiz', icon: HelpCircle, label: 'Quiz' },
+            { path: '/learn', icon: BookOpen, label: 'Learn' },
             { path: '/feedback', icon: MessageSquare, label: 'Feedback' },
             { path: '/events', icon: Bell, label: 'Events' },
         ])

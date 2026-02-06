@@ -5,12 +5,13 @@ import { useAuthStore } from './stores/auth';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
-import Portfolio from './pages/Portfolio';
+import Portfolio from './pages/PortfolioNew';
 import Shop from './pages/Shop';
 import Quiz from './pages/Quiz';
 import Feedback from './pages/Feedback';
 import Events from './pages/Events';
 import ParentDashboard from './pages/ParentDashboard';
+import Learn from './pages/Learn';
 
 // Layout
 import Layout from './components/Layout';
@@ -55,6 +56,7 @@ function App() {
                     <Route path="portfolio" element={<Portfolio />} />
                     <Route path="shop" element={<Shop />} />
                     <Route path="quiz" element={<Quiz />} />
+                    <Route path="learn" element={<Learn />} />
                     <Route path="feedback" element={<Feedback />} />
                     <Route path="events" element={<Events />} />
                 </Route>

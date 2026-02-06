@@ -42,17 +42,85 @@ const openFDSchema = z.object({
 
 /**
  * GET /api/invest/assets
- * Get all available assets
+ * Get all available assets (filtered by user level)
  */
 router.get('/assets', authenticate, asyncHandler(async (req, res) => {
-    const assets = await prisma.asset.findMany({
-        where: { isActive: true },
-        orderBy: { symbol: 'asc' },
+    const userId = req.user!.id;
+    
+    // Get user's game state to check level
+    const gameState = await prisma.gameState.findUnique({
+        where: { userId },
     });
+
+    const userLevel = gameState?.level || 1;
+    const category = req.query.category as string | undefined;
+
+    const whereClause: any = { 
+        isActive: true,
+        // Remove level filter to show all assets (including locked ones)
+    };
+
+    if (category) {
+        whereClause.category = category;
+    }
+
+    // Fetch all tradeable assets (not FDs)
+    const tradeableCategories = ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund'];
+    whereClause.category = { in: tradeableCategories };
+
+    const assets = await prisma.asset.findMany({
+        where: whereClause,
+        orderBy: [
+            { category: 'asc' },
+            { unlockLevel: 'asc' },
+            { symbol: 'asc' }
+        ],
+    });
+
+    // Add lock status to each asset
+    const assetsWithLockStatus = assets.map(asset => ({
+        ...asset,
+        isLocked: asset.unlockLevel > userLevel,
+    }));
 
     res.json({
         success: true,
-        data: assets,
+        data: assetsWithLockStatus,
+        userLevel,
+    });
+}));
+
+/**
+ * GET /api/invest/candles/:assetId
+ * Get OHLC candlestick data for a stock
+ */
+router.get('/candles/:assetId', authenticate, asyncHandler(async (req, res) => {
+    const { assetId } = req.params;
+    const limit = parseInt(req.query.limit as string) || 30;
+    const timeframe = req.query.timeframe as string || 'daily';
+
+    const candles = await prisma.candleData.findMany({
+        where: { 
+            assetId,
+            timeframe 
+        },
+        orderBy: { timestamp: 'desc' },
+        take: limit,
+    });
+
+    // Reverse to get chronological order
+    const candleData = candles.reverse().map(c => ({
+        timestamp: c.timestamp.toISOString(),
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume,
+    }));
+
+    res.json({
+        success: true,
+        data: candleData,
     });
 }));
 
@@ -84,19 +152,38 @@ router.get('/price-history/:assetId', authenticate, asyncHandler(async (req, res
 
 /**
  * POST /api/invest/buy
- * Buy stocks
+ * Buy stocks, commodities, crypto, bonds, or mutual funds
  */
 router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
     const data = buyStockSchema.parse(req.body);
+
+    // Get user's level
+    const gameState = await prisma.gameState.findUnique({
+        where: { userId },
+    });
+
+    if (!gameState) {
+        throw createError('Game state not found', 404, 'NOT_FOUND');
+    }
 
     // Get asset
     const asset = await prisma.asset.findUnique({
         where: { id: data.assetId },
     });
 
-    if (!asset || asset.category !== 'stock') {
-        throw createError('Stock not found', 404, 'ASSET_NOT_FOUND');
+    const tradableCategories = ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund'];
+    if (!asset || !tradableCategories.includes(asset.category)) {
+        throw createError('Asset not found or not tradeable', 404, 'ASSET_NOT_FOUND');
+    }
+
+    // Check if user has unlocked this asset
+    if (asset.unlockLevel > gameState.level) {
+        throw createError(
+            `This asset unlocks at level ${asset.unlockLevel}. You are level ${gameState.level}.`,
+            403,
+            'ASSET_LOCKED'
+        );
     }
 
     // Calculate quantity to buy
@@ -118,12 +205,8 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
         throw createError(`Minimum investment is ${GAME_CONFIG.MIN_INVESTMENT / 100} coins`, 400, 'MIN_INVESTMENT');
     }
 
-    // Check user has enough cash
-    const gameState = await prisma.gameState.findUnique({
-        where: { userId },
-    });
-
-    if (!gameState || gameState.cash < totalCost) {
+    // Check user has enough cash (gameState already fetched above)
+    if (gameState.cash < totalCost) {
         throw createError('Insufficient funds', 400, 'INSUFFICIENT_FUNDS');
     }
 

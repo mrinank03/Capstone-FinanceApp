@@ -2,7 +2,7 @@
  * Level calculation helper for backend
  */
 
-import { GAME_CONFIG } from '@fincraft/shared';
+import { GAME_CONFIG, getMonthlyIncomeForLevel } from '@fincraft/shared';
 import { prisma } from '@fincraft/database';
 
 /**
@@ -29,6 +29,7 @@ export function calculateLevelFromXP(xp: number): number {
 
 /**
  * Update user's level based on their current XP
+ * Also updates monthly income when level changes
  */
 export async function updateUserLevel(userId: string): Promise<number> {
     const gameState = await prisma.gameState.findUnique({
@@ -43,9 +44,15 @@ export async function updateUserLevel(userId: string): Promise<number> {
     const newLevel = calculateLevelFromXP(gameState.xp);
 
     if (newLevel !== gameState.level) {
+        // Update level and monthly income based on new level
+        const newMonthlyIncome = getMonthlyIncomeForLevel(newLevel);
+        
         await prisma.gameState.update({
             where: { userId },
-            data: { level: newLevel },
+            data: { 
+                level: newLevel,
+                monthlyIncome: newMonthlyIncome 
+            },
         });
     }
 
