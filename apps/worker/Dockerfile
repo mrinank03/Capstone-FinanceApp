@@ -17,6 +17,7 @@ COPY packages ./packages
 COPY apps/worker ./apps/worker
 
 RUN npm run db:generate
+RUN npm run build -w @fincraft/database
 RUN npm run build -w @fincraft/shared
 RUN npm run build -w @fincraft/simulation
 RUN npm run build -w @fincraft/worker

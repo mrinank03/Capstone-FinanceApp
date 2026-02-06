@@ -3,7 +3,7 @@ FROM node:20-alpine AS base
 WORKDIR /app
 
 # Install OpenSSL 1.1 compatibility so Prisma query engine can load
-RUN apk add --no-cache openssl1.1-compat
+RUN apk add --no-cache openssl
 
 # Install dependencies
 COPY package*.json ./
@@ -24,6 +24,7 @@ COPY apps/api ./apps/api
 
 # Generate Prisma client
 RUN npm run db:generate
+RUN npm run build -w @fincraft/database
 
 # Build
 RUN npm run build -w @fincraft/shared
@@ -37,7 +38,7 @@ FROM node:20-alpine AS production
 WORKDIR /app
 
 # Install OpenSSL 1.1 compatibility here as well (runtime dependency)
-RUN apk add --no-cache openssl1.1-compat
+RUN apk add --no-cache openssl
 
 COPY --from=base /app/node_modules ./node_modules
 COPY --from=base /app/packages ./packages
