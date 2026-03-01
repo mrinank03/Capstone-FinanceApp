@@ -7,7 +7,7 @@
 
 import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from '@google/generative-ai';
 import type { SanitizedContext, StructuredFeedback, AgeBracket } from '@fincraft/shared';
-import type { FeedbackGenerator, QuizGenerator, GeneratedQuizQuestion, AIClientConfig } from './interface';
+import type { FeedbackGenerator, QuizGenerator, GeneratedQuizQuestion, LearnGenerator, GeneratedLearnTopic, AIClientConfig } from './interface';
 import { RuleBasedClient } from './rule-based';
 
 /**
@@ -21,7 +21,7 @@ const BLOCKED_TERMS = [
 /**
  * Gemini-based feedback generator
  */
-export class GeminiClient implements FeedbackGenerator, QuizGenerator {
+export class GeminiClient implements FeedbackGenerator, QuizGenerator, LearnGenerator {
     private genAI: GoogleGenerativeAI;
     private model: ReturnType<GoogleGenerativeAI['getGenerativeModel']>;
     private fallbackClient: RuleBasedClient;
@@ -129,6 +129,35 @@ export class GeminiClient implements FeedbackGenerator, QuizGenerator {
                 }));
         } catch (error) {
             console.error('Gemini quiz generation error:', error);
+            return [];
+        }
+    }
+
+        /**
+     * Generate personalised learning topics using Gemini
+     */
+    async generateLearnTopics(
+        level: number,
+        ageBracket: AgeBracket,
+        category: string = 'all',
+        count: number = 4
+    ): Promise<GeneratedLearnTopic[]> {
+        try {
+            const prompt = this.buildLearnTopicsPrompt(level, ageBracket, category, count);
+            const result = await this.model.generateContent(prompt);
+            const text = result.response.text();
+            const parsed = this.parseJsonResponse<{ topics: GeneratedLearnTopic[] }>(text);
+
+            if (!parsed.topics || !Array.isArray(parsed.topics)) {
+                console.warn('Invalid learn topics response, returning empty');
+                return [];
+            }
+
+            return parsed.topics
+                .filter(t => this.isValidLearnTopic(t))
+                .map(t => ({ ...t, id: `ai_${crypto.randomUUID()}` }));
+        } catch (error) {
+            console.error('Gemini learn topics error:', error);
             return [];
         }
     }
@@ -247,6 +276,88 @@ IMPORTANT: Generate ${count} questions with varied difficulty levels. Do not mak
     }
 
     /**
+     * Build the learn topics prompt
+     */
+    private buildLearnTopicsPrompt(
+        level: number,
+        ageBracket: AgeBracket,
+        category: string,
+        count: number
+    ): string {
+        const categoryFilter = category !== 'all'
+            ? `Focus ONLY on the "${category}" category.`
+            : 'Spread topics across different categories (basics, trading, investing, market, risk).';
+
+        const difficultyForLevel = level <= 3 ? 'beginner' : level <= 7 ? 'intermediate' : 'advanced';
+        const ageContext = this.getAgeContextExamples(ageBracket);
+
+        return `You are a financial literacy educator creating personalised learning modules for a ${ageBracket}-year-old at game level ${level}.
+
+Generate ${count} learning topics that match the player's current level and age.
+
+PLAYER CONTEXT:
+- Game level: ${level} (higher level = more market experience)
+- Age bracket: ${ageBracket}
+- Suggested difficulty: ${difficultyForLevel}
+- ${categoryFilter}
+
+AGE-APPROPRIATE CONTEXT:
+${ageContext}
+
+TOPIC REQUIREMENTS:
+1. Title should be concise and engaging (max 50 chars)
+2. Description should explain what the player will learn (max 120 chars)
+3. Each topic must have 3-5 content sections mixing 'text', 'example', 'tip', and optionally 'warning' types
+4. Use relatable scenarios for the age group
+5. unlockLevel should be between ${Math.max(1, level - 1)} and ${level + 2}
+6. Keep language simple and encouraging
+7. Include practical examples using coins/game context where appropriate
+
+Valid categories: basics, trading, investing, market, risk
+Valid difficulties: beginner, intermediate, advanced
+
+Return ONLY valid JSON:
+{
+  "topics": [
+    {
+      "id": "placeholder",
+      "title": "string (max 50 chars)",
+      "description": "string (max 120 chars)",
+      "category": "basics|trading|investing|market|risk",
+      "difficulty": "beginner|intermediate|advanced",
+      "unlockLevel": number,
+      "content": [
+        {
+          "type": "text|example|tip|warning",
+          "title": "optional section heading",
+          "content": "section body text"
+        }
+      ]
+    }
+  ]
+}
+
+Generate ${count} diverse, educational topics. Do NOT wrap output in markdown code blocks.`;
+    }
+
+    /**
+     * Validate a generated learn topic
+     */
+    private isValidLearnTopic(t: unknown): t is GeneratedLearnTopic {
+        if (!t || typeof t !== 'object') return false;
+        const topic = t as Record<string, unknown>;
+        return (
+            typeof topic.title === 'string' &&
+            typeof topic.description === 'string' &&
+            typeof topic.category === 'string' &&
+            typeof topic.difficulty === 'string' &&
+            typeof topic.unlockLevel === 'number' &&
+            Array.isArray(topic.content) &&
+            topic.content.length > 0
+        );
+    }
+
+    /**
      * Parse JSON from response text (handles markdown code blocks)
      */
     private parseJsonResponse<T>(text: string): T {
@@ -341,6 +452,20 @@ export function createFeedbackGenerator(config?: AIClientConfig): FeedbackGenera
     if (!apiKey) {
         console.warn('No Gemini API key found, using rule-based feedback');
         return new RuleBasedClient();
+    }
+
+    return new GeminiClient(config);
+}
+
+/**
+ * Create a learn topic generator
+ */
+export function createLearnGenerator(config?: AIClientConfig): LearnGenerator | null {
+    const apiKey = config?.apiKey || process.env.GEMINI_API_KEY;
+
+    if (!apiKey) {
+        console.warn('No Gemini API key found, learn generation unavailable');
+        return null;
     }
 
     return new GeminiClient(config);

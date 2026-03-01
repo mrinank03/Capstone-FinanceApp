@@ -65,13 +65,15 @@ export default function CandlestickChart({ assetId }: CandlestickChartProps) {
                 // Group prices into candles (simulate OHLC from price points)
                 const simulatedCandles = prices.map((p: any, i: number) => {
                     const price = p.price / 100;
-                    // Add some realistic variation
-                    const variation = price * 0.02; // 2% variation
+                    const prevPrice = i === 0 ? price : prices[i - 1].price / 100;
+                    // Deterministic variation using index as a seed (no Math.random)
+                    const variation = price * 0.015;
+                    const phase = (i * 2.399) % (2 * Math.PI); // golden-angle stepping
                     return {
                         timestamp: new Date(p.date),
-                        open: i === 0 ? price : prices[i - 1].price / 100,
-                        high: price + variation * Math.random(),
-                        low: price - variation * Math.random(),
+                        open: prevPrice,
+                        high: Math.max(price, prevPrice) + variation * Math.abs(Math.sin(phase)),
+                        low: Math.min(price, prevPrice) - variation * Math.abs(Math.cos(phase)),
                         close: price,
                     };
                 });

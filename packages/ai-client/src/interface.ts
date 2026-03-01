@@ -64,6 +64,40 @@ export interface GenerationResult<T> {
 }
 
 /**
+ * Generated learning topic structure
+ */
+export interface GeneratedLearnTopic {
+    id: string;
+    title: string;
+    description: string;
+    category: 'basics' | 'trading' | 'investing' | 'market' | 'risk';
+    difficulty: 'beginner' | 'intermediate' | 'advanced';
+    unlockLevel: number;
+    content: {
+        type: 'text' | 'example' | 'tip' | 'warning';
+        title?: string;
+        content: string;
+    }[];
+}
+
+/**
+ * Interface for learning topic generation
+ */
+export interface LearnGenerator {
+    /**
+     * Generate personalised learning topics based on player level & age
+     */
+    generateLearnTopics(
+        level: number,
+        ageBracket: AgeBracket,
+        category?: string,
+        count?: number
+    ): Promise<GeneratedLearnTopic[]>;
+
+    getName(): string;
+}
+
+/**
  * Configuration for AI clients
  */
 export interface AIClientConfig {

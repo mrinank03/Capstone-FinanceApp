@@ -1,17 +1,24 @@
 /**
  * Learning Center Page
  * Educational content about trading, investing, and market concepts
+ * AI-powered topic generation via Gemini
  */
 
 import { useState, useEffect } from 'react';
-import { BookOpen, TrendingUp, Shield, Sparkles, Lock, CheckCircle } from 'lucide-react';
+import { BookOpen, TrendingUp, Shield, Sparkles, Lock, CheckCircle, Wand2, RefreshCw, AlertCircle } from 'lucide-react';
 import { useGameStore } from '../stores/game';
+import { api } from '../services/api';
 
 // Import types
 import type { LearningModule } from '@fincraft/shared';
 
+// Extended module type with optional AI flag
+interface LearnModule extends LearningModule {
+    isAI?: boolean;
+}
+
 // Learning modules data (will be moved to shared package after it's built)
-const LEARNING_MODULES: LearningModule[] = [
+const LEARNING_MODULES: LearnModule[] = [
     {
         id: 'basics-buying-selling',
         title: 'Buying and Selling Basics',
@@ -92,13 +99,68 @@ export default function Learn() {
     const [completedModules, setCompletedModules] = useState<ModuleProgress>({});
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
+    // AI topic generation state
+    const [aiTopics, setAiTopics] = useState<LearnModule[]>([]);
+    const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+    const [aiError, setAiError] = useState<string | null>(null);
+    const [aiGenerated, setAiGenerated] = useState(false);
+
     useEffect(() => {
         // Load completed modules from localStorage
         const saved = localStorage.getItem('completedModules');
         if (saved) {
             setCompletedModules(JSON.parse(saved));
         }
+        // Load cached AI topics from sessionStorage
+        const cachedAI = sessionStorage.getItem('aiLearnTopics');
+        if (cachedAI) {
+            try {
+                const parsed = JSON.parse(cachedAI);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    setAiTopics(parsed);
+                    setAiGenerated(true);
+                }
+            } catch {
+                // ignore bad cache
+            }
+        }
     }, []);
+
+    const generateAITopics = async () => {
+        setIsGeneratingAI(true);
+        setAiError(null);
+        try {
+            const res = await api.get('/api/learn/topics', {
+                params: { category: selectedCategory, count: 4 },
+            });
+            const { topics } = res.data.data as { topics: any[] };
+            if (topics.length === 0) {
+                setAiError('AI could not generate topics right now. Try again later.');
+            } else {
+                const mapped: LearnModule[] = topics.map((t: any) => ({
+                    ...t,
+                    isLocked: false,
+                    completionReward: 50,
+                    isAI: true,
+                }));
+                setAiTopics(mapped);
+                setAiGenerated(true);
+                sessionStorage.setItem('aiLearnTopics', JSON.stringify(mapped));
+            }
+        } catch (err: any) {
+            setAiError(err.response?.data?.error || 'Failed to generate AI topics. Check your connection.');
+        } finally {
+            setIsGeneratingAI(false);
+        }
+    };
+
+    const refreshAITopics = () => {
+        sessionStorage.removeItem('aiLearnTopics');
+        setAiTopics([]);
+        setAiGenerated(false);
+        generateAITopics();
+    };
+
 
     const markModuleComplete = (moduleId: string) => {
         const updated = { ...completedModules, [moduleId]: true };
@@ -141,8 +203,14 @@ export default function Learn() {
         selectedCategory === 'all' || module.category === selectedCategory
     );
 
-    const selectedModuleData = selectedModule 
-        ? LEARNING_MODULES.find(m => m.id === selectedModule)
+    const filteredAITopics = aiTopics.filter(t =>
+        selectedCategory === 'all' || t.category === selectedCategory
+    );
+
+    const allModules = [...filteredModules, ...filteredAITopics];
+
+    const selectedModuleData = selectedModule
+        ? allModules.find(m => m.id === selectedModule)
         : null;
 
     return (
@@ -156,16 +224,40 @@ export default function Learn() {
                 <p className="text-blue-100 text-lg">
                     Master the fundamentals of investing, trading, and financial markets
                 </p>
-                <div className="mt-4 flex items-center gap-4 text-sm">
+                <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
                     <div className="bg-white/20 rounded-lg px-4 py-2">
                         <span className="font-semibold">Your Level: {userLevel}</span>
                     </div>
                     <div className="bg-white/20 rounded-lg px-4 py-2">
                         <span className="font-semibold">
-                            Completed: {Object.keys(completedModules).length}/{LEARNING_MODULES.length}
+                            Completed: {Object.keys(completedModules).length}/{LEARNING_MODULES.length + aiTopics.length}
                         </span>
                     </div>
+                    {/* AI Generate Button */}
+                    <button
+                        onClick={aiGenerated ? refreshAITopics : generateAITopics}
+                        disabled={isGeneratingAI}
+                        className="flex items-center gap-2 bg-white/20 hover:bg-white/30 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg px-4 py-2 font-semibold transition-colors"
+                    >
+                        {isGeneratingAI ? (
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                        ) : (
+                            <Wand2 className="w-4 h-4" />
+                        )}
+                        {isGeneratingAI
+                            ? 'Generating…'
+                            : aiGenerated
+                            ? 'Refresh AI Topics'
+                            : 'Generate AI Topics'}
+                    </button>
                 </div>
+                {/* AI error */}
+                {aiError && (
+                    <div className="mt-3 flex items-center gap-2 bg-red-500/30 rounded-lg px-4 py-2 text-sm">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{aiError}</span>
+                    </div>
+                )}
             </div>
 
             {/* Category Filter */}
@@ -195,7 +287,7 @@ export default function Learn() {
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
                         Learning Modules
                     </h2>
-                    {filteredModules.map(module => {
+                    {allModules.map(module => {
                         const isLocked = module.unlockLevel > userLevel;
                         const isCompleted = completedModules[module.id];
                         const isSelected = selectedModule === module.id;
@@ -222,6 +314,11 @@ export default function Learn() {
                                         {isLocked && (
                                             <Lock className="w-5 h-5 text-gray-400" />
                                         )}
+                                        {(module as LearnModule).isAI && (
+                                            <span className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-semibold">
+                                                <Wand2 className="w-3 h-3" />AI
+                                            </span>
+                                        )}
                                     </div>
                                     <span className={`text-xs px-2 py-1 rounded-full font-medium ${getDifficultyColor(module.difficulty)}`}>
                                         {module.difficulty}
@@ -241,6 +338,23 @@ export default function Learn() {
                             </button>
                         );
                     })}
+                    {/* Empty state when no AI topics yet */}
+                    {!aiGenerated && !isGeneratingAI && (
+                        <div className="mt-4 p-4 rounded-xl border-2 border-dashed border-purple-300 dark:border-purple-700 text-center">
+                            <Wand2 className="w-8 h-8 text-purple-400 mx-auto mb-2" />
+                            <p className="text-sm text-gray-600 dark:text-gray-400">
+                                Click <strong>Generate AI Topics</strong> to get personalised modules for your level!
+                            </p>
+                        </div>
+                    )}
+                    {isGeneratingAI && (
+                        <div className="mt-4 p-4 rounded-xl border-2 border-purple-200 dark:border-purple-800 text-center animate-pulse">
+                            <RefreshCw className="w-8 h-8 text-purple-400 mx-auto mb-2 animate-spin" />
+                            <p className="text-sm text-purple-600 dark:text-purple-400">
+                                Gemini is crafting topics for you…
+                            </p>
+                        </div>
+                    )}
                 </div>
 
                 {/* Module Content */}
@@ -252,12 +366,20 @@ export default function Learn() {
                                     <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
                                         {selectedModuleData.title}
                                     </h2>
-                                    {completedModules[selectedModuleData.id] && (
-                                        <div className="flex items-center gap-2 text-green-600">
-                                            <CheckCircle className="w-5 h-5" />
-                                            <span className="font-medium">Completed</span>
-                                        </div>
-                                    )}
+                                    <div className="flex items-center gap-2">
+                                        {(selectedModuleData as LearnModule).isAI && (
+                                            <span className="flex items-center gap-1 text-xs px-3 py-1 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-semibold">
+                                                <Wand2 className="w-3 h-3" />
+                                                AI Generated
+                                            </span>
+                                        )}
+                                        {completedModules[selectedModuleData.id] && (
+                                            <div className="flex items-center gap-2 text-green-600">
+                                                <CheckCircle className="w-5 h-5" />
+                                                <span className="font-medium">Completed</span>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                                 <p className="text-gray-600 dark:text-gray-400">
                                     {selectedModuleData.description}
