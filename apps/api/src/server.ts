@@ -128,9 +128,9 @@ app.use(errorHandler);
 // ===========================================
 
 app.listen(PORT, () => {
-    console.log(`🚀 FinCraft API running on http://localhost:${PORT}`);
-    console.log(`📖 Health check: http://localhost:${PORT}/health`);
-    console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`FinCraft API running on http://localhost:${PORT}`);
+    console.log(`Health check: http://localhost:${PORT}/health`);
+    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 
 export default app;
