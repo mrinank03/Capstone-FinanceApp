@@ -17,6 +17,7 @@ const ShopOverlay = lazy(() => import('./ShopOverlay'));
 const AdvisorOverlay = lazy(() => import('./AdvisorOverlay'));
 const HouseOverlay = lazy(() => import('./HouseOverlay'));
 const BusinessCenterOverlay = lazy(() => import('./BusinessCenterOverlay'));
+const DealershipOverlay = lazy(() => import('./DealershipOverlay'));
 
 const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<{ onClose: () => void }>>> = {
     job_center: JobCenterOverlay,
@@ -27,6 +28,7 @@ const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<
     advisor: AdvisorOverlay,
     house: HouseOverlay,
     business: BusinessCenterOverlay,
+    dealership: DealershipOverlay,
 };
 
 const OVERLAY_TITLES: Record<string, string> = {
@@ -38,6 +40,7 @@ const OVERLAY_TITLES: Record<string, string> = {
     advisor: '🤖 AI Advisor',
     house: '🏠 Your House',
     business: '🏢 Business Center',
+    dealership: '🚗 Car Dealership',
 };
 
 export default function OverlayContainer() {
@@ -59,6 +62,7 @@ export default function OverlayContainer() {
                         advisor: 'advisor',
                         house: 'house',
                         business: 'business',
+                        dealership: 'dealership',
                     };
                     const overlayId = mechanicToOverlay[detail.mechanic];
                     if (overlayId) {

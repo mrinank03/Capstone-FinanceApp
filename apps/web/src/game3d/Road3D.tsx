@@ -9,14 +9,13 @@ export default function Road3D({ col, row, url, rotation = 0 }: { col: number, r
 
     const obj = useLoader(OBJLoader, url);
     
-    // Recolor road material
     const model = obj.clone();
     model.traverse((child: any) => {
         if (child.isMesh) {
             child.receiveShadow = true;
             child.material = new THREE.MeshStandardMaterial({ 
-                color: '#334155', // Dark slate for asphalt
-                roughness: 0.9,
+                color: '#475569',
+                roughness: 0.85,
             });
         }
     });
@@ -24,8 +23,8 @@ export default function Road3D({ col, row, url, rotation = 0 }: { col: number, r
     return (
         <primitive 
             object={model} 
-            scale={[0.9, 0.05, 0.9]} // Scale X and Z to fit tile, flatten Y
-            position={[x, 0, z]} 
+            scale={[TILE_SIZE / 2, 0.02, TILE_SIZE / 2]}
+            position={[x, 0.01, z]} 
             rotation={[0, rotation, 0]}
         />
     );
