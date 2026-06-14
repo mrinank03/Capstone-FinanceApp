@@ -2,7 +2,7 @@ import { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { TILE_SIZE, MAP_SIZE } from './config';
+import { gridToWorld, TILE_SIZE, MAP_W, MAP_H, CITY_TOP_ROW } from './config';
 
 // Accessory definitions matching shop items
 const ACCESSORY_DEFS: Record<string, { type: 'hat' | 'cape' | 'glasses' | 'wings'; color: string }> = {
@@ -87,11 +87,8 @@ export default function PlayerCharacter({
     vehicle = null,
 }: PlayerCharacterProps) {
     const groupRef = useRef<THREE.Group>(null);
-    const targetPos = useRef(new THREE.Vector3(
-        (startCol - MAP_SIZE / 2) * TILE_SIZE,
-        0,
-        (startRow - MAP_SIZE / 2) * TILE_SIZE
-    ));
+    const [startX, startZ] = gridToWorld(startCol, startRow);
+    const targetPos = useRef(new THREE.Vector3(startX, 0, startZ));
     const currentPos = useRef(targetPos.current.clone());
     const isMoving = useRef(false);
 
@@ -132,9 +129,13 @@ export default function PlayerCharacter({
                 targetPos.current.x += isoDx * 0.5;
                 targetPos.current.z += isoDz * 0.5;
 
-                const halfMap = (MAP_SIZE / 2) * TILE_SIZE;
-                targetPos.current.x = Math.max(-halfMap, Math.min(halfMap, targetPos.current.x));
-                targetPos.current.z = Math.max(-halfMap, Math.min(halfMap, targetPos.current.z));
+                const m = TILE_SIZE * 0.5;
+                const minX = gridToWorld(0, 0)[0] + m;
+                const maxX = gridToWorld(MAP_W - 1, 0)[0] - m;
+                const minZ = gridToWorld(0, CITY_TOP_ROW)[1] + m;
+                const maxZ = gridToWorld(0, MAP_H - 1)[1] - m;
+                targetPos.current.x = Math.max(minX, Math.min(maxX, targetPos.current.x));
+                targetPos.current.z = Math.max(minZ, Math.min(maxZ, targetPos.current.z));
                 isMoving.current = true;
             } else {
                 isMoving.current = false;

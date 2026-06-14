@@ -1,31 +1,22 @@
-import { useLoader } from '@react-three/fiber';
-import { OBJLoader } from 'three-stdlib';
-import * as THREE from 'three';
-import { TILE_SIZE, MAP_SIZE } from './config';
+import { useMemo } from 'react';
+import { useGLTF, Clone } from '@react-three/drei';
+import { gridToWorld, RoadTile } from './config';
+import { modelUrl, ROAD_MODELS } from './assets';
 
-export default function Road3D({ col, row, url, rotation = 0 }: { col: number, row: number, url: string, rotation?: number }) {
-    const x = (col - MAP_SIZE / 2) * TILE_SIZE;
-    const z = (row - MAP_SIZE / 2) * TILE_SIZE;
+export default function Road3D({ tile }: { tile: RoadTile }) {
+    const [x, z] = gridToWorld(tile.col, tile.row);
+    const { scene } = useGLTF(modelUrl(ROAD_MODELS[tile.kind]));
 
-    const obj = useLoader(OBJLoader, url);
-    
-    const model = obj.clone();
-    model.traverse((child: any) => {
-        if (child.isMesh) {
-            child.receiveShadow = true;
-            child.material = new THREE.MeshStandardMaterial({ 
-                color: '#475569',
-                roughness: 0.85,
-            });
-        }
-    });
+    // Enable shadow receiving on the shared source once.
+    useMemo(() => {
+        scene.traverse((c: any) => { if (c.isMesh) c.receiveShadow = true; });
+    }, [scene]);
 
     return (
-        <primitive 
-            object={model} 
-            scale={[TILE_SIZE / 2, 0.02, TILE_SIZE / 2]}
-            position={[x, 0.01, z]} 
-            rotation={[0, rotation, 0]}
+        <Clone
+            object={scene}
+            position={[x, 0, z]}
+            rotation={[0, tile.rotation, 0]}
         />
     );
 }

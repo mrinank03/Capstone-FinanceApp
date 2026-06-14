@@ -1,11 +1,15 @@
 import { Suspense, useState, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrthographicCamera, MapControls, Sky, Environment } from '@react-three/drei';
+import * as THREE from 'three';
 import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
+import './assets'; // triggers GLB preloading
 import Building3D from './Building3D';
-import WorldGrid from './WorldGrid';
+import Terrain from './Terrain';
+import Water from './Water';
 import Road3D from './Road3D';
 import Greenery from './Greenery';
+import Props from './Props';
 import PlayerCharacter from './PlayerCharacter';
 
 export default function CityCanvas({ onReady }: { onReady: () => void }) {
@@ -14,16 +18,12 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
 
     useEffect(() => {
         setMounted(true);
-        const timer = setTimeout(() => onReady(), 1000);
+        const timer = setTimeout(() => onReady(), 1200);
         return () => clearTimeout(timer);
     }, [onReady]);
 
-    // Listen for vehicle equip events from the Dealership overlay
     useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            setEquippedVehicle(detail.vehicleId);
-        };
+        const handler = (e: Event) => setEquippedVehicle((e as CustomEvent).detail.vehicleId);
         window.addEventListener('fincraft:vehicle_equipped', handler);
         return () => window.removeEventListener('fincraft:vehicle_equipped', handler);
     }, []);
@@ -32,59 +32,49 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
 
     return (
         <div className="w-full h-full bg-sky-200">
-            <Canvas shadows dpr={[1, 2]}>
+            <Canvas
+                shadows
+                dpr={[1, 2]}
+                gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05, antialias: true }}
+            >
                 <Suspense fallback={null}>
-                    {/* Isometric Camera setup */}
-                    <OrthographicCamera 
-                        makeDefault 
-                        position={[20, 20, 20]} 
-                        zoom={30}
-                        near={-100}
-                        far={200}
-                    />
-                    
-                    {/* Controls */}
-                    <MapControls 
-                        enableRotate={false} 
-                        enableDamping 
-                        dampingFactor={0.05} 
-                        minZoom={15} 
-                        maxZoom={60} 
-                    />
+                    {/* Isometric orthographic camera */}
+                    <OrthographicCamera makeDefault position={[28, 26, 28]} zoom={26} near={-200} far={400} />
+                    <MapControls enableRotate={false} enableDamping dampingFactor={0.05} minZoom={12} maxZoom={70} target={[0, 0, 1]} />
 
-                    {/* Lighting & Environment */}
-                    <Sky sunPosition={[100, 20, 100]} turbidity={0.1} rayleigh={0.5} />
-                    <ambientLight intensity={0.5} />
-                    <directionalLight 
-                        castShadow 
-                        position={[15, 25, 10]} 
-                        intensity={1.2} 
-                        shadow-mapSize={[2048, 2048]} 
+                    {/* Sky, fog & lighting */}
+                    <Sky sunPosition={[60, 25, 40]} turbidity={2} rayleigh={0.6} mieCoefficient={0.005} />
+                    <fog attach="fog" args={['#cfe8ff', 60, 140]} />
+                    <ambientLight intensity={0.55} />
+                    <hemisphereLight args={['#cfe8ff', '#6b8e5a', 0.5]} />
+                    <directionalLight
+                        castShadow
+                        position={[35, 45, 25]}
+                        intensity={1.45}
+                        color="#fff4e0"
+                        shadow-mapSize={[2048, 2048]}
+                        shadow-camera-left={-30}
+                        shadow-camera-right={30}
+                        shadow-camera-top={30}
+                        shadow-camera-bottom={-30}
+                        shadow-camera-near={0.5}
+                        shadow-camera-far={150}
+                        shadow-bias={-0.0004}
                     />
                     <Environment preset="city" />
 
                     {/* World */}
-                    <WorldGrid />
+                    <Terrain />
+                    <Water />
 
-                    {/* Roads */}
-                    {ROAD_CONFIG.map((road, i) => (
-                        <Road3D key={`road-${i}`} col={road.col} row={road.row} url={road.url} rotation={road.rotation} />
-                    ))}
+                    {ROAD_CONFIG.map((tile, i) => <Road3D key={`road-${i}`} tile={tile} />)}
+                    {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}
+                    {BUILDING_CONFIG.map(b => <Building3D key={b.id} config={b} />)}
+                    <Props />
 
-                    {/* Greenery */}
-                    {GREENERY_CONFIG.map((g, i) => (
-                        <Greenery key={`green-${i}`} config={g} />
-                    ))}
-
-                    {/* Buildings */}
-                    {BUILDING_CONFIG.map(building => (
-                        <Building3D key={building.id} config={building} />
-                    ))}
-
-                    {/* Player Character */}
                     <PlayerCharacter
-                        startCol={10}
-                        startRow={10}
+                        startCol={12}
+                        startRow={12}
                         bodyColor="#60a5fa"
                         accessories={['crown', 'red-cape']}
                         vehicle={equippedVehicle}
