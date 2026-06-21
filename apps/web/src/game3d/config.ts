@@ -2,45 +2,48 @@
 // City layout configuration
 //
 // Kenney CC0 kits (City Kit Commercial/Suburban/Roads + Car Kit) are authored on
-// a 1-unit tile footprint with the model base sitting at y=0. We therefore use
-// TILE_SIZE = 1 so each kit tile maps exactly to one grid cell with no scaling.
+// a 1-unit tile footprint with the model base sitting at y=0. We use TILE_SIZE=1
+// so each kit tile maps exactly to one grid cell with no scaling.
 //
 // Grid coordinates: col = west->east (x), row = north->south (z).
-// row 0 is the far (north) edge where the sea/island sits.
+// rows 0..SEA_DEPTH-1 are the northern sea; the city is one big island.
 // =============================================================================
 
 export const TILE_SIZE = 1;
-export const MAP_W = 30; // columns (0..MAP_W-1)
-export const MAP_H = 26; // rows    (0..MAP_H-1)
+export const MAP_W = 42; // columns (0..MAP_W-1)
+export const MAP_H = 38; // rows    (0..MAP_H-1)
 
-// Legacy export kept for any code referencing a single map dimension.
-export const MAP_SIZE = MAP_W;
+export const MAP_SIZE = MAP_W; // legacy alias
 
-// Convert a grid cell to a centered world position (X,Z). Y is handled per-asset.
 export function gridToWorld(col: number, row: number): [number, number] {
     const x = (col - (MAP_W - 1) / 2) * TILE_SIZE;
     const z = (row - (MAP_H - 1) / 2) * TILE_SIZE;
     return [x, z];
 }
 
+export function worldToGrid(x: number, z: number): [number, number] {
+    const col = Math.round(x / TILE_SIZE + (MAP_W - 1) / 2);
+    const row = Math.round(z / TILE_SIZE + (MAP_H - 1) / 2);
+    return [col, row];
+}
+
 // -----------------------------------------------------------------------------
-// Road network — vertical avenues + horizontal streets crossing the city.
-// col 14 also extends north as a bridge across the sea to the lighthouse island.
+// Road network — vertical avenues + horizontal streets forming a dense grid.
 // -----------------------------------------------------------------------------
-const AVENUE_COLS = [6, 14, 22]; // north-south roads
-const STREET_ROWS = [8, 14, 20]; // east-west roads
-export const CITY_TOP_ROW = 4;   // first land row of the city (rows 0..3 = sea)
-const BRIDGE_COL = 14;
+const AVENUE_COLS = [6, 13, 20, 27, 34]; // north-south roads
+const STREET_ROWS = [10, 16, 22, 28, 34]; // east-west roads
+export const CITY_TOP_ROW = 5;            // first land row of the city
+const BRIDGE_COL = 20;
 
 export type RoadKind = 'straight-v' | 'straight-h' | 'cross' | 'bridge';
 export interface RoadTile { col: number; row: number; kind: RoadKind; rotation: number; }
 
 // -----------------------------------------------------------------------------
-// Water / island zones (the northern sea)
+// Water / island zones (the northern sea + lighthouse island)
 // -----------------------------------------------------------------------------
-const SEA_DEPTH = 4; // rows 0..3 are sea
-export const ISLAND_COLS = [12, 13, 14, 15, 16];
-export const ISLAND_ROWS = [0, 1];
+const SEA_DEPTH = 5; // rows 0..4 are sea
+export const ISLAND_COLS = [18, 19, 20, 21, 22];
+export const ISLAND_ROWS = [0, 1, 2];
 
 export function isIsland(col: number, row: number): boolean {
     return ISLAND_ROWS.includes(row) && ISLAND_COLS.includes(col);
@@ -55,28 +58,18 @@ export function isLand(col: number, row: number): boolean {
     return !isWater(col, row);
 }
 
-// -----------------------------------------------------------------------------
-// Build the road tile list (straights, crossroads, bridge spans)
-// -----------------------------------------------------------------------------
 export const ROAD_CONFIG: RoadTile[] = (() => {
     const roads: RoadTile[] = [];
-
-    // Bridge spans crossing the sea on the main avenue
     for (let r = ISLAND_ROWS.length; r < CITY_TOP_ROW; r++) {
         roads.push({ col: BRIDGE_COL, row: r, kind: 'bridge', rotation: 0 });
     }
-
     for (let c = 0; c < MAP_W; c++) {
         for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
             const isAve = AVENUE_COLS.includes(c);
             const isStreet = STREET_ROWS.includes(r);
-            if (isAve && isStreet) {
-                roads.push({ col: c, row: r, kind: 'cross', rotation: 0 });
-            } else if (isAve) {
-                roads.push({ col: c, row: r, kind: 'straight-v', rotation: 0 });
-            } else if (isStreet) {
-                roads.push({ col: c, row: r, kind: 'straight-h', rotation: Math.PI / 2 });
-            }
+            if (isAve && isStreet) roads.push({ col: c, row: r, kind: 'cross', rotation: 0 });
+            else if (isAve) roads.push({ col: c, row: r, kind: 'straight-v', rotation: 0 });
+            else if (isStreet) roads.push({ col: c, row: r, kind: 'straight-h', rotation: Math.PI / 2 });
         }
     }
     return roads;
@@ -88,9 +81,8 @@ export function isRoad(col: number, row: number): boolean {
 }
 
 // -----------------------------------------------------------------------------
-// Buildings — each mapped to a distinct Kenney GLB. Keeps the original fields
-// (id/name/type/mechanic/minLevel/color) so the overlay click + lock logic in
-// Building3D is unchanged; adds model/scale/rotation for the GLTF renderer.
+// Buildings — arranged into districts across a 6x6 grid of blocks.
+// Block centers: cols [3,10,17,24,31,38], rows [7,13,19,25,31,36].
 // -----------------------------------------------------------------------------
 export interface BuildingConfig {
     id: string;
@@ -99,101 +91,146 @@ export interface BuildingConfig {
     mechanic?: string;
     col: number;
     row: number;
-    color: string;       // accent color used for the floating label border / lock
+    color: string;
     minLevel?: number;
-    model: string;       // path under /assets/models
+    model: string;
     scale?: number;
     rotation?: number;
-    feature?: 'smokestacks'; // optional procedural add-on
+    feature?: 'smokestacks';
 }
 
-const BSCALE = 1.4; // default building scale to fill a block
+const B = 1.4;   // default commercial scale
+const T = 1.3;   // skyscraper scale
+const H = 1.5;   // house scale
 
 export const BUILDING_CONFIG: BuildingConfig[] = [
-    // --- Interactive (9) ---
-    { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 3,  row: 6,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',     scale: 1.6 },
-    { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 10, row: 6,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',        scale: BSCALE },
-    { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 18, row: 6,  color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: 1.3 },
-    { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 26, row: 6,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',        scale: BSCALE },
-    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 3,  row: 11, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',        scale: 1.5 },
-    { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 11, color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',        scale: BSCALE },
-    { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 18, row: 11, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: 1.3 },
-    { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 26, row: 11, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: 1.3 },
-    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 17, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',        scale: 1.3 },
+    // ---- Interactive (9) ----
+    { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 31, row: 7,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',          scale: 1.6 },
+    { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 7,  color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',            scale: B },
+    { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 17, row: 7,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',            scale: B },
+    { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 24, row: 7,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',            scale: B },
+    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T },
+    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 1.5 },
+    { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 17, row: 13, color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: T },
+    { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 24, row: 13, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: T },
+    { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 31, row: 13, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: T },
 
-    // --- Decorative buildings ---
-    { id: 'hospital',   name: 'Hospital',     type: 'decorative', col: 26, row: 17, color: '#ef4444', model: 'buildings/building-c.glb',       scale: BSCALE },
-    { id: 'factory',    name: 'Factory',      type: 'decorative', col: 3,  row: 23, color: '#64748b', model: 'buildings/building-i.glb',       scale: BSCALE, feature: 'smokestacks' },
-    { id: 'school',     name: 'School',       type: 'decorative', col: 10, row: 23, color: '#f59e0b', model: 'buildings/building-f.glb',       scale: BSCALE },
-    { id: 'apartments', name: 'Apartments',   type: 'decorative', col: 18, row: 23, color: '#0ea5e9', model: 'buildings/building-skyscraper-d.glb', scale: 1.3 },
-    { id: 'cafe',       name: 'Cafe',         type: 'decorative', col: 26, row: 23, color: '#8b5cf6', model: 'buildings/building-b.glb',       scale: BSCALE },
+    // ---- Decorative — top / civic row ----
+    { id: 'cafe',       name: 'Cafe',        type: 'decorative', col: 38, row: 7,  color: '#8b5cf6', model: 'buildings/building-b.glb',            scale: B },
+    { id: 'apartments', name: 'Apartments',  type: 'decorative', col: 38, row: 13, color: '#0ea5e9', model: 'buildings/building-skyscraper-d.glb', scale: T },
+
+    // ---- Midtown (row 19) ----
+    { id: 'hospital',  name: 'Hospital',   type: 'decorative', col: 3,  row: 19, color: '#ef4444', model: 'buildings/building-c.glb',            scale: B },
+    { id: 'office-1',  name: 'Office',     type: 'decorative', col: 10, row: 19, color: '#64748b', model: 'buildings/building-a.glb',            scale: B },
+    { id: 'tower-1',   name: 'Tower',      type: 'decorative', col: 17, row: 19, color: '#64748b', model: 'buildings/building-skyscraper-e.glb', scale: T },
+    { id: 'office-2',  name: 'Office',     type: 'decorative', col: 31, row: 19, color: '#64748b', model: 'buildings/building-m.glb',            scale: B },
+    { id: 'office-3',  name: 'Office',     type: 'decorative', col: 38, row: 19, color: '#64748b', model: 'buildings/building-n.glb',            scale: B },
+
+    // ---- Industrial / mixed (row 25) ----
+    { id: 'factory',   name: 'Factory',    type: 'decorative', col: 3,  row: 25, color: '#64748b', model: 'buildings/building-i.glb',            scale: B, feature: 'smokestacks' },
+    { id: 'warehouse', name: 'Warehouse',  type: 'decorative', col: 10, row: 25, color: '#64748b', model: 'buildings/low-detail-building-wide-a.glb', scale: B },
+    { id: 'office-4',  name: 'Office',     type: 'decorative', col: 17, row: 25, color: '#64748b', model: 'buildings/building-l.glb',            scale: B },
+    { id: 'house-2',   name: 'House',      type: 'decorative', col: 31, row: 25, color: '#94a3b8', model: 'houses/building-type-b.glb',          scale: H },
+    { id: 'house-3',   name: 'House',      type: 'decorative', col: 38, row: 25, color: '#94a3b8', model: 'houses/building-type-c.glb',          scale: H },
+
+    // ---- Residential / industrial (row 31) ----
+    { id: 'depot',     name: 'Depot',      type: 'decorative', col: 3,  row: 31, color: '#64748b', model: 'buildings/low-detail-building-wide-b.glb', scale: B },
+    { id: 'school',    name: 'School',     type: 'decorative', col: 10, row: 31, color: '#f59e0b', model: 'buildings/building-f.glb',            scale: B },
+    { id: 'office-5',  name: 'Office',     type: 'decorative', col: 17, row: 31, color: '#64748b', model: 'buildings/building-k.glb',            scale: B },
+    { id: 'house-4',   name: 'House',      type: 'decorative', col: 24, row: 31, color: '#94a3b8', model: 'houses/building-type-d.glb',          scale: H },
+    { id: 'house-5',   name: 'House',      type: 'decorative', col: 31, row: 31, color: '#94a3b8', model: 'houses/building-type-e.glb',          scale: H },
+    { id: 'house-6',   name: 'House',      type: 'decorative', col: 38, row: 31, color: '#94a3b8', model: 'houses/building-type-f.glb',          scale: H },
+
+    // ---- Residential bottom (row 36) ----
+    { id: 'house-7',   name: 'House',      type: 'decorative', col: 3,  row: 36, color: '#94a3b8', model: 'houses/building-type-g.glb',          scale: H },
+    { id: 'house-8',   name: 'House',      type: 'decorative', col: 10, row: 36, color: '#94a3b8', model: 'houses/building-type-h.glb',          scale: H },
+    { id: 'house-9',   name: 'House',      type: 'decorative', col: 17, row: 36, color: '#94a3b8', model: 'houses/building-type-i.glb',          scale: H },
+    { id: 'house-10',  name: 'House',      type: 'decorative', col: 24, row: 36, color: '#94a3b8', model: 'houses/building-type-j.glb',          scale: H },
+    { id: 'house-11',  name: 'House',      type: 'decorative', col: 31, row: 36, color: '#94a3b8', model: 'houses/building-type-k.glb',          scale: H },
+    { id: 'house-12',  name: 'House',      type: 'decorative', col: 38, row: 36, color: '#94a3b8', model: 'houses/building-type-l.glb',          scale: H },
 ];
 
 // -----------------------------------------------------------------------------
-// Decorative props & landmarks (procedural + kit cars). Placed by grid cell.
+// Decorative props & landmarks
 // -----------------------------------------------------------------------------
 export type PropType =
     | 'ferriswheel' | 'lighthouse' | 'fountain' | 'statue'
     | 'boat' | 'streetlight' | 'bench' | 'park-plaza';
 
-export interface PropConfig {
-    type: PropType;
-    col: number;
-    row: number;
-    rotation?: number;
-    scale?: number;
-}
+export interface PropConfig { type: PropType; col: number; row: number; rotation?: number; scale?: number; }
 
 export const PROPS_CONFIG: PropConfig[] = [
-    // Central plaza: statue + fountains (block center 10,17)
-    { type: 'statue',   col: 10, row: 17 },
-    { type: 'fountain', col: 9,  row: 16 },
-    { type: 'fountain', col: 11, row: 18 },
-    { type: 'bench',    col: 9,  row: 18, rotation: Math.PI / 4 },
-    { type: 'bench',    col: 11, row: 16, rotation: -Math.PI / 4 },
+    // Amusement park (block 3,7)
+    { type: 'park-plaza',  col: 3, row: 7 },
+    { type: 'ferriswheel', col: 3, row: 7 },
+    { type: 'bench', col: 1, row: 8, rotation: Math.PI / 4 },
 
-    // Amusement park (block center 18,17)
-    { type: 'park-plaza', col: 18, row: 17 },
-    { type: 'ferriswheel', col: 18, row: 17 },
+    // Central plaza (block 24,19): statue + fountains
+    { type: 'statue',   col: 24, row: 19 },
+    { type: 'fountain', col: 23, row: 18 },
+    { type: 'fountain', col: 25, row: 20 },
+    { type: 'bench',    col: 23, row: 20, rotation: Math.PI / 4 },
+    { type: 'bench',    col: 25, row: 18, rotation: -Math.PI / 4 },
 
-    // Lighthouse on the northern island
-    { type: 'lighthouse', col: 14, row: 0 },
+    // Green park (block 24,25)
+    { type: 'park-plaza', col: 24, row: 25 },
+    { type: 'fountain',   col: 24, row: 25 },
+    { type: 'bench',      col: 23, row: 26, rotation: Math.PI / 3 },
 
-    // Boats bobbing in the sea
-    { type: 'boat', col: 5,  row: 2, rotation: 0.3 },
-    { type: 'boat', col: 22, row: 1, rotation: -0.6 },
-    { type: 'boat', col: 9,  row: 3, rotation: 1.2 },
+    // Lighthouse on the island
+    { type: 'lighthouse', col: 20, row: 1 },
 
-    // Street lights along the main avenues (every few tiles)
-    ...[(5), (9), (13), (17), (21), (25)].map(r => ({ type: 'streetlight' as const, col: 5, row: r })),
-    ...[(5), (9), (13), (17), (21), (25)].map(r => ({ type: 'streetlight' as const, col: 23, row: r })),
+    // Boats in the sea
+    { type: 'boat', col: 10, row: 2, rotation: 0.3 },
+    { type: 'boat', col: 30, row: 3, rotation: -0.6 },
+    { type: 'boat', col: 15, row: 4, rotation: 1.2 },
+    { type: 'boat', col: 35, row: 1, rotation: -0.2 },
+
+    // Street lights along avenues
+    ...[7, 13, 19, 25, 31].flatMap(r => [6, 27].map(c => ({ type: 'streetlight' as const, col: c - 1, row: r }))),
+    ...[7, 13, 19, 25, 31].flatMap(r => [13, 34].map(c => ({ type: 'streetlight' as const, col: c + 1, row: r }))),
 ];
 
-// Parked cars along the roadside (kit GLBs). col/row is the road cell; offset nudges to curb.
+// Parked cars along the roadside (kit GLBs)
 export interface CarConfig { model: string; col: number; row: number; rotation: number; }
 export const CARS_CONFIG: CarConfig[] = [
-    { model: 'cars/sedan.glb',  col: 6,  row: 5,  rotation: 0 },
-    { model: 'cars/suv.glb',    col: 6,  row: 11, rotation: 0 },
-    { model: 'cars/taxi.glb',   col: 14, row: 9,  rotation: 0 },
-    { model: 'cars/van.glb',    col: 14, row: 17, rotation: 0 },
-    { model: 'cars/police.glb', col: 22, row: 7,  rotation: 0 },
-    { model: 'cars/sedan-sports.glb', col: 22, row: 19, rotation: 0 },
-    { model: 'cars/delivery.glb', col: 8, row: 8, rotation: Math.PI / 2 },
-    { model: 'cars/suv-luxury.glb', col: 18, row: 14, rotation: Math.PI / 2 },
+    { model: 'cars/sedan.glb',        col: 6,  row: 8,  rotation: 0 },
+    { model: 'cars/suv.glb',          col: 6,  row: 14, rotation: 0 },
+    { model: 'cars/taxi.glb',         col: 13, row: 12, rotation: 0 },
+    { model: 'cars/van.glb',          col: 20, row: 24, rotation: 0 },
+    { model: 'cars/police.glb',       col: 27, row: 9,  rotation: 0 },
+    { model: 'cars/sedan-sports.glb', col: 27, row: 26, rotation: 0 },
+    { model: 'cars/delivery.glb',     col: 12, row: 16, rotation: Math.PI / 2 },
+    { model: 'cars/suv-luxury.glb',   col: 24, row: 22, rotation: Math.PI / 2 },
+    { model: 'cars/truck.glb',        col: 4,  row: 22, rotation: Math.PI / 2 },
+    { model: 'cars/garbage-truck.glb', col: 34, row: 20, rotation: 0 },
 ];
 
-// Driving cars that loop along an avenue (animated in Props)
+// Driving cars that loop along an avenue
 export interface DrivingCar { model: string; axis: 'v' | 'h'; lane: number; speed: number; offset: number; }
 export const DRIVING_CARS: DrivingCar[] = [
-    { model: 'cars/sedan.glb', axis: 'v', lane: 14, speed: 2.2, offset: 0 },
-    { model: 'cars/taxi.glb',  axis: 'v', lane: 14, speed: 2.0, offset: 12 },
-    { model: 'cars/suv.glb',   axis: 'h', lane: 14, speed: 1.8, offset: 6 },
-    { model: 'cars/van.glb',   axis: 'h', lane: 20, speed: 1.6, offset: 18 },
+    { model: 'cars/sedan.glb', axis: 'v', lane: 20, speed: 2.4, offset: 0 },
+    { model: 'cars/taxi.glb',  axis: 'v', lane: 13, speed: 2.0, offset: 14 },
+    { model: 'cars/suv.glb',   axis: 'v', lane: 27, speed: 2.2, offset: 8 },
+    { model: 'cars/van.glb',   axis: 'h', lane: 16, speed: 1.8, offset: 6 },
+    { model: 'cars/delivery.glb', axis: 'h', lane: 28, speed: 1.6, offset: 20 },
 ];
 
 // -----------------------------------------------------------------------------
-// Greenery — trees scattered on empty land (kit tree GLBs), avoiding roads,
-// buildings, water and reserved plazas.
+// Walkability — the player is confined to the road / path network.
+// -----------------------------------------------------------------------------
+export function isWalkable(col: number, row: number): boolean {
+    if (col < 0 || col >= MAP_W || row < 0 || row >= MAP_H) return false;
+    // Player is restricted to the road / path network only.
+    return isRoad(col, row);
+}
+export function isWalkableWorld(x: number, z: number): boolean {
+    const [c, r] = worldToGrid(x, z);
+    return isWalkable(c, r);
+}
+
+// -----------------------------------------------------------------------------
+// Greenery — trees scattered on empty land, denser to fill the bigger map.
 // -----------------------------------------------------------------------------
 export interface TreeSpot { col: number; row: number; model: string; scale: number; }
 export const GREENERY_CONFIG: TreeSpot[] = (() => {
@@ -214,9 +251,9 @@ export const GREENERY_CONFIG: TreeSpot[] = (() => {
             if (occupied.has(`${c},${r}`)) continue;
             if (isRoad(c, r) || !isLand(c, r)) continue;
             const hash = (c * 31 + r * 17) % 100;
-            if (hash < 38) {
+            if (hash < 42) {
                 const model = models[(c + r) % models.length];
-                const scale = 1.6 + (hash % 10) / 12; // 1.6 – 2.4
+                const scale = 1.6 + (hash % 10) / 12;
                 spots.push({ col: c, row: r, model, scale });
             }
         }

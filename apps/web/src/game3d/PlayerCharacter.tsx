@@ -2,7 +2,8 @@ import { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { gridToWorld, TILE_SIZE, MAP_W, MAP_H, CITY_TOP_ROW } from './config';
+import { gridToWorld, isWalkableWorld } from './config';
+import { playerPosition } from './playerPosition';
 
 // Accessory definitions matching shop items
 const ACCESSORY_DEFS: Record<string, { type: 'hat' | 'cape' | 'glasses' | 'wings'; color: string }> = {
@@ -124,18 +125,13 @@ export default function PlayerCharacter({
             if (keys.has('d') || keys.has('arrowright')) dx += speed;
 
             if (dx !== 0 || dz !== 0) {
-                const isoDx = dx - dz;
-                const isoDz = dx + dz;
-                targetPos.current.x += isoDx * 0.5;
-                targetPos.current.z += isoDz * 0.5;
-
-                const m = TILE_SIZE * 0.5;
-                const minX = gridToWorld(0, 0)[0] + m;
-                const maxX = gridToWorld(MAP_W - 1, 0)[0] - m;
-                const minZ = gridToWorld(0, CITY_TOP_ROW)[1] + m;
-                const maxZ = gridToWorld(0, MAP_H - 1)[1] - m;
-                targetPos.current.x = Math.max(minX, Math.min(maxX, targetPos.current.x));
-                targetPos.current.z = Math.max(minZ, Math.min(maxZ, targetPos.current.z));
+                // Screen WASD -> isometric world axes
+                const isoDx = (dx - dz) * 0.5;
+                const isoDz = (dx + dz) * 0.5;
+                const t = targetPos.current;
+                // Per-axis collision so the player slides along walls / coastline
+                if (isWalkableWorld(t.x + isoDx, t.z)) t.x += isoDx;
+                if (isWalkableWorld(t.x, t.z + isoDz)) t.z += isoDz;
                 isMoving.current = true;
             } else {
                 isMoving.current = false;
@@ -158,6 +154,10 @@ export default function PlayerCharacter({
         currentPos.current.lerp(targetPos.current, 0.12);
         groupRef.current.position.x = currentPos.current.x;
         groupRef.current.position.z = currentPos.current.z;
+
+        // Broadcast position for proximity-aware building labels
+        playerPosition.x = currentPos.current.x;
+        playerPosition.z = currentPos.current.z;
 
         if (isMoving.current) {
             groupRef.current.position.y = Math.abs(Math.sin(Date.now() * 0.008)) * 0.1;

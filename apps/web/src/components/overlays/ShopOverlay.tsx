@@ -1,166 +1,186 @@
 /**
- * Shop Overlay — Item grid with purchase flow
- * Reuses logic from pages/Shop.tsx, wired to GET /api/shop/items + POST /api/shop/purchase
+ * Style Studio (City Mall) — customise the 3D player avatar.
+ * Buying / equipping cosmetics updates the customization store, which drives
+ * <PlayerCharacter> live, so the character behind the panel changes instantly.
  */
 
-import { useEffect, useState } from 'react';
-import { Check, Sparkles } from 'lucide-react';
-import { api, formatCoins } from '../../services/api';
+import { useState } from 'react';
+import { Coins, Check, Lock, Crown, Glasses, Shirt, Feather, Palette, Sparkles } from 'lucide-react';
+import { formatCoins } from '../../services/api';
 import { useGameStore } from '../../stores/game';
+import { useCustomizationStore } from '../../stores/customization';
+import { ACCESSORIES, ACCESSORY_TYPES, BODY_COLORS, type AccessoryType } from '../../game3d/cosmetics';
 
-interface ShopItem {
-    id: string;
-    name: string;
-    description: string;
-    price: number;
-    category: string;
-    xpReward: number;
-    minLevel: number;
-    passiveIncome?: number;
-    isOwned: boolean;
-    canPurchase: boolean;
-}
+type IconC = React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+const TYPE_ICON: Record<AccessoryType, IconC> = {
+    hat: Crown,
+    cape: Shirt,
+    glasses: Glasses,
+    wings: Feather,
+};
 
-export default function ShopOverlay({ onClose: _onClose }: { onClose: () => void }) {
-    const [items, setItems] = useState<ShopItem[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [selectedCategory, setSelectedCategory] = useState('all');
-    const { gameState, refreshGameState } = useGameStore();
+type Tab = 'body' | AccessoryType;
 
-    useEffect(() => {
-        fetchItems();
-    }, []);
+export default function ShopOverlay(_props: { onClose: () => void }) {
+    const [tab, setTab] = useState<Tab>('body');
+    const { gameState } = useGameStore();
+    const {
+        bodyColor, accessories, ownedAccessories,
+        setBodyColor, buyAccessory, toggleAccessory,
+    } = useCustomizationStore();
 
-    const fetchItems = async () => {
-        try {
-            const response = await api.get('/api/shop/items');
-            setItems(response.data.data || []);
-        } catch (err) {
-            console.error('Failed to fetch items:', err);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    const cash = gameState?.cash ?? 0;
+    const level = gameState?.level ?? 1;
 
-    const handlePurchase = async (itemId: string) => {
-        try {
-            await api.post('/api/shop/purchase', { itemId });
-            fetchItems();
-            refreshGameState();
-        } catch (err: any) {
-            alert(err.response?.data?.error || 'Failed to purchase');
-        }
-    };
-
-    const categories = ['all', ...new Set(items.map(i => i.category))];
-    const filteredItems = selectedCategory === 'all'
-        ? items
-        : items.filter(i => i.category === selectedCategory);
-
-    const getCategoryIcon = (category: string) => {
-        switch (category) {
-            case 'avatar': return '👤';
-            case 'accessory': return '👓';
-            case 'background': return '🖼️';
-            case 'badge': return '🏆';
-            case 'property': return '🏠';
-            default: return '📦';
-        }
-    };
-
-    if (isLoading) {
-        return (
-            <div className="flex justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary-500 border-t-transparent" />
-            </div>
-        );
-    }
+    const tabs: { id: Tab; label: string; Icon: IconC }[] = [
+        { id: 'body', label: 'Color', Icon: Palette },
+        ...ACCESSORY_TYPES.map((t) => ({ id: t.type as Tab, label: t.label, Icon: TYPE_ICON[t.type] })),
+    ];
 
     return (
         <div className="space-y-4">
-            {/* Balance */}
-            <div className="bg-gradient-to-r from-amber-500 to-amber-600 rounded-xl p-4 text-white flex items-center justify-between">
+            {/* Balance banner */}
+            <div className="rounded-2xl p-4 text-white bg-gradient-to-r from-fuchsia-500 to-pink-600 shadow-lg shadow-pink-500/20">
                 <div className="flex items-center gap-2">
                     <Sparkles className="w-5 h-5" />
-                    <span className="font-semibold">Balance</span>
+                    <span className="font-bold text-lg">Style Studio</span>
                 </div>
-                <span className="text-xl font-bold">{formatCoins(gameState?.cash || 0)}</span>
+                <p className="text-pink-100 text-sm mt-0.5">Dress up your character — changes apply instantly.</p>
+                <div className="mt-2 inline-flex items-center gap-1.5 bg-white/15 rounded-full px-3 py-1">
+                    <Coins className="w-4 h-4 text-amber-200" />
+                    <span className="font-semibold tabular-nums">{formatCoins(cash)}</span>
+                </div>
             </div>
 
-            {/* Category Filter */}
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-                {categories.map(cat => (
+            {/* Tabs */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
+                {tabs.map(({ id, label, Icon }) => (
                     <button
-                        key={cat}
-                        onClick={() => setSelectedCategory(cat)}
-                        className={`px-3 py-1.5 rounded-lg whitespace-nowrap text-sm font-medium transition-colors ${
-                            selectedCategory === cat
-                                ? 'bg-primary-500 text-white'
-                                : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                        key={id}
+                        onClick={() => setTab(id)}
+                        aria-pressed={tab === id}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl whitespace-nowrap text-sm font-semibold transition-colors min-h-[40px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400 ${
+                            tab === id
+                                ? 'bg-fuchsia-500 text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
                     >
-                        {cat === 'all' ? '🛍️ All' : `${getCategoryIcon(cat)} ${cat.charAt(0).toUpperCase() + cat.slice(1)}`}
+                        <Icon className="w-4 h-4" />
+                        {label}
                     </button>
                 ))}
             </div>
 
-            {/* Items */}
-            <div className="grid grid-cols-2 gap-3">
-                {filteredItems.map(item => (
-                    <div
-                        key={item.id}
-                        className={`card p-3 relative transition-all ${
-                            item.isOwned
-                                ? 'border-2 border-emerald-400 dark:border-emerald-600'
-                                : !item.canPurchase ? 'opacity-70' : 'hover:shadow-lg'
-                        }`}
-                    >
-                        {item.isOwned && (
-                            <div className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white rounded-full p-1">
-                                <Check className="w-3 h-3" />
-                            </div>
-                        )}
-
-                        <div className="w-12 h-12 bg-slate-100 dark:bg-slate-700 rounded-xl flex items-center justify-center text-2xl mx-auto mb-2">
-                            {getCategoryIcon(item.category)}
-                        </div>
-
-                        <h4 className="font-semibold text-slate-900 dark:text-white text-xs text-center truncate">{item.name}</h4>
-                        <p className="text-[10px] text-slate-500 text-center mt-0.5 line-clamp-2">{item.description}</p>
-
-                        {item.passiveIncome && item.passiveIncome > 0 && (
-                            <p className="text-[10px] text-center text-amber-600 dark:text-amber-400 font-medium mt-1">
-                                💰 +{formatCoins(item.passiveIncome)}/mo
-                            </p>
-                        )}
-
-                        <div className="mt-2">
-                            {item.isOwned ? (
-                                <div className="text-center text-[10px] text-emerald-600 font-semibold">✓ Owned</div>
-                            ) : (
-                                <>
-                                    <p className="text-center font-bold text-sm text-amber-600 dark:text-amber-400 mb-1">
-                                        {item.price === 0 ? 'FREE' : formatCoins(item.price)}
-                                    </p>
-                                    <button
-                                        onClick={() => handlePurchase(item.id)}
-                                        disabled={!item.canPurchase}
-                                        className={`w-full py-1.5 rounded-lg text-xs font-medium ${
-                                            item.canPurchase
-                                                ? 'bg-amber-500 text-white hover:bg-amber-600 active:scale-95 transition-transform'
-                                                : 'bg-slate-200 dark:bg-slate-700 text-slate-400'
-                                        }`}
+            {/* Body color picker */}
+            {tab === 'body' && (
+                <div>
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">Body Color</p>
+                    <div className="grid grid-cols-4 gap-3">
+                        {BODY_COLORS.map((c) => {
+                            const active = bodyColor === c.value;
+                            return (
+                                <button
+                                    key={c.value}
+                                    onClick={() => setBodyColor(c.value)}
+                                    aria-pressed={active}
+                                    className={`group rounded-xl p-2 flex flex-col items-center gap-1.5 border-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400 ${
+                                        active
+                                            ? 'border-fuchsia-500 bg-fuchsia-50 dark:bg-fuchsia-950/40'
+                                            : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+                                    }`}
+                                >
+                                    <span
+                                        className="w-10 h-10 rounded-full shadow-inner ring-1 ring-black/10 flex items-center justify-center"
+                                        style={{ backgroundColor: c.value }}
                                     >
-                                        {!item.canPurchase && gameState && gameState.level < item.minLevel
-                                            ? `Lvl ${item.minLevel}`
-                                            : !item.canPurchase ? 'No Funds' : 'Buy'}
-                                    </button>
-                                </>
-                            )}
-                        </div>
+                                        {active && <Check className="w-5 h-5 text-white drop-shadow" />}
+                                    </span>
+                                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{c.name}</span>
+                                </button>
+                            );
+                        })}
                     </div>
-                ))}
-            </div>
+                </div>
+            )}
+
+            {/* Accessory grid */}
+            {tab !== 'body' && (
+                <div className="grid grid-cols-2 gap-3">
+                    {ACCESSORIES.filter((a) => a.type === tab).map((item) => {
+                        const owned = ownedAccessories.includes(item.id);
+                        const equipped = accessories.includes(item.id);
+                        const hasLevel = level >= item.minLevel;
+                        const canAfford = cash >= item.price;
+                        const Icon = TYPE_ICON[item.type];
+
+                        const onAction = () => {
+                            if (owned) { toggleAccessory(item.id); return; }
+                            if (!hasLevel || !canAfford) return;
+                            buyAccessory(item.id);
+                            toggleAccessory(item.id);
+                        };
+
+                        return (
+                            <div
+                                key={item.id}
+                                className={`relative rounded-2xl p-3 border-2 transition-all ${
+                                    equipped
+                                        ? 'border-fuchsia-500 bg-fuchsia-50 dark:bg-fuchsia-950/40 shadow-md shadow-fuchsia-500/10'
+                                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800'
+                                }`}
+                            >
+                                {owned && (
+                                    <span className="absolute -top-2 -right-2 bg-emerald-500 text-white rounded-full p-1 shadow">
+                                        <Check className="w-3 h-3" />
+                                    </span>
+                                )}
+
+                                <div
+                                    className="w-14 h-14 rounded-xl mx-auto mb-2 flex items-center justify-center ring-1 ring-black/10"
+                                    style={{ backgroundColor: item.color + '22' }}
+                                >
+                                    <Icon className="w-7 h-7" style={{ color: item.color }} />
+                                </div>
+
+                                <h4 className="font-semibold text-slate-900 dark:text-white text-sm text-center truncate">
+                                    {item.name}
+                                </h4>
+
+                                <div className="mt-2">
+                                    {owned ? (
+                                        <button
+                                            onClick={onAction}
+                                            className={`w-full min-h-[40px] rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400 ${
+                                                equipped
+                                                    ? 'bg-fuchsia-500 text-white'
+                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-fuchsia-100 dark:hover:bg-slate-600'
+                                            }`}
+                                        >
+                                            {equipped ? 'Equipped' : 'Equip'}
+                                        </button>
+                                    ) : (
+                                        <button
+                                            onClick={onAction}
+                                            disabled={!hasLevel || !canAfford}
+                                            className={`w-full min-h-[40px] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400 ${
+                                                hasLevel && canAfford
+                                                    ? 'bg-amber-500 text-white hover:bg-amber-600 active:scale-95 cursor-pointer'
+                                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            {!hasLevel ? (
+                                                <><Lock className="w-3 h-3" /> Lvl {item.minLevel}</>
+                                            ) : (
+                                                <><Coins className="w-3 h-3" /> {formatCoins(item.price)}</>
+                                            )}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 }

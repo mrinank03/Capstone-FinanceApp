@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    gridToWorld, MAP_H, CITY_TOP_ROW,
+    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
     PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig,
 } from './config';
 import { modelUrl } from './assets';
@@ -265,22 +265,26 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
     const { scene } = useGLTF(modelUrl(cfg.model));
     useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; }); }, [scene]);
 
+    const [xStart] = gridToWorld(0, 0);
+    const [xEnd] = gridToWorld(MAP_W - 1, 0);
     const [, zStart] = gridToWorld(0, CITY_TOP_ROW);
     const [, zEnd] = gridToWorld(0, MAP_H - 1);
-    const length = zEnd - zStart;
     const laneOffset = 0.22; // keep to the right lane
 
     useFrame(({ clock }) => {
         if (!ref.current) return;
-        const t = (clock.getElapsedTime() * cfg.speed + cfg.offset);
-        const p = ((t % length) + length) % length;
+        const t = clock.getElapsedTime() * cfg.speed + cfg.offset;
         if (cfg.axis === 'v') {
+            const len = zEnd - zStart;
+            const p = ((t % len) + len) % len;
             const [lx] = gridToWorld(cfg.lane, 0);
             ref.current.position.set(lx + laneOffset, CAR_LIFT, zStart + p);
             ref.current.rotation.y = 0;
         } else {
+            const len = xEnd - xStart;
+            const p = ((t % len) + len) % len;
             const [, lz] = gridToWorld(0, cfg.lane);
-            ref.current.position.set(zStart + p, CAR_LIFT, lz + laneOffset);
+            ref.current.position.set(xStart + p, CAR_LIFT, lz + laneOffset);
             ref.current.rotation.y = Math.PI / 2;
         }
     });

@@ -1,6 +1,7 @@
 import { Suspense, useState, useEffect } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { OrthographicCamera, MapControls, Sky, Environment } from '@react-three/drei';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrthographicCamera, MapControls, Sky, Environment, ContactShadows } from '@react-three/drei';
+import { EffectComposer, N8AO, Bloom, SMAA, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
 import './assets'; // triggers GLB preloading
@@ -11,22 +12,37 @@ import Road3D from './Road3D';
 import Greenery from './Greenery';
 import Props from './Props';
 import PlayerCharacter from './PlayerCharacter';
+import { useCustomizationStore } from '../stores/customization';
+
+// Keeps the camera panned within the island so you can't drift into empty ocean.
+function CameraClamp() {
+    const controls = useThree((s) => s.controls) as any;
+    const camera = useThree((s) => s.camera);
+    useFrame(() => {
+        if (!controls?.target) return;
+        const t = controls.target;
+        const cx = Math.max(-20, Math.min(20, t.x));
+        const cz = Math.max(-18, Math.min(18, t.z));
+        const dx = cx - t.x, dz = cz - t.z;
+        if (dx !== 0 || dz !== 0) {
+            t.x = cx; t.z = cz;
+            camera.position.x += dx; camera.position.z += dz; // translate both to keep iso offset
+        }
+    });
+    return null;
+}
 
 export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const [mounted, setMounted] = useState(false);
-    const [equippedVehicle, setEquippedVehicle] = useState<string | null>(null);
+    const bodyColor = useCustomizationStore((s) => s.bodyColor);
+    const accessories = useCustomizationStore((s) => s.accessories);
+    const equippedVehicle = useCustomizationStore((s) => s.vehicle);
 
     useEffect(() => {
         setMounted(true);
         const timer = setTimeout(() => onReady(), 1200);
         return () => clearTimeout(timer);
     }, [onReady]);
-
-    useEffect(() => {
-        const handler = (e: Event) => setEquippedVehicle((e as CustomEvent).detail.vehicleId);
-        window.addEventListener('fincraft:vehicle_equipped', handler);
-        return () => window.removeEventListener('fincraft:vehicle_equipped', handler);
-    }, []);
 
     if (!mounted) return null;
 
@@ -35,33 +51,49 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
             <Canvas
                 shadows
                 dpr={[1, 2]}
-                gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05, antialias: true }}
+                gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0, antialias: true }}
             >
                 <Suspense fallback={null}>
                     {/* Isometric orthographic camera */}
-                    <OrthographicCamera makeDefault position={[28, 26, 28]} zoom={26} near={-200} far={400} />
-                    <MapControls enableRotate={false} enableDamping dampingFactor={0.05} minZoom={12} maxZoom={70} target={[0, 0, 1]} />
+                    <OrthographicCamera makeDefault position={[30, 28, 30]} zoom={30} near={-300} far={600} />
+                    <MapControls makeDefault enableRotate={false} enableDamping dampingFactor={0.05} minZoom={14} maxZoom={95} target={[0, 0, 0]} />
+                    <CameraClamp />
 
-                    {/* Sky, fog & lighting */}
-                    <Sky sunPosition={[60, 25, 40]} turbidity={2} rayleigh={0.6} mieCoefficient={0.005} />
-                    <fog attach="fog" args={['#cfe8ff', 60, 140]} />
-                    <ambientLight intensity={0.55} />
-                    <hemisphereLight args={['#cfe8ff', '#6b8e5a', 0.5]} />
+                    {/* Sky, horizon & fog — ocean fades into the sky colour */}
+                    <color attach="background" args={['#abdcf0']} />
+                    <Sky sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
+                    <fog attach="fog" args={['#c6e4f4', 62, 140]} />
+
+                    {/* Low ambient + strong warm sun = real contrast & grounded shadows */}
+                    <ambientLight intensity={0.38} />
+                    <hemisphereLight args={['#dceefb', '#5c7d4b', 0.42]} />
                     <directionalLight
                         castShadow
-                        position={[35, 45, 25]}
-                        intensity={1.45}
-                        color="#fff4e0"
-                        shadow-mapSize={[2048, 2048]}
-                        shadow-camera-left={-30}
-                        shadow-camera-right={30}
+                        position={[42, 56, 26]}
+                        intensity={2.5}
+                        color="#fff2d4"
+                        shadow-mapSize={[4096, 4096]}
+                        shadow-camera-left={-32}
+                        shadow-camera-right={32}
                         shadow-camera-top={30}
                         shadow-camera-bottom={-30}
-                        shadow-camera-near={0.5}
-                        shadow-camera-far={150}
-                        shadow-bias={-0.0004}
+                        shadow-camera-near={1}
+                        shadow-camera-far={170}
+                        shadow-bias={-0.00018}
+                        shadow-normalBias={0.035}
                     />
-                    <Environment preset="city" />
+                    <Environment preset="city" environmentIntensity={0.55} />
+
+                    {/* Soft contact shadows ground every object (cheap AO substitute) */}
+                    <ContactShadows
+                        position={[0, 0.02, 2]}
+                        scale={72}
+                        resolution={512}
+                        far={14}
+                        blur={2.6}
+                        opacity={0.4}
+                        color="#1c2a16"
+                    />
 
                     {/* World */}
                     <Terrain />
@@ -73,12 +105,21 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     <Props />
 
                     <PlayerCharacter
-                        startCol={12}
-                        startRow={12}
-                        bodyColor="#60a5fa"
-                        accessories={['crown', 'red-cape']}
+                        startCol={20}
+                        startRow={19}
+                        bodyColor={bodyColor}
+                        accessories={accessories}
                         vehicle={equippedVehicle}
                     />
+
+                    {/* Post-processing: ambient occlusion grounds the low-poly
+                        geometry (the big realism win) + subtle bloom on lights. */}
+                    <EffectComposer enableNormalPass multisampling={0}>
+                        <N8AO aoRadius={1.7} intensity={2.1} distanceFalloff={1} halfRes color="black" />
+                        <Bloom intensity={0.5} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
+                        <SMAA />
+                        <Vignette offset={0.36} darkness={0.26} eskil={false} />
+                    </EffectComposer>
                 </Suspense>
             </Canvas>
         </div>
