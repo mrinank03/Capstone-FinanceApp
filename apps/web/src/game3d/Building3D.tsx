@@ -156,17 +156,46 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
     );
 }
 
-// Procedural smokestacks for the factory
+// Animated smoke puff rising from a stack
+function SmokePuff({ x, z, topY, phase }: { x: number; z: number; topY: number; phase: number }) {
+    const meshRef = useRef<THREE.Mesh>(null);
+    const matRef = useRef<THREE.MeshStandardMaterial>(null);
+    useFrame(({ clock }) => {
+        const t = (clock.getElapsedTime() * 0.35 + phase) % 1; // 0..1 cycle
+        if (meshRef.current) {
+            meshRef.current.position.set(x + t * 0.25, topY + t * 1.3, z + t * 0.15);
+            const s = 0.12 + t * 0.3;
+            meshRef.current.scale.setScalar(s);
+        }
+        if (matRef.current) matRef.current.opacity = 0.5 * (1 - t);
+    });
+    return (
+        <mesh ref={meshRef}>
+            <sphereGeometry args={[1, 8, 8]} />
+            <meshStandardMaterial ref={matRef} color="#d7dde3" transparent opacity={0.4} depthWrite={false} />
+        </mesh>
+    );
+}
+
+// Procedural smokestacks for the factory (with rising smoke)
 function Smokestacks({ height }: { height: number }) {
     const positions: [number, number, number][] = [[-0.5, 0, -0.4], [0.5, 0, -0.5]];
     return (
         <group>
-            {positions.map((p, i) => (
-                <mesh key={i} position={[p[0], height * 0.6 + 0.4, p[2]]} castShadow>
-                    <cylinderGeometry args={[0.18, 0.22, height * 1.2 + 0.8, 10]} />
-                    <meshStandardMaterial color="#9aa3ad" roughness={0.9} />
-                </mesh>
-            ))}
+            {positions.map((p, i) => {
+                const stackTop = height * 0.6 + 0.4 + (height * 1.2 + 0.8) / 2;
+                return (
+                    <group key={i}>
+                        <mesh position={[p[0], height * 0.6 + 0.4, p[2]]} castShadow>
+                            <cylinderGeometry args={[0.18, 0.22, height * 1.2 + 0.8, 10]} />
+                            <meshStandardMaterial color="#9aa3ad" roughness={0.9} />
+                        </mesh>
+                        {[0, 0.33, 0.66].map((phase, j) => (
+                            <SmokePuff key={j} x={p[0]} z={p[2]} topY={stackTop} phase={phase + i * 0.15} />
+                        ))}
+                    </group>
+                );
+            })}
         </group>
     );
 }

@@ -230,9 +230,10 @@ function GradCap({ size }: { size: BuildingSize }) {
     );
 }
 
-// --- Your house: fenced yard + door path ----------------------------------------
+// --- Houses: fenced yard + driveway ----------------------------------------------
 function Yard({ size }: { size: BuildingSize }) {
     const { scene: fence } = useGLTF(modelUrl('houses/fence-low.glb'));
+    const { scene: driveway } = useGLTF(modelUrl('houses/driveway-short.glb'));
     const half = Math.max(size.w, size.d) / 2 + 0.55;
     const segs: { pos: [number, number, number]; rot: number }[] = [];
     const count = Math.ceil(half * 2);
@@ -247,6 +248,7 @@ function Yard({ size }: { size: BuildingSize }) {
             {segs.map((s, i) => (
                 <Clone key={i} object={fence} position={s.pos} rotation={[0, s.rot, 0]} scale={1.1} />
             ))}
+            <Clone object={driveway} position={[size.w * 0.28, 0.004, half + 0.1]} scale={[1.1, 1, 1.4]} />
         </group>
     );
 }

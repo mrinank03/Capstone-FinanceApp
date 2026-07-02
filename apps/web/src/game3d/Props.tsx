@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
+    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW, STREET_ROWS, AVENUE_COLS,
     PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig,
 } from './config';
 import { modelUrl } from './assets';
@@ -257,6 +257,142 @@ function ParkPlaza({ position }: { position: [number, number, number] }) {
     );
 }
 
+// --- Market stall: striped canopy + counter ---------------------------------
+function Stall({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+    const colors = ['#ef4444', '#f8fafc'];
+    return (
+        <group position={position} rotation={[0, rotation, 0]}>
+            {/* Counter */}
+            <mesh position={[0, 0.28, 0]} castShadow>
+                <boxGeometry args={[0.9, 0.45, 0.5]} />
+                <meshStandardMaterial color="#a16207" roughness={0.8} />
+            </mesh>
+            {/* Goods */}
+            {[-0.25, 0.05, 0.3].map((x, i) => (
+                <mesh key={i} position={[x, 0.55, 0.05]} castShadow>
+                    <boxGeometry args={[0.18, 0.1, 0.24]} />
+                    <meshStandardMaterial color={['#f59e0b', '#22c55e', '#ef4444'][i]} />
+                </mesh>
+            ))}
+            {/* Posts */}
+            {[-0.42, 0.42].map((x) => (
+                <mesh key={x} position={[x, 0.55, -0.2]}>
+                    <cylinderGeometry args={[0.025, 0.025, 1.1, 6]} />
+                    <meshStandardMaterial color="#78716c" />
+                </mesh>
+            ))}
+            {/* Striped canopy */}
+            {Array.from({ length: 5 }, (_, i) => (
+                <mesh key={i} position={[(i - 2) * 0.21, 1.12, 0.05]} rotation={[0.35, 0, 0]} castShadow>
+                    <boxGeometry args={[0.21, 0.03, 0.75]} />
+                    <meshStandardMaterial color={colors[i % 2]} roughness={0.8} />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
+// --- Bus stop: shelter + sign -------------------------------------------------
+function BusStop({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+    return (
+        <group position={position} rotation={[0, rotation, 0]}>
+            {/* Shelter posts */}
+            {[-0.45, 0.45].map((x) => (
+                <mesh key={x} position={[x, 0.55, -0.15]}>
+                    <cylinderGeometry args={[0.03, 0.03, 1.1, 6]} />
+                    <meshStandardMaterial color="#475569" metalness={0.5} />
+                </mesh>
+            ))}
+            {/* Glass back */}
+            <mesh position={[0, 0.6, -0.22]}>
+                <boxGeometry args={[1.0, 0.8, 0.03]} />
+                <meshStandardMaterial color="#bae6fd" transparent opacity={0.35} />
+            </mesh>
+            {/* Roof */}
+            <mesh position={[0, 1.14, -0.08]} castShadow>
+                <boxGeometry args={[1.15, 0.05, 0.55]} />
+                <meshStandardMaterial color="#0ea5e9" roughness={0.6} />
+            </mesh>
+            {/* Bench */}
+            <mesh position={[0, 0.32, -0.12]} castShadow>
+                <boxGeometry args={[0.85, 0.05, 0.25]} />
+                <meshStandardMaterial color="#a16207" />
+            </mesh>
+            {/* Sign pole */}
+            <mesh position={[0.7, 0.6, 0.1]}>
+                <cylinderGeometry args={[0.025, 0.025, 1.2, 6]} />
+                <meshStandardMaterial color="#475569" />
+            </mesh>
+            <mesh position={[0.7, 1.18, 0.1]}>
+                <boxGeometry args={[0.26, 0.18, 0.03]} />
+                <meshStandardMaterial color="#facc15" />
+            </mesh>
+        </group>
+    );
+}
+
+// --- Fire hydrant ---------------------------------------------------------------
+function Hydrant({ position }: { position: [number, number, number] }) {
+    return (
+        <group position={position}>
+            <mesh position={[0, 0.14, 0]} castShadow>
+                <cylinderGeometry args={[0.07, 0.09, 0.28, 8]} />
+                <meshStandardMaterial color="#dc2626" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.3, 0]}>
+                <sphereGeometry args={[0.06, 8, 8]} />
+                <meshStandardMaterial color="#dc2626" roughness={0.6} />
+            </mesh>
+            {[-0.08, 0.08].map((x) => (
+                <mesh key={x} position={[x, 0.16, 0]} rotation={[0, 0, Math.PI / 2]}>
+                    <cylinderGeometry args={[0.03, 0.03, 0.06, 6]} />
+                    <meshStandardMaterial color="#fbbf24" />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
+// --- Mailbox ---------------------------------------------------------------------
+function Mailbox({ position }: { position: [number, number, number] }) {
+    return (
+        <group position={position}>
+            <mesh position={[0, 0.25, 0]}>
+                <cylinderGeometry args={[0.02, 0.02, 0.5, 6]} />
+                <meshStandardMaterial color="#78716c" />
+            </mesh>
+            <mesh position={[0, 0.55, 0]} castShadow>
+                <boxGeometry args={[0.16, 0.14, 0.26]} />
+                <meshStandardMaterial color="#3b82f6" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.55, 0.14]}>
+                <boxGeometry args={[0.12, 0.1, 0.02]} />
+                <meshStandardMaterial color="#1e3a8a" />
+            </mesh>
+        </group>
+    );
+}
+
+// --- Industrial crates (kit box model, stacked) -----------------------------------
+function Crates({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+    const { scene } = useGLTF(modelUrl('cars/box.glb'));
+    useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); }, [scene]);
+    return (
+        <group position={position} rotation={[0, rotation, 0]}>
+            <Clone object={scene} position={[-0.18, 0, 0]} scale={0.5} />
+            <Clone object={scene} position={[0.22, 0, 0.12]} scale={0.5} rotation={[0, 0.6, 0]} />
+            <Clone object={scene} position={[0, 0.34, 0.05]} scale={0.45} rotation={[0, 0.3, 0]} />
+        </group>
+    );
+}
+
+// --- Street planter (kit model) -----------------------------------------------------
+function Planter({ position }: { position: [number, number, number] }) {
+    const { scene } = useGLTF(modelUrl('houses/planter.glb'));
+    useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); }, [scene]);
+    return <Clone object={scene} position={position} scale={1.6} />;
+}
+
 // ---------------------------------------------------------------------------
 // Driving cars looping along an avenue
 // ---------------------------------------------------------------------------
@@ -270,26 +406,78 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
     const [, zStart] = gridToWorld(0, CITY_TOP_ROW);
     const [, zEnd] = gridToWorld(0, MAP_H - 1);
     const laneOffset = 0.22; // keep to the right lane
+    const progress = useRef(cfg.offset);
 
-    useFrame(({ clock }) => {
+    // World coordinates of the crossing lines this car will pass
+    const crossings = useMemo(() => (
+        cfg.axis === 'v'
+            ? STREET_ROWS.map((r) => gridToWorld(0, r)[1])
+            : AVENUE_COLS.map((c) => gridToWorld(c, 0)[0])
+    ), [cfg.axis]);
+
+    useFrame((_, dt) => {
         if (!ref.current) return;
-        const t = clock.getElapsedTime() * cfg.speed + cfg.offset;
         if (cfg.axis === 'v') {
             const len = zEnd - zStart;
-            const p = ((t % len) + len) % len;
+            const z = zStart + (((progress.current % len) + len) % len);
+            // Ease off approaching an intersection (traffic feel)
+            const nearCross = crossings.some((cz) => Math.abs(z - cz) < 0.9);
+            progress.current += dt * cfg.speed * (nearCross ? 0.35 : 1);
             const [lx] = gridToWorld(cfg.lane, 0);
-            ref.current.position.set(lx + laneOffset, CAR_LIFT, zStart + p);
+            ref.current.position.set(lx + laneOffset, CAR_LIFT, z);
             ref.current.rotation.y = 0;
         } else {
             const len = xEnd - xStart;
-            const p = ((t % len) + len) % len;
+            const x = xStart + (((progress.current % len) + len) % len);
+            const nearCross = crossings.some((cx) => Math.abs(x - cx) < 0.9);
+            progress.current += dt * cfg.speed * (nearCross ? 0.35 : 1);
             const [, lz] = gridToWorld(0, cfg.lane);
-            ref.current.position.set(xStart + p, CAR_LIFT, lz + laneOffset);
+            ref.current.position.set(x, CAR_LIFT, lz + laneOffset);
             ref.current.rotation.y = Math.PI / 2;
         }
     });
 
     return <group ref={ref}><Clone object={scene} scale={CAR_SCALE} /></group>;
+}
+
+// ---------------------------------------------------------------------------
+// Cartoon clouds drifting high above the city
+// ---------------------------------------------------------------------------
+const CLOUD_SPECS = [
+    { z: -16, y: 22, speed: 0.55, scale: 1.3, seed: 1 },
+    { z: -5,  y: 25, speed: 0.4,  scale: 1.6, seed: 2 },
+    { z: 6,   y: 23, speed: 0.65, scale: 1.1, seed: 3 },
+    { z: 15,  y: 26, speed: 0.35, scale: 1.7, seed: 4 },
+    { z: -10, y: 27, speed: 0.5,  scale: 1.4, seed: 5 },
+];
+
+function CloudPuff({ spec }: { spec: typeof CLOUD_SPECS[number] }) {
+    const ref = useRef<THREE.Group>(null);
+    useFrame((_, dt) => {
+        if (!ref.current) return;
+        ref.current.position.x += dt * spec.speed;
+        if (ref.current.position.x > 45) ref.current.position.x = -45;
+    });
+    const blobs = useMemo(() => [
+        { p: [0, 0, 0] as [number, number, number], s: 1 },
+        { p: [0.9, -0.1, 0.2] as [number, number, number], s: 0.7 },
+        { p: [-0.85, -0.15, -0.1] as [number, number, number], s: 0.65 },
+        { p: [0.3, 0.3, -0.2] as [number, number, number], s: 0.6 },
+    ], []);
+    return (
+        <group ref={ref} position={[-45 + spec.seed * 17, spec.y, spec.z]} scale={spec.scale}>
+            {blobs.map((b, i) => (
+                <mesh key={i} position={b.p} scale={[b.s * 1.5, b.s * 0.8, b.s]}>
+                    <sphereGeometry args={[1, 10, 10]} />
+                    <meshStandardMaterial color="#ffffff" transparent opacity={0.88} roughness={1} />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
+function Clouds() {
+    return <group>{CLOUD_SPECS.map((s, i) => <CloudPuff key={i} spec={s} />)}</group>;
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +495,12 @@ function renderProp(p: PropConfig, i: number) {
         case 'streetlight': return <StreetLight key={i} position={pos} />;
         case 'bench':       return <Bench key={i} position={pos} rotation={p.rotation} />;
         case 'park-plaza':  return <ParkPlaza key={i} position={pos} />;
+        case 'stall':       return <Stall key={i} position={pos} rotation={p.rotation} />;
+        case 'busstop':     return <BusStop key={i} position={pos} rotation={p.rotation} />;
+        case 'hydrant':     return <Hydrant key={i} position={pos} />;
+        case 'mailbox':     return <Mailbox key={i} position={pos} />;
+        case 'crates':      return <Crates key={i} position={pos} rotation={p.rotation} />;
+        case 'planter':     return <Planter key={i} position={pos} />;
         default: return null;
     }
 }
@@ -324,6 +518,9 @@ export default function Props() {
 
             {/* Driving cars */}
             {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} />)}
+
+            {/* Sky */}
+            <Clouds />
         </group>
     );
 }

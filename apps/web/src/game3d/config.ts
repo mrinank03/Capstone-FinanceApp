@@ -30,8 +30,8 @@ export function worldToGrid(x: number, z: number): [number, number] {
 // -----------------------------------------------------------------------------
 // Road network — vertical avenues + horizontal streets forming a dense grid.
 // -----------------------------------------------------------------------------
-const AVENUE_COLS = [6, 13, 20, 27, 34]; // north-south roads
-const STREET_ROWS = [10, 16, 22, 28, 34]; // east-west roads
+export const AVENUE_COLS = [6, 13, 20, 27, 34]; // north-south roads
+export const STREET_ROWS = [10, 16, 22, 28, 34]; // east-west roads
 export const CITY_TOP_ROW = 5;            // first land row of the city
 const BRIDGE_COL = 20;
 
@@ -142,24 +142,24 @@ export const BUILDING_CONFIG: BuildingConfig[] = [
     { id: 'factory',   name: 'Factory',    type: 'decorative', col: 3,  row: 25, color: '#64748b', model: 'buildings/building-i.glb',            scale: B, feature: 'smokestacks' },
     { id: 'warehouse', name: 'Warehouse',  type: 'decorative', col: 10, row: 25, color: '#64748b', model: 'buildings/low-detail-building-wide-a.glb', scale: B },
     { id: 'office-4',  name: 'Office',     type: 'decorative', col: 17, row: 25, color: '#64748b', model: 'buildings/building-l.glb',            scale: B },
-    { id: 'house-2',   name: 'House',      type: 'decorative', col: 31, row: 25, color: '#94a3b8', model: 'houses/building-type-b.glb',          scale: H },
-    { id: 'house-3',   name: 'House',      type: 'decorative', col: 38, row: 25, color: '#94a3b8', model: 'houses/building-type-c.glb',          scale: H },
+    { id: 'house-2',   name: 'House',      type: 'decorative', col: 31, row: 25, color: '#94a3b8', model: 'houses/building-type-b.glb',          scale: H, extra: 'yard' },
+    { id: 'house-3',   name: 'House',      type: 'decorative', col: 38, row: 25, color: '#94a3b8', model: 'houses/building-type-c.glb',          scale: H, extra: 'yard' },
 
     // ---- Residential / industrial (row 31) ----
     { id: 'depot',     name: 'Depot',      type: 'decorative', col: 3,  row: 31, color: '#64748b', model: 'buildings/low-detail-building-wide-b.glb', scale: B },
     { id: 'school',    name: 'School',     type: 'decorative', col: 10, row: 31, color: '#f59e0b', model: 'buildings/building-f.glb',            scale: B },
     { id: 'office-5',  name: 'Office',     type: 'decorative', col: 17, row: 31, color: '#64748b', model: 'buildings/building-k.glb',            scale: B },
-    { id: 'house-4',   name: 'House',      type: 'decorative', col: 24, row: 31, color: '#94a3b8', model: 'houses/building-type-d.glb',          scale: H },
-    { id: 'house-5',   name: 'House',      type: 'decorative', col: 31, row: 31, color: '#94a3b8', model: 'houses/building-type-e.glb',          scale: H },
-    { id: 'house-6',   name: 'House',      type: 'decorative', col: 38, row: 31, color: '#94a3b8', model: 'houses/building-type-f.glb',          scale: H },
+    { id: 'house-4',   name: 'House',      type: 'decorative', col: 24, row: 31, color: '#94a3b8', model: 'houses/building-type-d.glb',          scale: H, extra: 'yard' },
+    { id: 'house-5',   name: 'House',      type: 'decorative', col: 31, row: 31, color: '#94a3b8', model: 'houses/building-type-e.glb',          scale: H, extra: 'yard' },
+    { id: 'house-6',   name: 'House',      type: 'decorative', col: 38, row: 31, color: '#94a3b8', model: 'houses/building-type-f.glb',          scale: H, extra: 'yard' },
 
     // ---- Residential bottom (row 36) ----
-    { id: 'house-7',   name: 'House',      type: 'decorative', col: 3,  row: 36, color: '#94a3b8', model: 'houses/building-type-g.glb',          scale: H },
-    { id: 'house-8',   name: 'House',      type: 'decorative', col: 10, row: 36, color: '#94a3b8', model: 'houses/building-type-h.glb',          scale: H },
-    { id: 'house-9',   name: 'House',      type: 'decorative', col: 17, row: 36, color: '#94a3b8', model: 'houses/building-type-i.glb',          scale: H },
-    { id: 'house-10',  name: 'House',      type: 'decorative', col: 24, row: 36, color: '#94a3b8', model: 'houses/building-type-j.glb',          scale: H },
-    { id: 'house-11',  name: 'House',      type: 'decorative', col: 31, row: 36, color: '#94a3b8', model: 'houses/building-type-k.glb',          scale: H },
-    { id: 'house-12',  name: 'House',      type: 'decorative', col: 38, row: 36, color: '#94a3b8', model: 'houses/building-type-l.glb',          scale: H },
+    { id: 'house-7',   name: 'House',      type: 'decorative', col: 3,  row: 36, color: '#94a3b8', model: 'houses/building-type-g.glb',          scale: H, extra: 'yard' },
+    { id: 'house-8',   name: 'House',      type: 'decorative', col: 10, row: 36, color: '#94a3b8', model: 'houses/building-type-h.glb',          scale: H, extra: 'yard' },
+    { id: 'house-9',   name: 'House',      type: 'decorative', col: 17, row: 36, color: '#94a3b8', model: 'houses/building-type-i.glb',          scale: H, extra: 'yard' },
+    { id: 'house-10',  name: 'House',      type: 'decorative', col: 24, row: 36, color: '#94a3b8', model: 'houses/building-type-j.glb',          scale: H, extra: 'yard' },
+    { id: 'house-11',  name: 'House',      type: 'decorative', col: 31, row: 36, color: '#94a3b8', model: 'houses/building-type-k.glb',          scale: H, extra: 'yard' },
+    { id: 'house-12',  name: 'House',      type: 'decorative', col: 38, row: 36, color: '#94a3b8', model: 'houses/building-type-l.glb',          scale: H, extra: 'yard' },
 ];
 
 // -----------------------------------------------------------------------------
@@ -167,7 +167,8 @@ export const BUILDING_CONFIG: BuildingConfig[] = [
 // -----------------------------------------------------------------------------
 export type PropType =
     | 'ferriswheel' | 'lighthouse' | 'fountain' | 'statue'
-    | 'boat' | 'streetlight' | 'bench' | 'park-plaza';
+    | 'boat' | 'streetlight' | 'bench' | 'park-plaza'
+    | 'stall' | 'busstop' | 'hydrant' | 'mailbox' | 'crates' | 'planter';
 
 export interface PropConfig { type: PropType; col: number; row: number; rotation?: number; scale?: number; }
 
@@ -201,6 +202,38 @@ export const PROPS_CONFIG: PropConfig[] = [
     // Street lights along avenues
     ...[7, 13, 19, 25, 31].flatMap(r => [6, 27].map(c => ({ type: 'streetlight' as const, col: c - 1, row: r }))),
     ...[7, 13, 19, 25, 31].flatMap(r => [13, 34].map(c => ({ type: 'streetlight' as const, col: c + 1, row: r }))),
+
+    // Market stalls near the plaza & mall
+    { type: 'stall', col: 26, row: 18, rotation: -Math.PI / 2 },
+    { type: 'stall', col: 26, row: 20, rotation: -Math.PI / 2 },
+    { type: 'stall', col: 7,  row: 12, rotation: Math.PI / 2 },
+
+    // Bus stops beside the avenues
+    { type: 'busstop', col: 21, row: 11 },
+    { type: 'busstop', col: 12, row: 23, rotation: Math.PI },
+
+    // Hydrants near intersections
+    { type: 'hydrant', col: 7,  row: 9 },
+    { type: 'hydrant', col: 19, row: 17 },
+    { type: 'hydrant', col: 28, row: 21 },
+    { type: 'hydrant', col: 33, row: 15 },
+
+    // Mailboxes in the residential district
+    { type: 'mailbox', col: 29, row: 26 },
+    { type: 'mailbox', col: 37, row: 32 },
+    { type: 'mailbox', col: 22, row: 35 },
+
+    // Crates & pallets at the industrial zone
+    { type: 'crates', col: 5, row: 24 },
+    { type: 'crates', col: 5, row: 26, rotation: 0.5 },
+    { type: 'crates', col: 5, row: 30, rotation: -0.4 },
+    { type: 'crates', col: 8, row: 26, rotation: 0.9 },
+
+    // Planters along the commercial streets
+    { type: 'planter', col: 15, row: 8 },
+    { type: 'planter', col: 19, row: 8 },
+    { type: 'planter', col: 22, row: 12 },
+    { type: 'planter', col: 29, row: 12 },
 ];
 
 // Parked cars along the roadside (kit GLBs)

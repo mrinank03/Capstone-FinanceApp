@@ -1,7 +1,7 @@
 import { Suspense, useState, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrthographicCamera, MapControls, Sky, Environment, ContactShadows } from '@react-three/drei';
-import { EffectComposer, N8AO, Bloom, SMAA, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, N8AO, Bloom, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
 import './assets'; // triggers GLB preloading
@@ -145,6 +145,8 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     <EffectComposer enableNormalPass multisampling={0}>
                         <N8AO aoRadius={1.7} intensity={2.1} distanceFalloff={1} halfRes color="black" />
                         <Bloom intensity={0.5} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
+                        <HueSaturation saturation={0.14} />
+                        <BrightnessContrast brightness={0.015} contrast={0.06} />
                         <SMAA />
                         <Vignette offset={0.36} darkness={0.26} eskil={false} />
                     </EffectComposer>
