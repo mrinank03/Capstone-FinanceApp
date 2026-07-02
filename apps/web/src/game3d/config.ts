@@ -104,7 +104,9 @@ export interface BuildingConfig {
     scale?: number;
     rotation?: number;
     feature?: 'smokestacks';
-    tagline?: string; // short slogan shown on the building plaque
+    tagline?: string;   // short slogan shown on the building plaque
+    signText?: string;  // storefront 3D sign lettering
+    extra?: 'portico' | 'ticker' | 'awning' | 'showroom' | 'antenna' | 'gradcap' | 'yard'; // identity landmark
 }
 
 const B = 1.4;   // default commercial scale
@@ -113,15 +115,15 @@ const H = 1.5;   // house scale
 
 export const BUILDING_CONFIG: BuildingConfig[] = [
     // ---- Interactive (9) ----
-    { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 31, row: 7,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',          scale: 1.6, tagline: 'Home Sweet Home' },
-    { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 7,  color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',            scale: B,   tagline: 'Learn. Play. Win.' },
-    { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 17, row: 7,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',            scale: B,   tagline: 'Save. Loan. Grow.' },
-    { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 24, row: 7,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',            scale: B,   tagline: 'Find Jobs. Earn Money.' },
-    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T,   tagline: 'Ride in Style.' },
-    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 1.5, tagline: 'Shop. Spend. Enjoy.' },
-    { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 17, row: 13, color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: T,   tagline: 'Invest. Trade. Earn.' },
-    { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 24, row: 13, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: T,   tagline: 'Start Business. Be Boss.' },
-    { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 31, row: 13, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: T,   tagline: 'Smart Money Tips.' },
+    { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 31, row: 7,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',          scale: 1.6, tagline: 'Home Sweet Home',          extra: 'yard' },
+    { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 7,  color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',            scale: B,   tagline: 'Learn. Play. Win.',        signText: 'QUIZ',   extra: 'gradcap' },
+    { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 17, row: 7,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',            scale: B,   tagline: 'Save. Loan. Grow.',        signText: 'BANK',   extra: 'portico' },
+    { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 24, row: 7,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',            scale: B,   tagline: 'Find Jobs. Earn Money.',   signText: 'JOBS' },
+    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T,   tagline: 'Ride in Style.',           signText: 'AUTO',   extra: 'showroom' },
+    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 1.5, tagline: 'Shop. Spend. Enjoy.',      signText: 'MALL',   extra: 'awning' },
+    { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 17, row: 13, color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: T,   tagline: 'Invest. Trade. Earn.',     signText: 'STOCKS', extra: 'ticker' },
+    { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 24, row: 13, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: T,   tagline: 'Start Business. Be Boss.', signText: 'BIZ' },
+    { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 31, row: 13, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: T,   tagline: 'Smart Money Tips.',        signText: 'AI',     extra: 'antenna' },
 
     // ---- Decorative — top / civic row ----
     { id: 'cafe',       name: 'Cafe',        type: 'decorative', col: 38, row: 7,  color: '#8b5cf6', model: 'buildings/building-b.glb',            scale: B },

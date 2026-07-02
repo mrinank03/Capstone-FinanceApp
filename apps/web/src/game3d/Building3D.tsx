@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { gridToWorld, BuildingConfig } from './config';
 import { modelUrl } from './assets';
 import { playerPosition } from './playerPosition';
+import BuildingExtras from './BuildingExtras';
 import { useGameStore } from '../stores/game';
 
 const NEAR_RADIUS = 5;   // world units — always show the plaque when this close
@@ -28,7 +29,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const { scene } = useGLTF(modelUrl(config.model));
 
-    const { model, height } = useMemo(() => {
+    const { model, height, size } = useMemo(() => {
         const clone = scene.clone(true);
         clone.traverse((child: any) => {
             if (child.isMesh) {
@@ -38,8 +39,12 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             }
         });
         const box = new THREE.Box3().setFromObject(clone);
-        const h = (box.max.y - box.min.y) * scale;
-        return { model: clone, height: h };
+        const s = {
+            w: (box.max.x - box.min.x) * scale,
+            h: (box.max.y - box.min.y) * scale,
+            d: (box.max.z - box.min.z) * scale,
+        };
+        return { model: clone, height: s.h, size: s };
     }, [scene, scale]);
 
     const handleClick = (e: any) => {
@@ -103,6 +108,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             </group>
 
             {config.feature === 'smokestacks' && <Smokestacks height={height} />}
+            {(config.signText || config.extra) && <BuildingExtras config={config} size={size} />}
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
             {config.type === 'interactive' && (
