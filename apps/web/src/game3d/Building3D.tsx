@@ -8,7 +8,8 @@ import { modelUrl } from './assets';
 import { playerPosition } from './playerPosition';
 import { useGameStore } from '../stores/game';
 
-const NEAR_RADIUS = 5; // world units — show full label when the player is this close
+const NEAR_RADIUS = 5;   // world units — always show the plaque when this close
+const ZOOM_PLAQUE = 24;  // camera zoom above which plaques show for all buildings
 
 export default function Building3D({ config }: { config: BuildingConfig }) {
     const groupRef = useRef<THREE.Group>(null);
@@ -21,7 +22,9 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const [hovered, setHovered] = useState(false);
     const [near, setNear] = useState(false);
+    const [zoomedIn, setZoomedIn] = useState(true);
     const nearRef = useRef(false);
+    const zoomRef = useRef(true);
 
     const { scene } = useGLTF(modelUrl(config.model));
 
@@ -50,7 +53,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const interactive = config.type === 'interactive' && !isLocked;
 
-    useFrame(() => {
+    useFrame(({ camera }) => {
         if (!groupRef.current) return;
         // Click-bump animation
         if (bumpRef.current > 0.001) {
@@ -59,8 +62,8 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
         } else {
             groupRef.current.position.y = 0;
         }
-        // Proximity (interactive only) — only set state when it actually changes
         if (config.type === 'interactive') {
+            // Player proximity
             const dx = playerPosition.x - x;
             const dz = playerPosition.z - z;
             const isNear = dx * dx + dz * dz < NEAR_RADIUS * NEAR_RADIUS;
@@ -68,10 +71,17 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
                 nearRef.current = isNear;
                 setNear(isNear);
             }
+            // Camera zoom with hysteresis so plaques don't flicker at the edge
+            const zoom = (camera as THREE.OrthographicCamera).zoom ?? 30;
+            const zoomedNow = zoomRef.current ? zoom > ZOOM_PLAQUE - 2 : zoom > ZOOM_PLAQUE + 2;
+            if (zoomedNow !== zoomRef.current) {
+                zoomRef.current = zoomedNow;
+                setZoomedIn(zoomedNow);
+            }
         }
     });
 
-    const showLabel = hovered || near;
+    const showPlaque = hovered || near || zoomedIn;
 
     return (
         <group position={[x, 0, z]}>
@@ -94,27 +104,35 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {config.feature === 'smokestacks' && <Smokestacks height={height} />}
 
-            {/* Compact pin that expands into a full label on hover / proximity */}
+            {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
             {config.type === 'interactive' && (
                 <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-                    {showLabel ? (
+                    {showPlaque ? (
                         <div
-                            className="px-3 py-1.5 rounded-lg shadow-lg whitespace-nowrap font-bold text-sm tracking-wide border-2 transition-all"
+                            className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"
                             style={{
-                                backgroundColor: isLocked ? '#475569' : '#1e293b',
-                                color: isLocked ? '#cbd5e1' : 'white',
-                                borderColor: isLocked ? '#64748b' : config.color,
+                                background: isLocked ? 'rgba(51,65,85,0.92)' : 'rgba(15,23,42,0.92)',
+                                border: `2px solid ${isLocked ? '#64748b' : config.color}`,
+                                boxShadow: `0 4px 14px rgba(0,0,0,0.35), 0 0 10px ${isLocked ? 'transparent' : config.color + '55'}`,
                             }}
                         >
-                            {isLocked ? (
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Lock className="w-3.5 h-3.5" /> Level {config.minLevel}
-                                </span>
-                            ) : config.name}
+                            <div className="px-3 pt-1 font-extrabold text-[13px] tracking-wide" style={{ color: isLocked ? '#cbd5e1' : 'white' }}>
+                                {isLocked ? (
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Lock className="w-3.5 h-3.5" /> Level {config.minLevel} Required
+                                    </span>
+                                ) : config.name}
+                            </div>
+                            {!isLocked && config.tagline && (
+                                <div className="px-3 pb-1 text-[9px] font-semibold" style={{ color: config.color }}>
+                                    {config.tagline}
+                                </div>
+                            )}
+                            {isLocked && <div className="pb-1" />}
                         </div>
                     ) : (
                         <div
-                            className="rounded-full shadow-md flex items-center justify-center transition-all"
+                            className="rounded-full shadow-md flex items-center justify-center"
                             style={{
                                 width: 18, height: 18,
                                 background: isLocked ? '#64748b' : config.color,

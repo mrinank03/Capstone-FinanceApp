@@ -4,22 +4,9 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridToWorld, isWalkableWorld } from './config';
 import { playerPosition } from './playerPosition';
+import AvatarModel from './AvatarModel';
 
-// Accessory definitions matching shop items
-const ACCESSORY_DEFS: Record<string, { type: 'hat' | 'cape' | 'glasses' | 'wings'; color: string }> = {
-    'top-hat':      { type: 'hat',     color: '#1e1e1e' },
-    'crown':        { type: 'hat',     color: '#fbbf24' },
-    'wizard-hat':   { type: 'hat',     color: '#7c3aed' },
-    'red-cape':     { type: 'cape',    color: '#ef4444' },
-    'blue-cape':    { type: 'cape',    color: '#3b82f6' },
-    'gold-cape':    { type: 'cape',    color: '#f59e0b' },
-    'sunglasses':   { type: 'glasses', color: '#1e293b' },
-    'nerd-glasses': { type: 'glasses', color: '#64748b' },
-    'angel-wings':  { type: 'wings',   color: '#f0f9ff' },
-    'devil-wings':  { type: 'wings',   color: '#991b1b' },
-};
-
-// Vehicle definitions
+// Vehicle colours (id -> paint). Geometry is procedural below.
 const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
     'red-sedan':    { color: '#ef4444', name: 'Red Sedan' },
     'blue-suv':     { color: '#3b82f6', name: 'Blue SUV' },
@@ -29,28 +16,24 @@ const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
     'black-super':  { color: '#1e293b', name: 'Black Supercar' },
 };
 
-// Procedural 3D car
+// Procedural 3D car shown beside the player when a vehicle is equipped
 function Vehicle3D({ color }: { color: string }) {
     return (
         <group position={[0.8, 0, 0.3]}>
-            {/* Chassis */}
             <mesh position={[0, 0.15, 0]} castShadow>
                 <boxGeometry args={[0.9, 0.15, 0.45]} />
                 <meshStandardMaterial color={color} metalness={0.4} roughness={0.3} />
             </mesh>
-            {/* Cabin */}
             <mesh position={[0.05, 0.32, 0]} castShadow>
                 <boxGeometry args={[0.45, 0.2, 0.4]} />
                 <meshStandardMaterial color="#e2e8f0" metalness={0.6} roughness={0.2} />
             </mesh>
-            {/* Wheels */}
             {[[-0.3, 0.06, 0.24], [-0.3, 0.06, -0.24], [0.3, 0.06, 0.24], [0.3, 0.06, -0.24]].map((pos, i) => (
                 <mesh key={`w-${i}`} position={pos as [number, number, number]} rotation={[Math.PI / 2, 0, 0]}>
                     <cylinderGeometry args={[0.07, 0.07, 0.05, 8]} />
                     <meshStandardMaterial color="#1e293b" />
                 </mesh>
             ))}
-            {/* Headlights */}
             <mesh position={[0.45, 0.18, 0.15]}>
                 <sphereGeometry args={[0.03, 6, 6]} />
                 <meshBasicMaterial color="#fef08a" />
@@ -59,7 +42,6 @@ function Vehicle3D({ color }: { color: string }) {
                 <sphereGeometry args={[0.03, 6, 6]} />
                 <meshBasicMaterial color="#fef08a" />
             </mesh>
-            {/* Taillights */}
             <mesh position={[-0.45, 0.18, 0.15]}>
                 <sphereGeometry args={[0.03, 6, 6]} />
                 <meshBasicMaterial color="#ef4444" />
@@ -76,14 +58,18 @@ interface PlayerCharacterProps {
     startCol?: number;
     startRow?: number;
     bodyColor?: string;
+    skinTone?: string;
+    pantsColor?: string;
     accessories?: string[];
-    vehicle?: string | null; // Vehicle ID from shop
+    vehicle?: string | null;
 }
 
 export default function PlayerCharacter({
     startCol = 10,
     startRow = 10,
     bodyColor = '#60a5fa',
+    skinTone = '#f5c6a0',
+    pantsColor = '#334155',
     accessories = [],
     vehicle = null,
 }: PlayerCharacterProps) {
@@ -93,31 +79,16 @@ export default function PlayerCharacter({
     const currentPos = useRef(targetPos.current.clone());
     const isMoving = useRef(false);
 
-    // Parse accessories
-    const equippedAccessories = useMemo(() => {
-        return accessories
-            .map(id => ACCESSORY_DEFS[id])
-            .filter(Boolean);
-    }, [accessories]);
+    const equippedVehicle = useMemo(() => (vehicle ? VEHICLE_DEFS[vehicle] : null), [vehicle]);
 
-    // Parse vehicle
-    const equippedVehicle = useMemo(() => {
-        return vehicle ? VEHICLE_DEFS[vehicle] : null;
-    }, [vehicle]);
-
-    // Keyboard-based movement
+    // Keyboard movement — restricted to the road network (isWalkableWorld)
     useEffect(() => {
         const keys = new Set<string>();
-
-        const handleDown = (e: KeyboardEvent) => {
-            keys.add(e.key.toLowerCase());
-        };
-        const handleUp = (e: KeyboardEvent) => {
-            keys.delete(e.key.toLowerCase());
-        };
+        const handleDown = (e: KeyboardEvent) => keys.add(e.key.toLowerCase());
+        const handleUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
 
         const interval = setInterval(() => {
-            const speed = equippedVehicle ? 0.25 : 0.15; // Faster with vehicle!
+            const speed = equippedVehicle ? 0.25 : 0.15;
             let dx = 0, dz = 0;
             if (keys.has('w') || keys.has('arrowup'))    dz -= speed;
             if (keys.has('s') || keys.has('arrowdown'))  dz += speed;
@@ -129,7 +100,7 @@ export default function PlayerCharacter({
                 const isoDx = (dx - dz) * 0.5;
                 const isoDz = (dx + dz) * 0.5;
                 const t = targetPos.current;
-                // Per-axis collision so the player slides along walls / coastline
+                // Per-axis collision so the player slides along the road network
                 if (isWalkableWorld(t.x + isoDx, t.z)) t.x += isoDx;
                 if (isWalkableWorld(t.x, t.z + isoDz)) t.z += isoDz;
                 isMoving.current = true;
@@ -146,6 +117,18 @@ export default function PlayerCharacter({
             clearInterval(interval);
         };
     }, [equippedVehicle]);
+
+    // Teleport (from the HUD teleport rail): jump to a road tile instantly
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const { col, row } = (e as CustomEvent).detail as { col: number; row: number };
+            const [x, z] = gridToWorld(col, row);
+            targetPos.current.set(x, 0, z);
+            currentPos.current.set(x, 0, z);
+        };
+        window.addEventListener('fincraft:teleport', handler);
+        return () => window.removeEventListener('fincraft:teleport', handler);
+    }, []);
 
     // Animate position + bob
     useFrame(() => {
@@ -167,124 +150,22 @@ export default function PlayerCharacter({
 
         const dir = targetPos.current.clone().sub(currentPos.current);
         if (dir.length() > 0.01) {
-            const angle = Math.atan2(dir.x, dir.z);
-            groupRef.current.rotation.y = angle;
+            groupRef.current.rotation.y = Math.atan2(dir.x, dir.z);
         }
     });
 
     return (
         <group ref={groupRef}>
-            {/* === BODY === */}
-            {/* Legs */}
-            <mesh position={[-0.12, 0.25, 0]} castShadow>
-                <capsuleGeometry args={[0.06, 0.3, 4, 8]} />
-                <meshStandardMaterial color="#334155" />
-            </mesh>
-            <mesh position={[0.12, 0.25, 0]} castShadow>
-                <capsuleGeometry args={[0.06, 0.3, 4, 8]} />
-                <meshStandardMaterial color="#334155" />
-            </mesh>
+            <AvatarModel
+                bodyColor={bodyColor}
+                skinTone={skinTone}
+                pantsColor={pantsColor}
+                accessories={accessories}
+            />
 
-            {/* Torso */}
-            <mesh position={[0, 0.7, 0]} castShadow>
-                <boxGeometry args={[0.4, 0.45, 0.25]} />
-                <meshStandardMaterial color={bodyColor} />
-            </mesh>
-
-            {/* Arms */}
-            <mesh position={[-0.28, 0.7, 0]} castShadow>
-                <capsuleGeometry args={[0.05, 0.35, 4, 8]} />
-                <meshStandardMaterial color={bodyColor} />
-            </mesh>
-            <mesh position={[0.28, 0.7, 0]} castShadow>
-                <capsuleGeometry args={[0.05, 0.35, 4, 8]} />
-                <meshStandardMaterial color={bodyColor} />
-            </mesh>
-
-            {/* Head */}
-            <mesh position={[0, 1.12, 0]} castShadow>
-                <sphereGeometry args={[0.2, 10, 10]} />
-                <meshStandardMaterial color="#fde68a" />
-            </mesh>
-
-            {/* Eyes */}
-            <mesh position={[-0.07, 1.15, 0.18]}>
-                <sphereGeometry args={[0.035, 6, 6]} />
-                <meshBasicMaterial color="#1e293b" />
-            </mesh>
-            <mesh position={[0.07, 1.15, 0.18]}>
-                <sphereGeometry args={[0.035, 6, 6]} />
-                <meshBasicMaterial color="#1e293b" />
-            </mesh>
-
-            {/* Mouth */}
-            <mesh position={[0, 1.06, 0.19]}>
-                <boxGeometry args={[0.1, 0.02, 0.01]} />
-                <meshBasicMaterial color="#dc2626" />
-            </mesh>
-
-            {/* === ACCESSORIES === */}
-            {equippedAccessories.map((acc, i) => {
-                switch (acc.type) {
-                    case 'hat':
-                        return (
-                            <group key={`acc-${i}`} position={[0, 1.38, 0]}>
-                                <mesh>
-                                    <cylinderGeometry args={[0.28, 0.28, 0.04, 10]} />
-                                    <meshStandardMaterial color={acc.color} />
-                                </mesh>
-                                <mesh position={[0, 0.18, 0]}>
-                                    <cylinderGeometry args={[0.16, 0.18, 0.3, 10]} />
-                                    <meshStandardMaterial color={acc.color} />
-                                </mesh>
-                            </group>
-                        );
-                    case 'cape':
-                        return (
-                            <mesh key={`acc-${i}`} position={[0, 0.65, -0.2]} castShadow>
-                                <boxGeometry args={[0.42, 0.6, 0.05]} />
-                                <meshStandardMaterial color={acc.color} side={THREE.DoubleSide} />
-                            </mesh>
-                        );
-                    case 'glasses':
-                        return (
-                            <group key={`acc-${i}`} position={[0, 1.15, 0.21]}>
-                                <mesh position={[-0.08, 0, 0]}>
-                                    <torusGeometry args={[0.045, 0.012, 6, 12]} />
-                                    <meshStandardMaterial color={acc.color} />
-                                </mesh>
-                                <mesh position={[0.08, 0, 0]}>
-                                    <torusGeometry args={[0.045, 0.012, 6, 12]} />
-                                    <meshStandardMaterial color={acc.color} />
-                                </mesh>
-                                <mesh>
-                                    <boxGeometry args={[0.04, 0.015, 0.015]} />
-                                    <meshStandardMaterial color={acc.color} />
-                                </mesh>
-                            </group>
-                        );
-                    case 'wings':
-                        return (
-                            <group key={`acc-${i}`} position={[0, 0.8, -0.2]}>
-                                <mesh position={[-0.35, 0.1, 0]} rotation={[0, 0, 0.3]}>
-                                    <boxGeometry args={[0.4, 0.5, 0.03]} />
-                                    <meshStandardMaterial color={acc.color} transparent opacity={0.7} side={THREE.DoubleSide} />
-                                </mesh>
-                                <mesh position={[0.35, 0.1, 0]} rotation={[0, 0, -0.3]}>
-                                    <boxGeometry args={[0.4, 0.5, 0.03]} />
-                                    <meshStandardMaterial color={acc.color} transparent opacity={0.7} side={THREE.DoubleSide} />
-                                </mesh>
-                            </group>
-                        );
-                    default:
-                        return null;
-                }
-            })}
-
-            {/* === VEHICLE === */}
             {equippedVehicle && <Vehicle3D color={equippedVehicle.color} />}
 
-            {/* Player name tag — occlude behind HUD using proper z-index */}
+            {/* Player name tag */}
             <Html
                 position={[0, 1.8, 0]}
                 center

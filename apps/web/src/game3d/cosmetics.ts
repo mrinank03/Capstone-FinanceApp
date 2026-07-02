@@ -1,44 +1,63 @@
-// Shared catalog of character cosmetics + vehicles.
-// IDs MUST match the procedural definitions in PlayerCharacter.tsx
-// (ACCESSORY_DEFS and VEHICLE_DEFS) so equipping updates the 3D avatar.
+// Single source of truth for character cosmetics + vehicles.
+// The catalog drives BOTH the Style Studio UI and the 3D avatar renderer
+// (AvatarModel reads `type`/`variant`/`color` to build geometry).
 
-export type AccessoryType = 'hat' | 'cape' | 'glasses' | 'wings';
+export type AccessoryType = 'hat' | 'hair' | 'cape' | 'glasses' | 'wings' | 'backpack';
 
 export interface Accessory {
     id: string;
     name: string;
     type: AccessoryType;
-    color: string;      // swatch / preview colour
+    variant?: string;    // geometry variant within the type (e.g. hair style)
+    color: string;       // main colour used by the renderer + swatch
     price: number;
     minLevel: number;
 }
 
 export const ACCESSORIES: Accessory[] = [
     // Hats
-    { id: 'top-hat',      name: 'Top Hat',      type: 'hat',     color: '#1e1e1e', price: 300,  minLevel: 1 },
-    { id: 'crown',        name: 'Golden Crown', type: 'hat',     color: '#fbbf24', price: 2500, minLevel: 3 },
-    { id: 'wizard-hat',   name: 'Wizard Hat',   type: 'hat',     color: '#7c3aed', price: 1200, minLevel: 2 },
+    { id: 'top-hat',      name: 'Top Hat',      type: 'hat', variant: 'top',    color: '#1e1e1e', price: 300,  minLevel: 1 },
+    { id: 'cap',          name: 'Baseball Cap', type: 'hat', variant: 'cap',    color: '#dc2626', price: 200,  minLevel: 1 },
+    { id: 'crown',        name: 'Golden Crown', type: 'hat', variant: 'top',    color: '#fbbf24', price: 2500, minLevel: 3 },
+    { id: 'wizard-hat',   name: 'Wizard Hat',   type: 'hat', variant: 'wizard', color: '#7c3aed', price: 1200, minLevel: 2 },
+    // Hair
+    { id: 'hair-brown',   name: 'Classic Brown', type: 'hair', variant: 'short', color: '#6b4226', price: 0,   minLevel: 1 },
+    { id: 'hair-black',   name: 'Jet Black',     type: 'hair', variant: 'short', color: '#1f2937', price: 0,   minLevel: 1 },
+    { id: 'hair-blonde',  name: 'Sunny Blonde',  type: 'hair', variant: 'long',  color: '#eab308', price: 150, minLevel: 1 },
+    { id: 'hair-red',     name: 'Fiery Spikes',  type: 'hair', variant: 'spiky', color: '#dc2626', price: 400, minLevel: 2 },
+    { id: 'hair-blue',    name: 'Neon Spikes',   type: 'hair', variant: 'spiky', color: '#3b82f6', price: 600, minLevel: 2 },
     // Capes
-    { id: 'red-cape',     name: 'Red Cape',     type: 'cape',    color: '#ef4444', price: 400,  minLevel: 1 },
-    { id: 'blue-cape',    name: 'Blue Cape',    type: 'cape',    color: '#3b82f6', price: 400,  minLevel: 1 },
-    { id: 'gold-cape',    name: 'Gold Cape',    type: 'cape',    color: '#f59e0b', price: 1500, minLevel: 3 },
+    { id: 'red-cape',     name: 'Red Cape',     type: 'cape', color: '#ef4444', price: 400,  minLevel: 1 },
+    { id: 'blue-cape',    name: 'Blue Cape',    type: 'cape', color: '#3b82f6', price: 400,  minLevel: 1 },
+    { id: 'gold-cape',    name: 'Gold Cape',    type: 'cape', color: '#f59e0b', price: 1500, minLevel: 3 },
     // Glasses
-    { id: 'sunglasses',   name: 'Sunglasses',   type: 'glasses', color: '#1e293b', price: 250,  minLevel: 1 },
-    { id: 'nerd-glasses', name: 'Smart Specs',  type: 'glasses', color: '#64748b', price: 250,  minLevel: 1 },
+    { id: 'sunglasses',   name: 'Sunglasses',   type: 'glasses', color: '#1e293b', price: 250, minLevel: 1 },
+    { id: 'nerd-glasses', name: 'Smart Specs',  type: 'glasses', color: '#64748b', price: 250, minLevel: 1 },
     // Wings
-    { id: 'angel-wings',  name: 'Angel Wings',  type: 'wings',   color: '#f0f9ff', price: 3500, minLevel: 4 },
-    { id: 'devil-wings',  name: 'Devil Wings',  type: 'wings',   color: '#991b1b', price: 3500, minLevel: 4 },
+    { id: 'angel-wings',  name: 'Angel Wings',  type: 'wings', color: '#f0f9ff', price: 3500, minLevel: 4 },
+    { id: 'devil-wings',  name: 'Devil Wings',  type: 'wings', color: '#991b1b', price: 3500, minLevel: 4 },
+    // Backpacks
+    { id: 'school-pack',  name: 'School Pack',  type: 'backpack', color: '#16a34a', price: 350,  minLevel: 1 },
+    { id: 'explorer-pack', name: 'Explorer Pack', type: 'backpack', color: '#b45309', price: 800, minLevel: 2 },
+    { id: 'rocket-pack',  name: 'Rocket Pack',  type: 'backpack', color: '#64748b', price: 4000, minLevel: 5 },
 ];
 
 export const ACCESSORY_TYPES: { type: AccessoryType; label: string }[] = [
+    { type: 'hair', label: 'Hair' },
     { type: 'hat', label: 'Hats' },
-    { type: 'cape', label: 'Capes' },
     { type: 'glasses', label: 'Glasses' },
+    { type: 'cape', label: 'Capes' },
+    { type: 'backpack', label: 'Packs' },
     { type: 'wings', label: 'Wings' },
 ];
 
-export interface BodyColor { name: string; value: string; }
-export const BODY_COLORS: BodyColor[] = [
+export function getAccessory(id: string): Accessory | undefined {
+    return ACCESSORIES.find((a) => a.id === id);
+}
+
+export interface ColorOption { name: string; value: string; }
+
+export const BODY_COLORS: ColorOption[] = [
     { name: 'Sky',     value: '#60a5fa' },
     { name: 'Emerald', value: '#34d399' },
     { name: 'Rose',    value: '#fb7185' },
@@ -47,6 +66,24 @@ export const BODY_COLORS: BodyColor[] = [
     { name: 'Teal',    value: '#2dd4bf' },
     { name: 'Slate',   value: '#94a3b8' },
     { name: 'Coral',   value: '#fb923c' },
+];
+
+export const SKIN_TONES: ColorOption[] = [
+    { name: 'Porcelain', value: '#fde4c8' },
+    { name: 'Warm',      value: '#f5c6a0' },
+    { name: 'Tan',       value: '#d1976a' },
+    { name: 'Bronze',    value: '#a86a3d' },
+    { name: 'Deep',      value: '#8d5a3b' },
+    { name: 'Rich',      value: '#5f3b22' },
+];
+
+export const PANTS_COLORS: ColorOption[] = [
+    { name: 'Navy',     value: '#334155' },
+    { name: 'Denim',    value: '#3b5b86' },
+    { name: 'Black',    value: '#1f2430' },
+    { name: 'Khaki',    value: '#a08a5f' },
+    { name: 'Forest',   value: '#3d5a3f' },
+    { name: 'Maroon',   value: '#6d2f3c' },
 ];
 
 export interface Vehicle {

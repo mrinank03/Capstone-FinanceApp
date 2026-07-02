@@ -17,6 +17,8 @@ export const ROAD_MODELS = {
     'straight-h': 'roads/road-straight.glb',
     'cross': 'roads/road-crossroad.glb',
     'bridge': 'roads/road-bridge.glb',
+    'crossing-v': 'roads/road-crossing.glb',
+    'crossing-h': 'roads/road-crossing.glb',
 } as const;
 
 // Gather every distinct GLB path the scene references so we can preload them.

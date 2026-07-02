@@ -11,8 +11,30 @@ import Water from './Water';
 import Road3D from './Road3D';
 import Greenery from './Greenery';
 import Props from './Props';
+import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
+import { gridToWorld } from './config';
 import { useCustomizationStore } from '../stores/customization';
+
+// Pans the camera to the teleport destination (player jump handled by PlayerCharacter).
+function TeleportCameraSync() {
+    const controls = useThree((s) => s.controls) as any;
+    const camera = useThree((s) => s.camera);
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const { col, row } = (e as CustomEvent).detail as { col: number; row: number };
+            if (!controls?.target) return;
+            const [x, z] = gridToWorld(col, row);
+            const dx = x - controls.target.x;
+            const dz = z - controls.target.z;
+            controls.target.x = x; controls.target.z = z;
+            camera.position.x += dx; camera.position.z += dz;
+        };
+        window.addEventListener('fincraft:teleport', handler);
+        return () => window.removeEventListener('fincraft:teleport', handler);
+    }, [controls, camera]);
+    return null;
+}
 
 // Keeps the camera panned within the island so you can't drift into empty ocean.
 function CameraClamp() {
@@ -35,6 +57,8 @@ function CameraClamp() {
 export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const [mounted, setMounted] = useState(false);
     const bodyColor = useCustomizationStore((s) => s.bodyColor);
+    const skinTone = useCustomizationStore((s) => s.skinTone);
+    const pantsColor = useCustomizationStore((s) => s.pantsColor);
     const accessories = useCustomizationStore((s) => s.accessories);
     const equippedVehicle = useCustomizationStore((s) => s.vehicle);
 
@@ -58,6 +82,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     <OrthographicCamera makeDefault position={[30, 28, 30]} zoom={30} near={-300} far={600} />
                     <MapControls makeDefault enableRotate={false} enableDamping dampingFactor={0.05} minZoom={14} maxZoom={95} target={[0, 0, 0]} />
                     <CameraClamp />
+                    <TeleportCameraSync />
 
                     {/* Sky, horizon & fog — ocean fades into the sky colour */}
                     <color attach="background" args={['#abdcf0']} />
@@ -103,11 +128,14 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}
                     {BUILDING_CONFIG.map(b => <Building3D key={b.id} config={b} />)}
                     <Props />
+                    <NPCs />
 
                     <PlayerCharacter
                         startCol={20}
                         startRow={19}
                         bodyColor={bodyColor}
+                        skinTone={skinTone}
+                        pantsColor={pantsColor}
                         accessories={accessories}
                         vehicle={equippedVehicle}
                     />

@@ -35,7 +35,7 @@ const STREET_ROWS = [10, 16, 22, 28, 34]; // east-west roads
 export const CITY_TOP_ROW = 5;            // first land row of the city
 const BRIDGE_COL = 20;
 
-export type RoadKind = 'straight-v' | 'straight-h' | 'cross' | 'bridge';
+export type RoadKind = 'straight-v' | 'straight-h' | 'cross' | 'bridge' | 'crossing-v' | 'crossing-h';
 export interface RoadTile { col: number; row: number; kind: RoadKind; rotation: number; }
 
 // -----------------------------------------------------------------------------
@@ -67,9 +67,16 @@ export const ROAD_CONFIG: RoadTile[] = (() => {
         for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
             const isAve = AVENUE_COLS.includes(c);
             const isStreet = STREET_ROWS.includes(r);
-            if (isAve && isStreet) roads.push({ col: c, row: r, kind: 'cross', rotation: 0 });
-            else if (isAve) roads.push({ col: c, row: r, kind: 'straight-v', rotation: 0 });
-            else if (isStreet) roads.push({ col: c, row: r, kind: 'straight-h', rotation: Math.PI / 2 });
+            if (isAve && isStreet) {
+                roads.push({ col: c, row: r, kind: 'cross', rotation: 0 });
+            } else if (isAve) {
+                // Zebra crossing on the tile just before/after each intersection
+                const nearCross = STREET_ROWS.includes(r - 1) || STREET_ROWS.includes(r + 1);
+                roads.push({ col: c, row: r, kind: nearCross ? 'crossing-v' : 'straight-v', rotation: 0 });
+            } else if (isStreet) {
+                const nearCross = AVENUE_COLS.includes(c - 1) || AVENUE_COLS.includes(c + 1);
+                roads.push({ col: c, row: r, kind: nearCross ? 'crossing-h' : 'straight-h', rotation: Math.PI / 2 });
+            }
         }
     }
     return roads;
@@ -97,6 +104,7 @@ export interface BuildingConfig {
     scale?: number;
     rotation?: number;
     feature?: 'smokestacks';
+    tagline?: string; // short slogan shown on the building plaque
 }
 
 const B = 1.4;   // default commercial scale
@@ -105,15 +113,15 @@ const H = 1.5;   // house scale
 
 export const BUILDING_CONFIG: BuildingConfig[] = [
     // ---- Interactive (9) ----
-    { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 31, row: 7,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',          scale: 1.6 },
-    { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 7,  color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',            scale: B },
-    { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 17, row: 7,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',            scale: B },
-    { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 24, row: 7,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',            scale: B },
-    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T },
-    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 1.5 },
-    { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 17, row: 13, color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: T },
-    { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 24, row: 13, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: T },
-    { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 31, row: 13, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: T },
+    { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 31, row: 7,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',          scale: 1.6, tagline: 'Home Sweet Home' },
+    { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 7,  color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',            scale: B,   tagline: 'Learn. Play. Win.' },
+    { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 17, row: 7,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',            scale: B,   tagline: 'Save. Loan. Grow.' },
+    { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 24, row: 7,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',            scale: B,   tagline: 'Find Jobs. Earn Money.' },
+    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T,   tagline: 'Ride in Style.' },
+    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 1.5, tagline: 'Shop. Spend. Enjoy.' },
+    { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 17, row: 13, color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: T,   tagline: 'Invest. Trade. Earn.' },
+    { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 24, row: 13, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: T,   tagline: 'Start Business. Be Boss.' },
+    { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 31, row: 13, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: T,   tagline: 'Smart Money Tips.' },
 
     // ---- Decorative — top / civic row ----
     { id: 'cafe',       name: 'Cafe',        type: 'decorative', col: 38, row: 7,  color: '#8b5cf6', model: 'buildings/building-b.glb',            scale: B },
@@ -227,6 +235,18 @@ export function isWalkable(col: number, row: number): boolean {
 export function isWalkableWorld(x: number, z: number): boolean {
     const [c, r] = worldToGrid(x, z);
     return isWalkable(c, r);
+}
+
+// Nearest road tile to a grid cell — used by the HUD Teleport feature so the
+// player always lands on the walkable network next to the chosen building.
+export function nearestRoadTile(col: number, row: number): [number, number] {
+    let best: [number, number] = [col, row];
+    let bestDist = Infinity;
+    for (const t of ROAD_CONFIG) {
+        const d = Math.abs(t.col - col) + Math.abs(t.row - row);
+        if (d < bestDist) { bestDist = d; best = [t.col, t.row]; }
+    }
+    return best;
 }
 
 // -----------------------------------------------------------------------------

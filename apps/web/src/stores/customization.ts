@@ -10,12 +10,16 @@ import { ACCESSORIES } from '../game3d/cosmetics';
 
 interface CustomizationState {
     bodyColor: string;
+    skinTone: string;
+    pantsColor: string;
     accessories: string[];        // equipped accessory ids (max one per type)
     vehicle: string | null;       // equipped vehicle id
     ownedAccessories: string[];
     ownedVehicles: string[];
 
     setBodyColor: (color: string) => void;
+    setSkinTone: (color: string) => void;
+    setPantsColor: (color: string) => void;
     buyAccessory: (id: string) => void;
     toggleAccessory: (id: string) => void;
     buyVehicle: (id: string) => void;
@@ -28,12 +32,16 @@ export const useCustomizationStore = create<CustomizationState>()(
     persist(
         (set, get) => ({
             bodyColor: '#60a5fa',
+            skinTone: '#f5c6a0',
+            pantsColor: '#334155',
             accessories: [],
             vehicle: null,
             ownedAccessories: [],
             ownedVehicles: [],
 
             setBodyColor: (color) => set({ bodyColor: color }),
+            setSkinTone: (color) => set({ skinTone: color }),
+            setPantsColor: (color) => set({ pantsColor: color }),
 
             buyAccessory: (id) => set((s) =>
                 s.ownedAccessories.includes(id)

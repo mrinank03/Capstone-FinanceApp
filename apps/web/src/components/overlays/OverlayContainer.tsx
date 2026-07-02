@@ -36,7 +36,7 @@ const OVERLAY_TITLES: Record<string, string> = {
     bank: '🏦 Bank',
     stock_market: '📈 Stock Market',
     quiz: '🎓 Quiz Hall',
-    shop: '🛍️ Mall',
+    shop: '🛍️ Style Studio',
     advisor: '🤖 AI Advisor',
     house: '🏠 Your House',
     business: '🏢 Business Center',
