@@ -1,50 +1,113 @@
-import { TILE_SIZE, MAP_W, MAP_H, gridToWorld, ISLAND_COLS, ISLAND_ROWS, CITY_TOP_ROW } from './config';
+import { useMemo } from 'react';
+import { Instances, Instance } from '@react-three/drei';
+import {
+    MAP_W, MAP_H, gridToWorld, isLand, isRoad, CITY_TOP_ROW,
+    BUILDING_CONFIG, PROPS_CONFIG,
+} from './config';
 
-// Ground for the island city (and the lighthouse island). The surrounding
-// ocean is rendered by <Water>. Each land mass gets a sandy beach skirt so the
-// coastline reads softly instead of a hard plane edge.
+// Tile-based island terrain: every land tile is an instanced box, giving an
+// irregular raised landmass with sandy beach edges, occasional rocky cliff
+// tiles and subtle per-tile grass tint variation. 4 draw calls total.
+
+const GRASS_TINTS = ['#73a244', '#76a747', '#709d41'];
+const SAND = '#e3cf9d';
+const SAND_DARK = '#d4bd85';
+const ROCK = '#8b939d';
+
+function tileHash(col: number, row: number): number {
+    const x = Math.sin(col * 91.7 + row * 47.3) * 43758.5453;
+    return x - Math.floor(x);
+}
+
+// Low-frequency noise so grass varies in soft patches instead of per-tile
+function patchNoise(col: number, row: number): number {
+    const v = Math.sin(col * 0.33 + row * 0.17) + Math.sin(row * 0.27 - col * 0.11);
+    return (v + 2) / 4; // 0..1
+}
+
+interface Tile { x: number; z: number; color: string; }
+
 export default function Terrain() {
-    // City land rectangle (rows CITY_TOP_ROW .. MAP_H-1, all columns)
-    const [, zTop] = gridToWorld(0, CITY_TOP_ROW);
-    const [, zBot] = gridToWorld(0, MAP_H - 1);
-    const landW = MAP_W * TILE_SIZE;
-    const landD = (zBot - zTop) + TILE_SIZE;
-    const landCz = (zTop + zBot) / 2;
+    const { grassTiles, sandTiles, cliffTiles, dirtTiles } = useMemo(() => {
+        const grass: Tile[] = [];
+        const sand: Tile[] = [];
+        const cliff: Tile[] = [];
+        const dirt: Tile[] = [];
 
-    // Island patch bounds
-    const [ixMin] = gridToWorld(Math.min(...ISLAND_COLS), 0);
-    const [ixMax] = gridToWorld(Math.max(...ISLAND_COLS), 0);
-    const [, izMin] = gridToWorld(0, Math.min(...ISLAND_ROWS));
-    const [, izMax] = gridToWorld(0, Math.max(...ISLAND_ROWS));
-    const islandCx = (ixMin + ixMax) / 2;
-    const islandCz = (izMin + izMax) / 2;
-    const islandW = (ixMax - ixMin) + TILE_SIZE;
-    const islandD = (izMax - izMin) + TILE_SIZE;
+        // Tiles where raising the ground would clip buildings/props/roads
+        const flat = new Set<string>();
+        for (const b of BUILDING_CONFIG)
+            for (let dc = -1; dc <= 1; dc++)
+                for (let dr = -1; dr <= 1; dr++)
+                    flat.add(`${b.col + dc},${b.row + dr}`);
+        for (const p of PROPS_CONFIG)
+            for (let dc = -1; dc <= 1; dc++)
+                for (let dr = -1; dr <= 1; dr++)
+                    flat.add(`${p.col + dc},${p.row + dr}`);
 
-    const grass = '#74a345';  // more natural, less neon
-    const sand = '#e0cf9c';
+        const coastal = (c: number, r: number) =>
+            [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !isLand(c + dc, r + dr));
+
+        for (let c = 0; c < MAP_W; c++) {
+            for (let r = 0; r < MAP_H; r++) {
+                if (!isLand(c, r)) continue;
+                const [x, z] = gridToWorld(c, r);
+                const h = tileHash(c, r);
+                const isCoast = coastal(c, r);
+                const mayRaise = !isRoad(c, r) && !flat.has(`${c},${r}`) && r >= CITY_TOP_ROW;
+
+                if (isCoast && mayRaise && h > 0.78) {
+                    cliff.push({ x, z, color: ROCK });          // low rocky cliff
+                } else if (isCoast) {
+                    sand.push({ x, z, color: h > 0.5 ? SAND : SAND_DARK });
+                    dirt.push({ x, z, color: '#8a6f47' });
+                } else {
+                    const tint = Math.min(GRASS_TINTS.length - 1, Math.floor(patchNoise(c, r) * GRASS_TINTS.length));
+                    grass.push({ x, z, color: GRASS_TINTS[tint] });
+                    dirt.push({ x, z, color: '#8a6f47' });
+                }
+            }
+        }
+        return { grassTiles: grass, sandTiles: sand, cliffTiles: cliff, dirtTiles: dirt };
+    }, []);
 
     return (
         <group>
-            {/* City — sandy beach skirt then grass on top */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, landCz]} receiveShadow>
-                <planeGeometry args={[landW + 2.4, landD + 2.4]} />
-                <meshStandardMaterial color={sand} roughness={1} />
-            </mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, landCz]} receiveShadow>
-                <planeGeometry args={[landW, landD]} />
-                <meshStandardMaterial color={grass} roughness={1} />
-            </mesh>
+            {/* Grass tops (thin boxes, top flush with y=0) */}
+            <Instances limit={grassTiles.length} castShadow={false} receiveShadow>
+                <boxGeometry args={[1, 0.14, 1]} />
+                <meshStandardMaterial roughness={1} />
+                {grassTiles.map((t, i) => (
+                    <Instance key={i} position={[t.x, -0.07, t.z]} color={t.color} />
+                ))}
+            </Instances>
 
-            {/* Lighthouse island — beach skirt then grass */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[islandCx, -0.04, islandCz]} receiveShadow>
-                <planeGeometry args={[islandW + 1.6, islandD + 1.6]} />
-                <meshStandardMaterial color={sand} roughness={1} />
-            </mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[islandCx, 0.0, islandCz]} receiveShadow>
-                <planeGeometry args={[islandW, islandD]} />
-                <meshStandardMaterial color={grass} roughness={1} />
-            </mesh>
+            {/* Beach sand tops */}
+            <Instances limit={sandTiles.length} castShadow={false} receiveShadow>
+                <boxGeometry args={[1, 0.14, 1]} />
+                <meshStandardMaterial roughness={1} />
+                {sandTiles.map((t, i) => (
+                    <Instance key={i} position={[t.x, -0.07, t.z]} color={t.color} />
+                ))}
+            </Instances>
+
+            {/* Rocky cliff tiles (slightly raised) */}
+            <Instances limit={cliffTiles.length} castShadow receiveShadow>
+                <boxGeometry args={[1, 0.55, 1]} />
+                <meshStandardMaterial roughness={0.95} />
+                {cliffTiles.map((t, i) => (
+                    <Instance key={i} position={[t.x, -0.12, t.z]} color={t.color} />
+                ))}
+            </Instances>
+
+            {/* Dirt base under everything — the island mass rising from the sea */}
+            <Instances limit={dirtTiles.length} castShadow={false} receiveShadow={false}>
+                <boxGeometry args={[1, 0.32, 1]} />
+                <meshStandardMaterial roughness={1} />
+                {dirtTiles.map((t, i) => (
+                    <Instance key={i} position={[t.x, -0.3, t.z]} color={t.color} />
+                ))}
+            </Instances>
         </group>
     );
 }

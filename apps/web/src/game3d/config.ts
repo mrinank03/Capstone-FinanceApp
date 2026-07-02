@@ -41,7 +41,6 @@ export interface RoadTile { col: number; row: number; kind: RoadKind; rotation: 
 // -----------------------------------------------------------------------------
 // Water / island zones (the northern sea + lighthouse island)
 // -----------------------------------------------------------------------------
-const SEA_DEPTH = 5; // rows 0..4 are sea
 export const ISLAND_COLS = [18, 19, 20, 21, 22];
 export const ISLAND_ROWS = [0, 1, 2];
 
@@ -51,11 +50,14 @@ export function isIsland(col: number, row: number): boolean {
 export function isBridge(col: number, row: number): boolean {
     return col === BRIDGE_COL && row >= ISLAND_ROWS.length && row < CITY_TOP_ROW;
 }
-export function isWater(col: number, row: number): boolean {
-    return row < SEA_DEPTH && !isIsland(col, row) && !isBridge(col, row);
-}
+// Land is defined by LAND_SET (built below after roads/buildings/props so the
+// coastline can be carved without touching anything important). Function
+// declarations hoist, so these are safe to call once the module has loaded.
 export function isLand(col: number, row: number): boolean {
-    return !isWater(col, row);
+    return LAND_SET.has(`${col},${row}`);
+}
+export function isWater(col: number, row: number): boolean {
+    return !isLand(col, row) && !isBridge(col, row);
 }
 
 export const ROAD_CONFIG: RoadTile[] = (() => {
@@ -225,6 +227,84 @@ export const DRIVING_CARS: DrivingCar[] = [
     { model: 'cars/van.glb',   axis: 'h', lane: 16, speed: 1.8, offset: 6 },
     { model: 'cars/delivery.glb', axis: 'h', lane: 28, speed: 1.6, offset: 20 },
 ];
+
+// -----------------------------------------------------------------------------
+// Land mask — an irregular island silhouette. Starts from the full city
+// rectangle + lighthouse island, then carves coves and rounds the corners with
+// deterministic noise. Tiles under roads, building footprints or props are
+// protected so nothing ever ends up standing in the sea.
+// -----------------------------------------------------------------------------
+function tileHash(col: number, row: number): number {
+    const x = Math.sin(col * 91.7 + row * 47.3) * 43758.5453;
+    return x - Math.floor(x);
+}
+
+const LAND_SET: Set<string> = (() => {
+    const land = new Set<string>();
+    const protectedTiles = new Set<string>();
+
+    for (const t of ROAD_CONFIG) protectedTiles.add(`${t.col},${t.row}`);
+    for (const b of BUILDING_CONFIG) {
+        for (let dc = -1; dc <= 1; dc++)
+            for (let dr = -1; dr <= 1; dr++)
+                protectedTiles.add(`${b.col + dc},${b.row + dr}`);
+    }
+    for (const p of PROPS_CONFIG) {
+        for (let dc = -1; dc <= 1; dc++)
+            for (let dr = -1; dr <= 1; dr++)
+                protectedTiles.add(`${p.col + dc},${p.row + dr}`);
+    }
+
+    // Base landmass: city rectangle + lighthouse island (island never carved)
+    for (let c = 0; c < MAP_W; c++)
+        for (let r = CITY_TOP_ROW; r < MAP_H; r++)
+            land.add(`${c},${r}`);
+    for (const c of ISLAND_COLS) for (const r of ISLAND_ROWS) land.add(`${c},${r}`);
+
+    const carvable = (c: number, r: number) =>
+        r >= CITY_TOP_ROW && !protectedTiles.has(`${c},${r}`);
+
+    // Round the city rectangle's corners
+    const corners: [number, number][] = [
+        [0, CITY_TOP_ROW], [MAP_W - 1, CITY_TOP_ROW], [0, MAP_H - 1], [MAP_W - 1, MAP_H - 1],
+    ];
+    for (const [cc, cr] of corners) {
+        for (let dc = -5; dc <= 5; dc++) {
+            for (let dr = -5; dr <= 5; dr++) {
+                const c = cc + dc, r = cr + dr;
+                if (Math.hypot(c - cc, r - cr) < 3.6 + tileHash(c, r) * 1.2 && carvable(c, r)) {
+                    land.delete(`${c},${r}`);
+                }
+            }
+        }
+    }
+
+    // Cove wobble along the outer ring, then a lighter second ring that only
+    // deepens already-open coast (never creates inland holes)
+    const edgeDist = (c: number, r: number) =>
+        Math.min(c, MAP_W - 1 - c, r - CITY_TOP_ROW, MAP_H - 1 - r);
+    for (let c = 0; c < MAP_W; c++) {
+        for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
+            if (edgeDist(c, r) === 0 && carvable(c, r) && tileHash(c, r) < 0.34) {
+                land.delete(`${c},${r}`);
+            }
+        }
+    }
+    for (let c = 0; c < MAP_W; c++) {
+        for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
+            if (edgeDist(c, r) === 1 && carvable(c, r) && tileHash(c * 3, r * 7) < 0.18) {
+                const openNeighbor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => {
+                    const k = `${c + dc},${r + dr}`;
+                    const outside = c + dc < 0 || c + dc >= MAP_W || r + dr < CITY_TOP_ROW || r + dr >= MAP_H;
+                    return outside || !land.has(k);
+                });
+                if (openNeighbor) land.delete(`${c},${r}`);
+            }
+        }
+    }
+
+    return land;
+})();
 
 // -----------------------------------------------------------------------------
 // Walkability — the player is confined to the road / path network.
