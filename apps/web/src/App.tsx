@@ -13,8 +13,9 @@ import Events from './pages/Events';
 import ParentDashboard from './pages/ParentDashboard';
 import Learn from './pages/Learn';
 
-// Layout
+// Layouts
 import Layout from './components/Layout';
+import GameLayout from './components/GameLayout';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const { user, isLoading } = useAuthStore();
@@ -42,9 +43,19 @@ function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
 
-                {/* Protected routes */}
+                {/* Game route — the primary isometric city experience */}
                 <Route
                     path="/"
+                    element={
+                        <ProtectedRoute>
+                            <GameLayout />
+                        </ProtectedRoute>
+                    }
+                />
+
+                {/* Classic dashboard routes (preserved for backwards compat) */}
+                <Route
+                    path="/classic"
                     element={
                         <ProtectedRoute>
                             <Layout />
@@ -59,6 +70,18 @@ function App() {
                     <Route path="learn" element={<Learn />} />
                     <Route path="feedback" element={<Feedback />} />
                     <Route path="events" element={<Events />} />
+                </Route>
+
+                {/* Parent dashboard */}
+                <Route
+                    path="/parent"
+                    element={
+                        <ProtectedRoute>
+                            <Layout />
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route index element={<ParentDashboard />} />
                 </Route>
 
                 {/* Fallback */}

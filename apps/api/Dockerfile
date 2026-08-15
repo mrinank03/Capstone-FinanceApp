@@ -2,7 +2,7 @@ FROM node:20-alpine AS base
 
 WORKDIR /app
 
-# Install OpenSSL 1.1 compatibility so Prisma query engine can load
+# Install OpenSSL so Prisma query engine can load
 RUN apk add --no-cache openssl
 
 # Install dependencies
@@ -37,7 +37,7 @@ FROM node:20-alpine AS production
 
 WORKDIR /app
 
-# Install OpenSSL 1.1 compatibility here as well (runtime dependency)
+# Install OpenSSL here as well (runtime dependency)
 RUN apk add --no-cache openssl
 
 COPY --from=base /app/node_modules ./node_modules

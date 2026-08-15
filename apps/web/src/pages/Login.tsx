@@ -2,7 +2,7 @@
  * Login Page
  */
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Coins, Mail, Lock, LogIn, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
@@ -10,8 +10,15 @@ import { useAuthStore } from '../stores/auth';
 export default function Login() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const { login, isLoading, error, clearError } = useAuthStore();
+    const { login, isLoading, error, clearError, user } = useAuthStore();
     const navigate = useNavigate();
+
+    // If already authenticated, redirect to dashboard
+    useEffect(() => {
+        if (user) {
+            navigate('/', { replace: true });
+        }
+    }, [user, navigate]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

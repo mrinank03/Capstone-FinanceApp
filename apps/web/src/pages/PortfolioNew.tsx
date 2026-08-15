@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import {
     Wallet,
     TrendingUp,
-    TrendingDown,
     Lock,
     Coins,
     BarChart3,

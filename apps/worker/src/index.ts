@@ -38,12 +38,15 @@ async function processUserTick(userId: string): Promise<void> {
 
     const rng = createRNG(user.seed, currentSimTime.toISOString());
 
-    // Update stock prices
-    const stocks = await prisma.asset.findMany({
-        where: { category: 'stock', isActive: true },
+    // Update prices for all GBM-based asset categories
+    const tradeableAssets = await prisma.asset.findMany({
+        where: {
+            category: { in: ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund'] },
+            isActive: true,
+        },
     });
 
-    for (const stock of stocks) {
+    for (const stock of tradeableAssets) {
         const z = rng.randomNormal(0, 1);
         const newPrice = gbmStep(stock.currentPrice, stock.drift, stock.volatility, z);
 
@@ -128,50 +131,58 @@ async function processUserTick(userId: string): Promise<void> {
             });
         }
 
-        // Generate events
-        const playerState = {
-            emergencyFundMonths: user.gameState.cash / Math.max(1, user.gameState.monthlyIncome),
-            recentCatastrophicCount: 0,
-            riskyAssetValue: 0,
-        };
+    }
 
-        const events = generateEvents(rng, {}, playerState);
+    // Generate random events every tick (daily probability = monthly / 30)
+    const playerState = {
+        emergencyFundMonths: user.gameState.cash / Math.max(1, user.gameState.monthlyIncome),
+        recentCatastrophicCount: 0,
+        riskyAssetValue: 0,
+    };
 
-        for (const event of events) {
-            const definition = await prisma.eventDefinition.findFirst({
-                where: { name: event.name },
+    const events = generateEvents(rng, { probabilityMultiplier: 1 / 30 }, playerState);
+
+    for (const event of events) {
+        const definition = await prisma.eventDefinition.findFirst({
+            where: { name: event.name },
+        });
+
+        if (definition) {
+            // Reload latest cash balance in case previous event already mutated it
+            const freshState = await prisma.gameState.findUnique({
+                where: { userId },
+                select: { cash: true },
+            });
+            const currentCash = freshState?.cash ?? user.gameState.cash;
+            const newBalance = currentCash + event.impact;
+
+            await prisma.occurredEvent.create({
+                data: {
+                    userId,
+                    definitionId: definition.id,
+                    impact: event.impact,
+                    occurredAt: currentSimTime,
+                },
             });
 
-            if (definition) {
-                await prisma.occurredEvent.create({
-                    data: {
-                        userId,
-                        definitionId: definition.id,
-                        impact: event.impact,
-                        occurredAt: currentSimTime,
-                    },
-                });
+            await prisma.transaction.create({
+                data: {
+                    userId,
+                    type: event.isNegative ? 'event_cost' : 'event_reward',
+                    amount: event.impact,
+                    balanceAfter: Math.max(0, newBalance),
+                    description: event.description,
+                    eventId: definition.id,
+                },
+            });
 
-                // Apply impact
-                const newBalance = user.gameState.cash + event.impact;
-                await prisma.transaction.create({
-                    data: {
-                        userId,
-                        type: event.isNegative ? 'event_cost' : 'event_reward',
-                        amount: event.impact,
-                        balanceAfter: Math.max(0, newBalance),
-                        description: event.description,
-                        eventId: definition.id,
-                    },
-                });
-
-                await prisma.gameState.update({
-                    where: { userId },
-                    data: {
-                        cash: Math.max(0, newBalance),
-                    },
-                });
-            }
+            await prisma.gameState.update({
+                where: { userId },
+                data: { cash: Math.max(0, newBalance) },
+            });
+        } else {
+            // Event definition missing — log without crashing
+            console.warn(`[worker] No EventDefinition for event name: "${event.name}". Skipping.`);
         }
     }
 
