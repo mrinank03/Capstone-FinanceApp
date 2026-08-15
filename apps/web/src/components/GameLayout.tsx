@@ -2,7 +2,7 @@
  * Game Layout — full-screen 3D city + game-style HUD overlays.
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
@@ -13,11 +13,12 @@ import OverlayContainer from './overlays/OverlayContainer';
 
 export default function GameLayout() {
     const [gameReady, setGameReady] = useState(false);
+    const handleReady = useCallback(() => setGameReady(true), []);
 
     return (
         <div className="fixed inset-0 overflow-hidden bg-slate-900">
             {/* 3D canvas (z-0) */}
-            <CityCanvas onReady={() => setGameReady(true)} />
+            <CityCanvas onReady={handleReady} />
 
             {/* Loading state */}
             {!gameReady && (

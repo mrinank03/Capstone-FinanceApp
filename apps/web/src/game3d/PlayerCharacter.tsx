@@ -1,10 +1,19 @@
 import { useRef, useMemo, useEffect } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridToWorld, isWalkableWorld } from './config';
+import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
 import AvatarModel from './AvatarModel';
+
+// Movement is in world units per second (frame-rate independent) and is resolved
+// against the camera's own basis, so W is always "up the screen" no matter what
+// angle the fixed camera sits at.
+const WALK_SPEED = 9.4;
+const DRIVE_SPEED = 15.6;
+const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
+const UP = new THREE.Vector3(0, 1, 0);
 
 // Vehicle colours (id -> paint). Geometry is procedural below.
 const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
@@ -79,44 +88,32 @@ export default function PlayerCharacter({
     const currentPos = useRef(targetPos.current.clone());
     const isMoving = useRef(false);
 
+    const camera = useThree((s) => s.camera);
+    const keys = useRef<Set<string>>(new Set());
+    // Scratch vectors reused every frame to keep the loop allocation-free
+    const forwardVec = useRef(new THREE.Vector3());
+    const rightVec = useRef(new THREE.Vector3());
+    const moveVec = useRef(new THREE.Vector3());
+
     const equippedVehicle = useMemo(() => (vehicle ? VEHICLE_DEFS[vehicle] : null), [vehicle]);
 
-    // Keyboard movement — restricted to the road network (isWalkableWorld)
+    // Track raw key state only — the movement itself is resolved in the frame
+    // loop below so it stays in sync with the camera and the render rate.
     useEffect(() => {
-        const keys = new Set<string>();
-        const handleDown = (e: KeyboardEvent) => keys.add(e.key.toLowerCase());
-        const handleUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
-
-        const interval = setInterval(() => {
-            const speed = equippedVehicle ? 0.25 : 0.15;
-            let dx = 0, dz = 0;
-            if (keys.has('w') || keys.has('arrowup'))    dz -= speed;
-            if (keys.has('s') || keys.has('arrowdown'))  dz += speed;
-            if (keys.has('a') || keys.has('arrowleft'))  dx -= speed;
-            if (keys.has('d') || keys.has('arrowright')) dx += speed;
-
-            if (dx !== 0 || dz !== 0) {
-                // Screen WASD -> isometric world axes
-                const isoDx = (dx - dz) * 0.5;
-                const isoDz = (dx + dz) * 0.5;
-                const t = targetPos.current;
-                // Per-axis collision so the player slides along the road network
-                if (isWalkableWorld(t.x + isoDx, t.z)) t.x += isoDx;
-                if (isWalkableWorld(t.x, t.z + isoDz)) t.z += isoDz;
-                isMoving.current = true;
-            } else {
-                isMoving.current = false;
-            }
-        }, 16);
+        const handleDown = (e: KeyboardEvent) => keys.current.add(e.key.toLowerCase());
+        const handleUp = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+        // Dropping focus mid-stride would otherwise leave a key stuck down
+        const clearAll = () => keys.current.clear();
 
         window.addEventListener('keydown', handleDown);
         window.addEventListener('keyup', handleUp);
+        window.addEventListener('blur', clearAll);
         return () => {
             window.removeEventListener('keydown', handleDown);
             window.removeEventListener('keyup', handleUp);
-            clearInterval(interval);
+            window.removeEventListener('blur', clearAll);
         };
-    }, [equippedVehicle]);
+    }, []);
 
     // Teleport (from the HUD teleport rail): jump to a road tile instantly
     useEffect(() => {
@@ -126,13 +123,52 @@ export default function PlayerCharacter({
             targetPos.current.set(x, 0, z);
             currentPos.current.set(x, 0, z);
         };
-        window.addEventListener('fincraft:teleport', handler);
-        return () => window.removeEventListener('fincraft:teleport', handler);
+        window.addEventListener(TELEPORT_EVENT, handler);
+        return () => window.removeEventListener(TELEPORT_EVENT, handler);
     }, []);
 
-    // Animate position + bob
-    useFrame(() => {
+    // Movement + animation
+    useFrame((_, delta) => {
         if (!groupRef.current) return;
+
+        // WASD is read in screen space. The basis is rebuilt from the camera
+        // each frame, so W walks "up the screen" for whatever angle CAM_OFFSET
+        // currently puts the fixed camera at — no hardcoded isometric maths.
+        const k = keys.current;
+        const fwdInput =
+            (k.has('w') || k.has('arrowup') ? 1 : 0) -
+            (k.has('s') || k.has('arrowdown') ? 1 : 0);
+        const rightInput =
+            (k.has('d') || k.has('arrowright') ? 1 : 0) -
+            (k.has('a') || k.has('arrowleft') ? 1 : 0);
+
+        if (fwdInput !== 0 || rightInput !== 0) {
+            camera.getWorldDirection(forwardVec.current);
+            forwardVec.current.y = 0;
+            forwardVec.current.normalize();
+            rightVec.current.crossVectors(forwardVec.current, UP).normalize();
+
+            // Normalised so diagonals aren't faster than the cardinals
+            moveVec.current
+                .copy(forwardVec.current)
+                .multiplyScalar(fwdInput)
+                .addScaledVector(rightVec.current, rightInput)
+                .normalize();
+
+            const step =
+                (equippedVehicle ? DRIVE_SPEED : WALK_SPEED) *
+                Math.min(delta, MAX_STEP_DELTA);
+            const dx = moveVec.current.x * step;
+            const dz = moveVec.current.z * step;
+
+            const t = targetPos.current;
+            // Per-axis collision so the player slides along the road network
+            if (isWalkableWorld(t.x + dx, t.z)) t.x += dx;
+            if (isWalkableWorld(t.x, t.z + dz)) t.z += dz;
+            isMoving.current = true;
+        } else {
+            isMoving.current = false;
+        }
 
         currentPos.current.lerp(targetPos.current, 0.12);
         groupRef.current.position.x = currentPos.current.x;

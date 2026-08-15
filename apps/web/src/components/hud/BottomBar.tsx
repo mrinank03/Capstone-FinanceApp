@@ -12,7 +12,7 @@ import {
     Landmark,
 } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
-import { dispatchGameEvent, GAME_EVENTS } from '../../game3d/events';
+import { goToBuilding, goToCityCenter } from '../../game3d/navigation';
 
 interface BottomBarItem {
     id: string;
@@ -22,13 +22,14 @@ interface BottomBarItem {
     buildingId?: string;
 }
 
+// buildingId values must match ids in BUILDING_CONFIG or navigation warns.
 const ITEMS: BottomBarItem[] = [
     { id: 'backpack', icon: Backpack, label: 'Backpack', overlayId: 'job_center', buildingId: 'job_center' },
-    { id: 'map', icon: Map, label: 'Map', buildingId: '__center__' },
-    { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'player_house' },
+    { id: 'map', icon: Map, label: 'Map' },
+    { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'house' },
     { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
     { id: 'bank', icon: Landmark, label: 'Bank', overlayId: 'bank', buildingId: 'bank' },
-    { id: 'business', icon: Building2, label: 'Business', overlayId: 'business', buildingId: 'business_center' },
+    { id: 'business', icon: Building2, label: 'Business', overlayId: 'business', buildingId: 'business' },
     { id: 'achievements', icon: Trophy, label: 'Achievements' },
 ];
 
@@ -37,13 +38,12 @@ export default function BottomBar() {
 
     const handleClick = (item: BottomBarItem) => {
         if (item.id === 'map') {
-            dispatchGameEvent(GAME_EVENTS.FOCUS_BUILDING, { buildingId: 'stock_market' });
+            goToCityCenter();
             return;
         }
         if (item.overlayId) openOverlay(item.overlayId, item.buildingId);
-        if (item.buildingId && item.buildingId !== '__center__') {
-            dispatchGameEvent(GAME_EVENTS.FOCUS_BUILDING, { buildingId: item.buildingId });
-        }
+        // Walking the player there also brings the fixed camera along.
+        if (item.buildingId) goToBuilding(item.buildingId);
     };
 
     return (

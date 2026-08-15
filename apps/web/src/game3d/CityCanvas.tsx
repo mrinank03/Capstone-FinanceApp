@@ -1,6 +1,6 @@
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrthographicCamera, MapControls, Sky, Environment, ContactShadows } from '@react-three/drei';
+import { PerspectiveCamera, Sky, Environment, ContactShadows } from '@react-three/drei';
 import { EffectComposer, N8AO, Bloom, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
@@ -13,45 +13,137 @@ import Greenery from './Greenery';
 import Props from './Props';
 import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
-import { gridToWorld } from './config';
+import { playerPosition } from './playerPosition';
 import { useCustomizationStore } from '../stores/customization';
 
-// Pans the camera to the teleport destination (player jump handled by PlayerCharacter).
-function TeleportCameraSync() {
-    const controls = useThree((s) => s.controls) as any;
+// -----------------------------------------------------------------------------
+// Fixed third-person chase camera (GTA-style).
+//
+// This is a PERSPECTIVE camera deliberately: an orthographic one flattens the
+// city into a board-game diorama no matter how far in you zoom. Perspective
+// gives parallax and real depth, which is what sells "I am a character standing
+// in a world" instead of "I am looking at a map".
+//
+// The rig never rotates — it holds a constant offset from the player and rides
+// along, so the player stays centred and framed. CAM_OFFSET alone defines the
+// viewing angle; PlayerCharacter rebuilds its WASD axes from the camera basis,
+// so changing this vector automatically re-calibrates the controls to match.
+// Shrink it to get closer/more intimate, grow it to see more city.
+// -----------------------------------------------------------------------------
+const CAM_OFFSET = new THREE.Vector3(7, 8.5, 7);
+const CAM_FOV = 50;
+const LOOK_AT_HEIGHT = 1.0; // aim at the character's chest, not their feet
+const MIN_DOLLY = 0.5;      // wheel pulls the rig in/out along CAM_OFFSET
+const MAX_DOLLY = 2.8;
+
+function FollowCamera() {
     const camera = useThree((s) => s.camera);
+    const domElement = useThree((s) => s.gl.domElement);
+    const dolly = useRef(1);
+
+    // Wheel dollies the camera along its offset; rotation and panning stay locked.
     useEffect(() => {
-        const handler = (e: Event) => {
-            const { col, row } = (e as CustomEvent).detail as { col: number; row: number };
-            if (!controls?.target) return;
-            const [x, z] = gridToWorld(col, row);
-            const dx = x - controls.target.x;
-            const dz = z - controls.target.z;
-            controls.target.x = x; controls.target.z = z;
-            camera.position.x += dx; camera.position.z += dz;
+        const onWheel = (e: WheelEvent) => {
+            e.preventDefault();
+            dolly.current = THREE.MathUtils.clamp(
+                dolly.current * (e.deltaY > 0 ? 1.08 : 0.92),
+                MIN_DOLLY,
+                MAX_DOLLY,
+            );
         };
-        window.addEventListener('fincraft:teleport', handler);
-        return () => window.removeEventListener('fincraft:teleport', handler);
-    }, [controls, camera]);
+        domElement.addEventListener('wheel', onWheel, { passive: false });
+        return () => domElement.removeEventListener('wheel', onWheel);
+    }, [domElement]);
+
+    // Snap to the player every frame. The player's own position is already
+    // smoothed, so no extra easing is needed here — that keeps the framing rock
+    // steady instead of floaty.
+    useFrame(() => {
+        const d = dolly.current;
+        camera.position.set(
+            playerPosition.x + CAM_OFFSET.x * d,
+            CAM_OFFSET.y * d,
+            playerPosition.z + CAM_OFFSET.z * d,
+        );
+        camera.lookAt(playerPosition.x, LOOK_AT_HEIGHT, playerPosition.z);
+    });
+
     return null;
 }
 
-// Keeps the camera panned within the island so you can't drift into empty ocean.
-function CameraClamp() {
-    const controls = useThree((s) => s.controls) as any;
-    const camera = useThree((s) => s.camera);
-    useFrame(() => {
-        if (!controls?.target) return;
-        const t = controls.target;
-        const cx = Math.max(-20, Math.min(20, t.x));
-        const cz = Math.max(-18, Math.min(18, t.z));
-        const dx = cx - t.x, dz = cz - t.z;
-        if (dx !== 0 || dz !== 0) {
-            t.x = cx; t.z = cz;
-            camera.position.x += dx; camera.position.z += dz; // translate both to keep iso offset
+// -----------------------------------------------------------------------------
+// The sun rides with the player. A directional light's shadow frustum is a fixed
+// box, so a world-anchored one only casts shadows near the origin — walk away
+// and every shadow silently vanishes. Following the player keeps a tight, sharp
+// frustum wherever the action is (and is cheaper than covering the whole map).
+// -----------------------------------------------------------------------------
+const SUN_OFFSET = new THREE.Vector3(16, 24, 11);
+
+function SunLight() {
+    const lightRef = useRef<THREE.DirectionalLight>(null);
+    const targetRef = useRef<THREE.Object3D>(null);
+
+    useEffect(() => {
+        if (lightRef.current && targetRef.current) {
+            lightRef.current.target = targetRef.current;
         }
+    }, []);
+
+    useFrame(() => {
+        const light = lightRef.current;
+        const target = targetRef.current;
+        if (!light || !target) return;
+        target.position.set(playerPosition.x, 0, playerPosition.z);
+        target.updateMatrixWorld();
+        light.position.set(
+            playerPosition.x + SUN_OFFSET.x,
+            SUN_OFFSET.y,
+            playerPosition.z + SUN_OFFSET.z,
+        );
     });
-    return null;
+
+    return (
+        <>
+            <object3D ref={targetRef} />
+            <directionalLight
+                ref={lightRef}
+                castShadow
+                intensity={2.5}
+                color="#fff2d4"
+                shadow-mapSize={[2048, 2048]}
+                shadow-camera-left={-18}
+                shadow-camera-right={18}
+                shadow-camera-top={18}
+                shadow-camera-bottom={-18}
+                shadow-camera-near={1}
+                shadow-camera-far={80}
+                shadow-bias={-0.00018}
+                shadow-normalBias={0.035}
+            />
+        </>
+    );
+}
+
+// Contact shadows follow too, for the same reason — and a tighter scale means
+// the same 512px buffer is far sharper than it was stretched over the map.
+function GroundShadows() {
+    const ref = useRef<THREE.Group>(null);
+    useFrame(() => {
+        ref.current?.position.set(playerPosition.x, 0, playerPosition.z);
+    });
+    return (
+        <group ref={ref}>
+            <ContactShadows
+                position={[0, 0.02, 0]}
+                scale={28}
+                resolution={512}
+                far={12}
+                blur={2.4}
+                opacity={0.38}
+                color="#1c2a16"
+            />
+        </group>
+    );
 }
 
 export default function CityCanvas({ onReady }: { onReady: () => void }) {
@@ -78,47 +170,31 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                 gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0, antialias: true }}
             >
                 <Suspense fallback={null}>
-                    {/* Isometric orthographic camera */}
-                    <OrthographicCamera makeDefault position={[30, 28, 30]} zoom={30} near={-300} far={600} />
-                    <MapControls makeDefault enableRotate={false} enableDamping dampingFactor={0.05} minZoom={14} maxZoom={95} target={[0, 0, 0]} />
-                    <CameraClamp />
-                    <TeleportCameraSync />
+                    {/* Fixed third-person chase camera — locked angle, follows the player */}
+                    <PerspectiveCamera
+                        makeDefault
+                        position={[CAM_OFFSET.x, CAM_OFFSET.y, CAM_OFFSET.z]}
+                        fov={CAM_FOV}
+                        near={0.5}
+                        far={2000}
+                    />
+                    <FollowCamera />
 
-                    {/* Sky, horizon & fog — ocean fades into the sky colour */}
+                    {/* Sky, horizon & fog — ocean fades into the sky colour.
+                        Sky sits well inside the camera's far plane so it isn't clipped. */}
                     <color attach="background" args={['#abdcf0']} />
-                    <Sky sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
-                    <fog attach="fog" args={['#c6e4f4', 62, 140]} />
+                    <Sky distance={1200} sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
+                    {/* Pulled in from 62/140: at ground level the haze now reads as
+                        real aerial depth and softens the island's edge. */}
+                    <fog attach="fog" args={['#c6e4f4', 38, 105]} />
 
                     {/* Low ambient + strong warm sun = real contrast & grounded shadows */}
                     <ambientLight intensity={0.38} />
                     <hemisphereLight args={['#dceefb', '#5c7d4b', 0.42]} />
-                    <directionalLight
-                        castShadow
-                        position={[42, 56, 26]}
-                        intensity={2.5}
-                        color="#fff2d4"
-                        shadow-mapSize={[4096, 4096]}
-                        shadow-camera-left={-32}
-                        shadow-camera-right={32}
-                        shadow-camera-top={30}
-                        shadow-camera-bottom={-30}
-                        shadow-camera-near={1}
-                        shadow-camera-far={170}
-                        shadow-bias={-0.00018}
-                        shadow-normalBias={0.035}
-                    />
+                    <SunLight />
                     <Environment preset="city" environmentIntensity={0.55} />
 
-                    {/* Soft contact shadows ground every object (cheap AO substitute) */}
-                    <ContactShadows
-                        position={[0, 0.02, 2]}
-                        scale={72}
-                        resolution={512}
-                        far={14}
-                        blur={2.6}
-                        opacity={0.4}
-                        color="#1c2a16"
-                    />
+                    <GroundShadows />
 
                     {/* World */}
                     <Terrain />

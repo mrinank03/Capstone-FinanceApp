@@ -3,7 +3,6 @@ export const GAME_EVENTS = {
     BUILDING_CLICKED: 'fincraft:building_clicked',
     BUILDING_HOVER: 'fincraft:building_hover',
     BUILDING_OUT: 'fincraft:building_out',
-    FOCUS_BUILDING: 'fincraft:focus_building',
     GAME_STATE_UPDATE: 'fincraft:game_state_update',
 };
 

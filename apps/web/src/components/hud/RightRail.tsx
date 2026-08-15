@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { ShoppingCart, Car, MapPin, Lock, X } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
 import { useGameStore } from '../../stores/game';
-import { BUILDING_CONFIG, nearestRoadTile } from '../../game3d/config';
+import { BUILDING_CONFIG } from '../../game3d/config';
+import { goToBuilding } from '../../game3d/navigation';
 
 const INTERACTIVE = BUILDING_CONFIG.filter((b) => b.type === 'interactive');
 
@@ -18,9 +19,8 @@ export default function RightRail() {
     const [teleportOpen, setTeleportOpen] = useState(false);
     const level = gameState?.level ?? 1;
 
-    const teleportTo = (col: number, row: number) => {
-        const [rc, rr] = nearestRoadTile(col, row);
-        window.dispatchEvent(new CustomEvent('fincraft:teleport', { detail: { col: rc, row: rr } }));
+    const teleportTo = (buildingId: string) => {
+        goToBuilding(buildingId);
         setTeleportOpen(false);
     };
 
@@ -58,7 +58,7 @@ export default function RightRail() {
                                 return (
                                     <button
                                         key={b.id}
-                                        onClick={() => !locked && teleportTo(b.col, b.row)}
+                                        onClick={() => !locked && teleportTo(b.id)}
                                         disabled={locked}
                                         className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm transition-colors ${
                                             locked

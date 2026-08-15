@@ -9,8 +9,11 @@ import { playerPosition } from './playerPosition';
 import BuildingExtras from './BuildingExtras';
 import { useGameStore } from '../stores/game';
 
-const NEAR_RADIUS = 5;   // world units — always show the plaque when this close
-const ZOOM_PLAQUE = 24;  // camera zoom above which plaques show for all buildings
+// World units from the player at which a building opens up into a full plaque.
+// Everything further away collapses to a small pin, so the screen isn't buried
+// under a wall of floating cards. Hysteresis stops flicker right on the edge.
+const NEAR_RADIUS = 11;
+const NEAR_EXIT_RADIUS = 13;
 
 export default function Building3D({ config }: { config: BuildingConfig }) {
     const groupRef = useRef<THREE.Group>(null);
@@ -23,9 +26,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const [hovered, setHovered] = useState(false);
     const [near, setNear] = useState(false);
-    const [zoomedIn, setZoomedIn] = useState(true);
     const nearRef = useRef(false);
-    const zoomRef = useRef(true);
 
     const { scene } = useGLTF(modelUrl(config.model));
 
@@ -58,7 +59,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const interactive = config.type === 'interactive' && !isLocked;
 
-    useFrame(({ camera }) => {
+    useFrame(() => {
         if (!groupRef.current) return;
         // Click-bump animation
         if (bumpRef.current > 0.001) {
@@ -68,25 +69,21 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             groupRef.current.position.y = 0;
         }
         if (config.type === 'interactive') {
-            // Player proximity
+            // Player proximity, with a wider exit radius so a building sitting
+            // right on the boundary doesn't strobe between plaque and pin.
             const dx = playerPosition.x - x;
             const dz = playerPosition.z - z;
-            const isNear = dx * dx + dz * dz < NEAR_RADIUS * NEAR_RADIUS;
+            const distSq = dx * dx + dz * dz;
+            const threshold = nearRef.current ? NEAR_EXIT_RADIUS : NEAR_RADIUS;
+            const isNear = distSq < threshold * threshold;
             if (isNear !== nearRef.current) {
                 nearRef.current = isNear;
                 setNear(isNear);
             }
-            // Camera zoom with hysteresis so plaques don't flicker at the edge
-            const zoom = (camera as THREE.OrthographicCamera).zoom ?? 30;
-            const zoomedNow = zoomRef.current ? zoom > ZOOM_PLAQUE - 2 : zoom > ZOOM_PLAQUE + 2;
-            if (zoomedNow !== zoomRef.current) {
-                zoomRef.current = zoomedNow;
-                setZoomedIn(zoomedNow);
-            }
         }
     });
 
-    const showPlaque = hovered || near || zoomedIn;
+    const showPlaque = hovered || near;
 
     return (
         <group position={[x, 0, z]}>
