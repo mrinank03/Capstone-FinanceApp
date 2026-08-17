@@ -12,7 +12,7 @@ import {
     X,
     DollarSign
 } from 'lucide-react';
-import { api, formatCoins, formatPercent } from '../services/api';
+import { api, formatMoney, formatPercent } from '../services/api';
 import { useGameStore } from '../stores/game';
 import CandlestickChart from '../components/CandlestickChart';
 
@@ -166,7 +166,7 @@ export default function Portfolio() {
                 <div className="text-right">
                     <p className="text-sm text-gray-600 dark:text-gray-400">Net Worth</p>
                     <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                        {formatCoins(gameState?.netWorth || 0)}
+                        {formatMoney(gameState?.netWorth || 0)}
                     </p>
                 </div>
             </div>
@@ -217,17 +217,17 @@ export default function Portfolio() {
                                         <span className="text-sm text-gray-600 dark:text-gray-400">{holding.name}</span>
                                     </div>
                                     <p className="text-sm text-gray-600 dark:text-gray-400">
-                                        {holding.quantity.toFixed(4)} @ {formatCoins(holding.avgPrice)}
+                                        {holding.quantity.toFixed(4)} @ {formatMoney(holding.avgPrice)}
                                     </p>
                                 </div>
                                 <div className="text-right">
                                     <p className="font-bold text-gray-900 dark:text-white">
-                                        {formatCoins(holding.currentValue)}
+                                        {formatMoney(holding.currentValue)}
                                     </p>
                                     <p className={`text-sm font-medium ${
                                         holding.profitLoss >= 0 ? 'text-green-600' : 'text-red-600'
                                     }`}>
-                                        {holding.profitLoss >= 0 ? '+' : ''}{formatCoins(holding.profitLoss)} 
+                                        {holding.profitLoss >= 0 ? '+' : ''}{formatMoney(holding.profitLoss)} 
                                         ({formatPercent(holding.profitLossPercent)})
                                     </p>
                                 </div>
@@ -274,7 +274,7 @@ export default function Portfolio() {
                             ) : (
                                 <>
                                     <p className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                                        {formatCoins(asset.currentPrice)}
+                                        {formatMoney(asset.currentPrice)}
                                     </p>
                                     {asset.description && (
                                         <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2">
@@ -323,7 +323,7 @@ export default function Portfolio() {
                                         </span>
                                     </div>
                                     <p className="text-3xl font-bold text-gray-900 dark:text-white">
-                                        {formatCoins(selectedAsset.currentPrice)}
+                                        {formatMoney(selectedAsset.currentPrice)}
                                     </p>
                                 </div>
 
@@ -349,12 +349,12 @@ export default function Portfolio() {
                                             {currentHolding.quantity.toFixed(4)} shares
                                         </p>
                                         <p className="text-sm text-gray-600 dark:text-gray-400">
-                                            Avg: {formatCoins(currentHolding.avgPrice)}
+                                            Avg: {formatMoney(currentHolding.avgPrice)}
                                         </p>
                                         <p className={`text-sm font-medium mt-1 ${
                                             currentHolding.profitLoss >= 0 ? 'text-green-600' : 'text-red-600'
                                         }`}>
-                                            {currentHolding.profitLoss >= 0 ? '+' : ''}{formatCoins(currentHolding.profitLoss)}
+                                            {currentHolding.profitLoss >= 0 ? '+' : ''}{formatMoney(currentHolding.profitLoss)}
                                         </p>
                                     </div>
                                 )}
@@ -407,7 +407,7 @@ export default function Portfolio() {
                                 )}
 
                                 <div className="text-xs text-gray-600 dark:text-gray-400 space-y-1">
-                                    <p>💰 Your Cash: {formatCoins(gameState?.cash || 0)}</p>
+                                    <p>💰 Your Cash: {formatMoney(gameState?.cash || 0)}</p>
                                     <p>📊 Level: {gameState?.level || 1}</p>
                                 </div>
                             </div>

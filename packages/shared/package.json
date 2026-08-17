@@ -14,9 +14,12 @@
         "build": "tsc",
         "dev": "tsc --watch",
         "lint": "eslint src/",
-        "clean": "rm -rf dist"
+        "clean": "rm -rf dist",
+        "test": "vitest run",
+        "test:watch": "vitest"
     },
     "devDependencies": {
-        "typescript": "^5.3.0"
+        "typescript": "^5.3.0",
+        "vitest": "^4.0.17"
     }
 }

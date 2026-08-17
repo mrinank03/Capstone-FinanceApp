@@ -10,12 +10,15 @@
         "generate": "prisma generate",
         "push": "prisma db push",
         "seed": "ts-node -r dotenv/config prisma/seed.ts dotenv_config_path=../../.env",
+        "backfill:age": "ts-node -r dotenv/config scripts/backfill-age-brackets.ts dotenv_config_path=../../.env",
         "studio": "prisma studio",
         "lint": "eslint src/",
         "clean": "rm -rf dist"
     },
     "dependencies": {
-        "@prisma/client": "^5.8.0"
+        "@prisma/client": "^5.8.0",
+        "@fincraft/simulation": "*",
+        "@fincraft/shared": "*"
     },
     "devDependencies": {
         "prisma": "^5.8.0",

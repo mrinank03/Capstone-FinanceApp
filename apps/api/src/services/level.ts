@@ -1,35 +1,29 @@
 /**
- * Level calculation helper for backend
+ * Level updates.
+ *
+ * The XP→level maths itself is no longer here — it lives once in
+ * `@fincraft/shared/progression`, which the API, worker and web app all import.
+ * This file keeps only the database side: reading XP and persisting a level change.
  */
 
-import { GAME_CONFIG, getMonthlyIncomeForLevel } from '@fincraft/shared';
+import { getMonthlyIncomeForLevel, levelFromXp } from '@fincraft/shared';
 import { prisma } from '@fincraft/database';
 
 /**
- * Calculate level from XP using progressive thresholds
- * Level 2 = 100 XP, Level 3 = 300 XP, Level 4 = 600 XP, etc.
+ * @deprecated Import `levelFromXp` from `@fincraft/shared` instead.
+ * Kept so callers of the old name still resolve.
  */
-export function calculateLevelFromXP(xp: number): number {
-    let level = 1;
-    let cumulativeXP = 0;
-
-    for (let l = 2; l <= GAME_CONFIG.MAX_LEVEL; l++) {
-        const xpNeededForLevel = (l - 1) * 100;
-        cumulativeXP += xpNeededForLevel;
-
-        if (xp >= cumulativeXP) {
-            level = l;
-        } else {
-            break;
-        }
-    }
-
-    return level;
-}
+export const calculateLevelFromXP = levelFromXp;
 
 /**
- * Update user's level based on their current XP
- * Also updates monthly income when level changes
+ * Recalculate a user's level from their XP and persist it if it changed.
+ * Returns the current level either way.
+ *
+ * NOTE: this also moves `monthlyIncome`, because salary is currently a function
+ * of level — answering quiz questions raises your pay. That is the design flaw
+ * story mode exists to fix (docs/story-mode-design.md §1.4); it stays wired here
+ * until careers land in week 11, at which point income comes from `Employment`
+ * and this function only touches the level.
  */
 export async function updateUserLevel(userId: string): Promise<number> {
     const gameState = await prisma.gameState.findUnique({
@@ -41,17 +35,14 @@ export async function updateUserLevel(userId: string): Promise<number> {
         throw new Error('Game state not found');
     }
 
-    const newLevel = calculateLevelFromXP(gameState.xp);
+    const newLevel = levelFromXp(gameState.xp);
 
     if (newLevel !== gameState.level) {
-        // Update level and monthly income based on new level
-        const newMonthlyIncome = getMonthlyIncomeForLevel(newLevel);
-        
         await prisma.gameState.update({
             where: { userId },
-            data: { 
+            data: {
                 level: newLevel,
-                monthlyIncome: newMonthlyIncome 
+                monthlyIncome: getMonthlyIncomeForLevel(newLevel),
             },
         });
     }

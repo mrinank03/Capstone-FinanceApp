@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { Coins, Zap, Banknote } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
-import { formatCoins } from '../../services/api';
+import { formatMoney } from '../../services/api';
 
 const PAYDAY_PERIOD_S = 5 * 60; // one in-game payday cycle (5 real minutes)
 
@@ -32,7 +32,8 @@ export default function StatusPanels() {
 
     const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
     const ss = String(secondsLeft % 60).padStart(2, '0');
-    const perDay = gameState.monthlyIncome / 100 / 30;
+    // Integer paise all the way to the formatter — the view never divides by 100.
+    const perDayPaise = Math.round(gameState.monthlyIncome / 30);
 
     return (
         <>
@@ -42,7 +43,7 @@ export default function StatusPanels() {
                     <Coins className="w-4 h-4 text-amber-400" />
                     <div>
                         <p className="text-[9px] text-slate-400 leading-tight">Money</p>
-                        <p className="text-emerald-400 text-sm font-bold leading-tight tabular-nums">{formatCoins(gameState.cash)}</p>
+                        <p className="text-emerald-400 text-sm font-bold leading-tight tabular-nums">{formatMoney(gameState.cash)}</p>
                     </div>
                 </div>
                 <div className="w-px h-7 bg-slate-600" />
@@ -50,7 +51,7 @@ export default function StatusPanels() {
                     <Zap className="w-4 h-4 text-amber-400" />
                     <div>
                         <p className="text-[9px] text-slate-400 leading-tight">Passive Income</p>
-                        <p className="text-amber-300 text-sm font-bold leading-tight tabular-nums">${perDay.toFixed(0)} / day</p>
+                        <p className="text-amber-300 text-sm font-bold leading-tight tabular-nums">{formatMoney(perDayPaise)} / day</p>
                     </div>
                 </div>
             </div>

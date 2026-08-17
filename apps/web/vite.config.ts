@@ -8,6 +8,12 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': path.resolve(__dirname, './src'),
+            // Bundle the shared package from source. Its dist build is CommonJS
+            // and Rollup cannot statically resolve named exports through
+            // `__exportStar`, so importing a value (not just a type) from the
+            // built output fails at bundle time. Keep in step with the `paths`
+            // entry in tsconfig.json.
+            '@fincraft/shared': path.resolve(__dirname, '../../packages/shared/src'),
         },
     },
     server: {

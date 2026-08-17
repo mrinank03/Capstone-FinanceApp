@@ -11,7 +11,7 @@ import {
     CheckCircle,
     Activity
 } from 'lucide-react';
-import { api, formatCoins } from '../services/api';
+import { api, formatMoney } from '../services/api';
 
 interface Child {
     id: string;
@@ -159,7 +159,7 @@ export default function ParentDashboard() {
                                         <div className="text-center">
                                             <p className="text-xs text-slate-500 uppercase font-semibold">Net Worth</p>
                                             <p className="font-bold text-success-600 dark:text-success-400">
-                                                {formatCoins(child.netWorth)}
+                                                {formatMoney(child.netWorth)}
                                             </p>
                                         </div>
                                     </div>

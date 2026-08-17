@@ -11,7 +11,7 @@ import {
     Minus,
     AlertCircle
 } from 'lucide-react';
-import { api, formatCoins, formatPercent } from '../services/api';
+import { api, formatMoney, formatPercent } from '../services/api';
 import { useGameStore } from '../stores/game';
 import StockChart from '../components/StockChart';
 
@@ -157,18 +157,18 @@ export default function Portfolio() {
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="stat-card">
                     <span className="stat-label">Total Invested</span>
-                    <span className="stat-value">{formatCoins(totalValue)}</span>
+                    <span className="stat-value">{formatMoney(totalValue)}</span>
                 </div>
                 <div className="stat-card">
                     <span className="stat-label">Total Profit/Loss</span>
                     <span className={`stat-value ${totalProfitLoss >= 0 ? 'text-success-600' : 'text-danger-600'}`}>
-                        {totalProfitLoss >= 0 ? '+' : ''}{formatCoins(totalProfitLoss)}
+                        {totalProfitLoss >= 0 ? '+' : ''}{formatMoney(totalProfitLoss)}
                     </span>
                 </div>
                 <div className="stat-card col-span-2 lg:col-span-1">
                     <span className="stat-label">Available Cash</span>
                     <span className="stat-value text-accent-600">
-                        {formatCoins(gameState?.cash || 0)}
+                        {formatMoney(gameState?.cash || 0)}
                     </span>
                 </div>
             </div>
@@ -207,13 +207,13 @@ export default function Portfolio() {
                                     </div>
                                     <p className="text-sm text-slate-500">{holding.name}</p>
                                     <p className="text-sm text-slate-500 mt-1">
-                                        {holding.quantity.toFixed(4)} shares @ {formatCoins(holding.avgPrice)}
+                                        {holding.quantity.toFixed(4)} shares @ {formatMoney(holding.avgPrice)}
                                     </p>
                                 </div>
 
                                 <div className="text-right">
                                     <p className="font-semibold text-slate-900 dark:text-white">
-                                        {formatCoins(holding.currentValue)}
+                                        {formatMoney(holding.currentValue)}
                                     </p>
                                     <p className={`text-sm flex items-center justify-end gap-1 ${holding.profitLoss >= 0 ? 'text-success-600' : 'text-danger-600'
                                         }`}>
@@ -278,7 +278,7 @@ export default function Portfolio() {
 
                             <div className="flex items-center justify-between">
                                 <span className="font-medium text-slate-900 dark:text-white">
-                                    {formatCoins(asset.currentPrice)}
+                                    {formatMoney(asset.currentPrice)}
                                 </span>
                                 <button
                                     onClick={() => { setSelectedAsset(asset); setShowBuyModal(true); }}
@@ -320,7 +320,7 @@ export default function Portfolio() {
                                     <option value="">Choose a stock...</option>
                                     {stocks.map((stock) => (
                                         <option key={stock.id} value={stock.id}>
-                                            {stock.symbol} - {stock.name} ({formatCoins(stock.currentPrice)})
+                                            {stock.symbol} - {stock.name} ({formatMoney(stock.currentPrice)})
                                         </option>
                                     ))}
                                 </select>
@@ -339,7 +339,7 @@ export default function Portfolio() {
                                     min="10"
                                 />
                                 <p className="text-xs text-slate-500 mt-1">
-                                    Available: {formatCoins(gameState?.cash || 0)}
+                                    Available: {formatMoney(gameState?.cash || 0)}
                                 </p>
                             </div>
                         </div>

@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { Bell, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
-import { api, formatCoins } from '../services/api';
+import { api, formatMoney } from '../services/api';
 
 interface GameEvent {
     id: string;
@@ -135,7 +135,7 @@ export default function Events() {
                                 <div className="text-right">
                                     <p className={`font-bold text-lg ${event.impact >= 0 ? 'text-success-600' : 'text-danger-600'
                                         }`}>
-                                        {event.impact >= 0 ? '+' : ''}{formatCoins(event.impact)}
+                                        {event.impact >= 0 ? '+' : ''}{formatMoney(event.impact)}
                                     </p>
                                     <p className="text-xs text-slate-500 mt-1">
                                         {formatDate(event.occurredAt)}

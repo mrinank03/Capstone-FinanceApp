@@ -18,8 +18,11 @@ enum UserRole {
   parent
 }
 
+// FinCraft targets 13-18. The 8-11 bracket was removed with the audience
+// decision in docs/story-mode-design.md §16.1 — rent, EMIs, layoffs, credit-card
+// interest and real scam losses are not 8-year-old material. Existing 8-11 rows
+// are migrated to 12-14 by scripts/backfill-age-brackets.ts.
 enum AgeBracket {
-  age_8_11   @map("8-11")
   age_12_14  @map("12-14")
   age_15_17  @map("15-17")
   age_18_plus @map("18+")
@@ -51,6 +54,9 @@ model User {
   occurredEvents    OccurredEvent[]
   feedbackRequests  FeedbackRequest[]
   quizAttempts      QuizAttempt[]
+  cosmetics         CosmeticOwnership[]
+  appearance        Appearance?
+  gigRuns           GigRun[]
 }
 
 // ===========================================
@@ -65,25 +71,33 @@ model GameState {
   // Simulation time
   simTime         DateTime  @default(now())
   
-  // Finances (all in coins - integer)
-  cash            Int       @default(100000) // Starting cash: 1000.00 coins
+  // Finances — every amount is integer paise (100 = ₹1.00). See
+  // packages/shared/src/money.ts; nothing below the display layer divides by 100.
+  cash            Int       @default(100000) // ₹1,000
   netWorth        Int       @default(100000)
-  monthlyIncome   Int       @default(30000)  // Base salary: 300.00 coins/month
-  
+  // Was 30000 here while GAME_CONFIG.STARTING_MONTHLY_INCOME said 50000 — the
+  // two disagreed and whichever wrote last won. Aligned to the constant.
+  monthlyIncome   Int       @default(50000)  // ₹500/month
+
   // Progression
   xp              Int       @default(0)
   level           Int       @default(1)
-  
+
   // Quiz mechanics
   hearts          Int       @default(7)  // Reset daily
   lastHeartsReset DateTime  @default(now())
   lastQuizAt      DateTime?
   quizStreak      Int       @default(0)
-  
+
   // Engagement tracking
   activeDays      Int       @default(0)
   lastActiveDate  DateTime?
-  
+
+  // Daily reward — server-side so the claim cannot be replayed by clearing
+  // localStorage, which is how HouseOverlay's "Claim +100" used to work.
+  lastDailyRewardAt DateTime?
+  dailyRewardStreak Int     @default(0)
+
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }
@@ -160,6 +174,14 @@ model Asset {
   description   String?
   riskLevel     String    @default("medium") // "low" | "medium" | "high"
   unlockLevel   Int       @default(1)        // Level required to access this asset
+  // Life stage required to access this asset (docs/story-mode-design.md §2).
+  // DUAL-WRITE, LEGACY-READ: the seeder populates this from
+  // shared/stages.ts:unlockStageFor(), but nothing gates on it yet — GameState
+  // has no `stage` column until the stage refactor in week 6, so
+  // shared/stages.ts:isAssetUnlocked() falls back to unlockLevel. Do not switch
+  // reads over until GameState.stage exists and is being advanced by the story
+  // engine, or every stage-2 asset locks for every existing player.
+  unlockStage   Int       @default(2)
   isActive      Boolean   @default(true)
   
   createdAt     DateTime  @default(now())
@@ -407,7 +429,109 @@ model FeedbackRequest {
   finalOutput           Json
   
   createdAt             DateTime  @default(now())
-  
+
   @@index([userId, createdAt])
   @@index([contextHash])
+}
+
+// ===========================================
+// GLOBAL MARKET CLOCK
+// ===========================================
+
+// One row, key = "global". The market is shared by every player and must advance
+// exactly once per simulated day.
+//
+// This model exists to fix a real bug: the worker looped over users and stepped
+// the *global* Asset.currentPrice inside that loop, so N players meant N GBM
+// steps per day and the market ran N times faster than designed. It went
+// unnoticed because there was only ever one user. Prices now advance from here,
+// once, keyed on (MARKET_SEED, simTime) so the sequence stays deterministic and
+// replayable no matter how many players are connected.
+model MarketState {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  key           String   @unique @default("global")
+
+  /// Simulated market date. Advanced by the worker; never by a user request.
+  simTime       DateTime @default(now())
+  /// Wall-clock time of the last advance, for observability.
+  lastTickAt    DateTime @default(now())
+  /// Monotonic count of advances — the replay cursor.
+  tickCount     Int      @default(0)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ===========================================
+// COSMETICS (server-authoritative)
+// ===========================================
+
+// Ownership of a catalog entry from packages/shared/src/cosmetics.ts.
+//
+// Cosmetics used to live purely in the browser: ShopOverlay and
+// DealershipOverlay wrote purchases into localStorage with no API call and no
+// cash debited, so a supercar was free and clearing site data wiped the wardrobe.
+// The catalog is code (it drives procedural 3D geometry, so it is not shop data),
+// but ownership is server state, priced and authorised by /api/cosmetics.
+model CosmeticOwnership {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Catalog id, e.g. "top-hat" or "red-sedan".
+  cosmeticId  String
+  /// "accessory" | "vehicle"
+  kind        String
+  /// Accessories: one equipped per type. Vehicles: at most one equipped overall.
+  equipped    Boolean  @default(false)
+  pricePaid   Int      @default(0)
+  acquiredAt  DateTime @default(now())
+
+  @@unique([userId, cosmeticId])
+  @@index([userId, kind])
+}
+
+// Avatar colours. Free to change, so they are preferences rather than purchases,
+// but they belong on the server so the character looks the same on every device.
+model Appearance {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @unique @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  bodyColor   String   @default("#60a5fa")
+  skinTone    String   @default("#f5c6a0")
+  pantsColor  String   @default("#334155")
+
+  updatedAt   DateTime @updatedAt
+}
+
+// ===========================================
+// WORK
+// ===========================================
+
+// One attempt at a gig. Created on start, settled on claim.
+//
+// The start row is what makes the payout verifiable: the server records when the
+// run began, so on claim it can check the elapsed time against the gig's limits
+// (packages/shared/src/work.ts) and reject a run that finished faster than a
+// human can tap or later than the timer allowed. Previously the client simply
+// displayed a reward and no money moved at all.
+model GigRun {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String    @db.ObjectId
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  gigId       String
+  startedAt   DateTime  @default(now())
+  claimedAt   DateTime?
+  /// "active" | "claimed" | "failed" | "expired"
+  status      String    @default("active")
+  taps        Int       @default(0)
+  rewardPaid  Int       @default(0)
+  xpAwarded   Int       @default(0)
+  /// Why a claim was refused, surfaced to the client and useful in logs.
+  rejectedFor String?
+
+  @@index([userId, gigId, claimedAt])
+  @@index([userId, status])
 }

@@ -4,7 +4,13 @@
 
 export type UserRole = 'child' | 'parent';
 
-export type AgeBracket = '8-11' | '12-14' | '15-17' | '18+';
+/**
+ * FinCraft targets 13–18 ("students"). The 8–11 bracket was removed with the
+ * audience decision in docs/story-mode-design.md §16.1: rent, EMIs, layoffs,
+ * credit-card interest and real scam losses are not 8-year-old material, and a
+ * softened parallel track would have made both versions worse.
+ */
+export type AgeBracket = '12-14' | '15-17' | '18+';
 
 export type RiskLevel = 'low' | 'medium' | 'high';
 

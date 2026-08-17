@@ -6,14 +6,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcrypt';
 import { prisma, AgeBracket } from '@fincraft/database';
-import { generateSeed, GAME_CONFIG } from '@fincraft/shared';
+import { generateSeed, GAME_CONFIG, STARTER_COSMETICS, DEFAULT_APPEARANCE } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, generateToken, setAuthCookie, clearAuthCookie, requireParent } from '../middleware/auth';
 
 const router = Router();
 
+// 8-11 was removed with the audience decision in docs/story-mode-design.md
+// §16.1 — FinCraft targets 13-18. Existing rows are migrated by
+// packages/database/scripts/backfill-age-brackets.ts.
 const ageBracketMap: Record<string, AgeBracket> = {
-    '8-11': AgeBracket.age_8_11,
     '12-14': AgeBracket.age_12_14,
     '15-17': AgeBracket.age_15_17,
     '18+': AgeBracket.age_18_plus,
@@ -28,7 +30,7 @@ const registerSchema = z.object({
     password: z.string().min(8).max(100),
     displayName: z.string().min(2).max(50),
     role: z.enum(['child', 'parent']),
-    ageBracket: z.enum(['8-11', '12-14', '15-17', '18+']),
+    ageBracket: z.enum(['12-14', '15-17', '18+']),
     parentEmail: z.string().email().optional(),
     timezone: z.string().default('UTC'),
 });
@@ -80,9 +82,10 @@ router.post('/register', asyncHandler(async (req, res) => {
             consentGiven = true;
         }
 
-        // For younger users (8-14), auto-consent if no parent email provided
-        // This allows easier testing/development
-        if (['8-11', '12-14'].includes(data.ageBracket)) {
+        // 13-14 is the only bracket that still needs the parent flow; 15+
+        // auto-consents above. Auto-consent when no parent email is supplied so
+        // local testing is not blocked on a second account.
+        if (data.ageBracket === '12-14') {
             if (data.parentEmail) {
                 // Find parent by email
                 const parent = await prisma.user.findFirst({
@@ -132,6 +135,25 @@ router.post('/register', asyncHandler(async (req, res) => {
                 monthlyIncome: GAME_CONFIG.STARTING_MONTHLY_INCOME,
                 hearts: GAME_CONFIG.HEARTS_PER_DAY,
             },
+        });
+
+        // Avatar colours and the two free hair options. Cosmetic ownership is
+        // server state now (see /api/cosmetics), so a new player needs a row to
+        // own anything at all — otherwise they start bald with no way to fix it
+        // without spending.
+        await prisma.appearance.create({
+            data: { userId: user.id, ...DEFAULT_APPEARANCE },
+        });
+
+        await prisma.cosmeticOwnership.createMany({
+            data: STARTER_COSMETICS.map((cosmeticId, index) => ({
+                userId: user.id,
+                cosmeticId,
+                kind: 'accessory',
+                pricePaid: 0,
+                // Equip the first so the avatar has hair on the first render.
+                equipped: index === 0,
+            })),
         });
     }
 

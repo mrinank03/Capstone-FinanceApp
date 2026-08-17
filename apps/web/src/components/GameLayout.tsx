@@ -2,7 +2,7 @@
  * Game Layout — full-screen 3D city + game-style HUD overlays.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
@@ -11,10 +11,16 @@ import RightRail from './hud/RightRail';
 import BuildingCompass from './hud/BuildingCompass';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
+import { useCustomizationStore } from '../stores/customization';
 
 export default function GameLayout() {
     const [gameReady, setGameReady] = useState(false);
     const handleReady = useCallback(() => setGameReady(true), []);
+    const hydrateCosmetics = useCustomizationStore((s) => s.hydrate);
+
+    // Cosmetics are server state now, so the avatar's real appearance has to be
+    // fetched before the city renders it. Defaults show for the first frame.
+    useEffect(() => { void hydrateCosmetics(); }, [hydrateCosmetics]);
 
     return (
         <div className="fixed inset-0 overflow-hidden bg-slate-900">

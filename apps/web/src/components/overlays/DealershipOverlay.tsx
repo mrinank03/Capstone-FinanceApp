@@ -4,15 +4,19 @@
  * drives <PlayerCharacter> live.
  */
 
+import { useEffect } from 'react';
 import { Car, Check, Coins, Lock, Zap, Gauge } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
 import { useCustomizationStore } from '../../stores/customization';
-import { formatCoins } from '../../services/api';
+import { formatMoney } from '../../services/api';
 import { VEHICLES } from '../../game3d/cosmetics';
 
 export default function DealershipOverlay(_props: { onClose: () => void }) {
-    const { gameState } = useGameStore();
-    const { vehicle, ownedVehicles, buyVehicle, equipVehicle } = useCustomizationStore();
+    const { gameState, refreshGameState } = useGameStore();
+    const { vehicle, ownedVehicles, purchase, equipVehicle, hydrate, isBusy, error } =
+        useCustomizationStore();
+
+    useEffect(() => { void hydrate(); }, [hydrate]);
 
     const cash = gameState?.cash ?? 0;
     const level = gameState?.level ?? 1;
@@ -29,8 +33,9 @@ export default function DealershipOverlay(_props: { onClose: () => void }) {
                 <p className="text-teal-100 text-sm mt-0.5">Buy a ride to zip around the city faster.</p>
                 <div className="mt-2 inline-flex items-center gap-1.5 bg-white/15 rounded-full px-3 py-1">
                     <Coins className="w-4 h-4 text-amber-200" />
-                    <span className="font-semibold tabular-nums">{formatCoins(cash)}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(cash)}</span>
                 </div>
+                {error && <p className="mt-2 text-sm text-teal-50 bg-black/20 rounded-lg px-3 py-1.5">{error}</p>}
             </div>
 
             {/* Active vehicle */}
@@ -41,7 +46,7 @@ export default function DealershipOverlay(_props: { onClose: () => void }) {
                         <span className="font-semibold text-sm text-teal-800 dark:text-teal-200">{active.name} equipped</span>
                     </div>
                     <button
-                        onClick={() => equipVehicle(null)}
+                        onClick={() => void equipVehicle(null)}
                         className="text-xs font-semibold min-h-[36px] px-3 rounded-lg bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
                     >
                         Unequip
@@ -57,10 +62,13 @@ export default function DealershipOverlay(_props: { onClose: () => void }) {
                     const hasLevel = level >= v.minLevel;
                     const canAfford = cash >= v.price;
 
-                    const onAction = () => {
-                        if (owned) { equipVehicle(isActive ? null : v.id); return; }
+                    const onAction = async () => {
+                        if (owned) { await equipVehicle(isActive ? null : v.id); return; }
                         if (!hasLevel || !canAfford) return;
-                        buyVehicle(v.id);
+                        // Real money now: the server debits cash and records the
+                        // purchase. Refresh the HUD so the balance visibly drops.
+                        const failure = await purchase(v.id);
+                        if (!failure) await refreshGameState();
                     };
 
                     return (
@@ -103,7 +111,7 @@ export default function DealershipOverlay(_props: { onClose: () => void }) {
                             <div className="shrink-0">
                                 {owned ? (
                                     <button
-                                        onClick={onAction}
+                                        onClick={() => void onAction()}
                                         className={`min-h-[40px] px-3 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
                                             isActive
                                                 ? 'bg-teal-500 text-white'
@@ -114,8 +122,8 @@ export default function DealershipOverlay(_props: { onClose: () => void }) {
                                     </button>
                                 ) : (
                                     <button
-                                        onClick={onAction}
-                                        disabled={!hasLevel || !canAfford}
+                                        onClick={() => void onAction()}
+                                        disabled={!hasLevel || !canAfford || isBusy}
                                         className={`min-h-[40px] px-3 rounded-xl text-xs font-bold flex items-center gap-1 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
                                             hasLevel && canAfford
                                                 ? 'bg-teal-500 text-white hover:bg-teal-600 active:scale-95 cursor-pointer'
@@ -125,7 +133,7 @@ export default function DealershipOverlay(_props: { onClose: () => void }) {
                                         {!hasLevel ? (
                                             <><Lock className="w-3 h-3" /> Lvl {v.minLevel}</>
                                         ) : (
-                                            <><Coins className="w-3 h-3" /> {formatCoins(v.price)}</>
+                                            <><Coins className="w-3 h-3" /> {formatMoney(v.price)}</>
                                         )}
                                     </button>
                                 )}

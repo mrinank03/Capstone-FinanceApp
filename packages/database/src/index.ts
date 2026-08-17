@@ -2,6 +2,10 @@
 export * from '@prisma/client';
 import { PrismaClient } from '@prisma/client';
 
+// Repository adapters implementing ports declared in @fincraft/simulation.
+export * from './repos/market';
+export * from './repos/ledger';
+
 // Singleton pattern for Prisma client
 const globalForPrisma = globalThis as unknown as {
     prisma: PrismaClient | undefined;

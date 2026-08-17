@@ -248,12 +248,9 @@ IMPORTANT: Generate ${count} questions with varied difficulty levels. Do not mak
      * Get age-specific context examples
      */
     private getAgeContextExamples(ageBracket: AgeBracket): string {
+        // The 8-11 bracket was retired with the audience decision in
+        // docs/story-mode-design.md §16.1 — FinCraft targets 13-18.
         switch (ageBracket) {
-            case '8-11':
-                return `- Use scenarios like allowance, chores, saving for toys/games, spending at school
-- Focus on basic concepts: needs vs wants, saving vs spending, earning money
-- Use concrete examples they encounter daily`;
-
             case '12-14':
                 return `- Use scenarios like birthday money, part-time jobs, saving for electronics/clothes
 - Include budgeting for activities, comparing prices, understanding value
@@ -433,7 +430,6 @@ Generate ${count} diverse, educational topics. Do NOT wrap output in markdown co
      */
     private getDifficultyForAge(ageBracket: AgeBracket): string {
         switch (ageBracket) {
-            case '8-11': return 'easy';
             case '12-14': return 'easy to medium';
             case '15-17': return 'medium';
             case '18+': return 'medium to hard';

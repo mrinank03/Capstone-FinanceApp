@@ -4,7 +4,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { Coins } from 'lucide-react';
-import { formatCoins } from '../../services/api';
+import { formatMoney, formatMoneyCompact, formatMoneyDelta } from '../../services/api';
 
 interface CoinCounterProps {
     value: number;
@@ -42,7 +42,7 @@ export default function CoinCounter({ value, compact = false }: CoinCounterProps
                 <Coins className="w-4 h-4 text-white" />
             </div>
             <span className="font-display font-bold text-white text-sm lg:text-base tabular-nums">
-                {compact ? formatCoinsCompact(value) : formatCoins(value)}
+                {compact ? formatMoneyCompact(value) : formatMoney(value)}
             </span>
 
             {/* Float animations */}
@@ -53,16 +53,9 @@ export default function CoinCounter({ value, compact = false }: CoinCounterProps
                         f.delta > 0 ? 'text-emerald-400' : 'text-red-400'
                     }`}
                 >
-                    {f.delta > 0 ? '+' : ''}{formatCoins(f.delta)}
+                    {formatMoneyDelta(f.delta)}
                 </span>
             ))}
         </div>
     );
-}
-
-function formatCoinsCompact(coins: number): string {
-    const val = coins / 100;
-    if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-    if (val >= 1000) return (val / 1000).toFixed(1) + 'K';
-    return val.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }

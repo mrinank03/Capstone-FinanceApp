@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { ShoppingBag, Star, Lock, Check, Sparkles } from 'lucide-react';
-import { api, formatCoins } from '../services/api';
+import { api, formatMoney } from '../services/api';
 import { useGameStore } from '../stores/game';
 
 interface ShopItem {
@@ -82,7 +82,7 @@ export default function Shop() {
                 </p>
                 <div className="mt-6 inline-flex items-center gap-2 bg-white/90 text-accent-700 rounded-xl px-5 py-3 font-bold shadow-lg">
                     <Sparkles className="w-6 h-6" />
-                    <span className="text-xl">{formatCoins(gameState?.cash || 0)}</span>
+                    <span className="text-xl">{formatMoney(gameState?.cash || 0)}</span>
                     <span className="text-sm font-normal">available</span>
                 </div>
             </div>
@@ -158,7 +158,7 @@ export default function Shop() {
                             {item.passiveIncome && item.passiveIncome > 0 && (
                                 <div className="mb-3 bg-gradient-to-r from-accent-100 to-accent-200 dark:from-accent-900/30 dark:to-accent-800/30 rounded-lg px-3 py-2 text-center">
                                     <span className="text-accent-700 dark:text-accent-300 font-semibold text-sm">
-                                        💰 +{formatCoins(item.passiveIncome)}/month
+                                        💰 +{formatMoney(item.passiveIncome)}/month
                                     </span>
                                 </div>
                             )}
@@ -190,7 +190,7 @@ export default function Shop() {
                                             {item.price === 0 ? (
                                                 <span className="text-success-600">FREE 🎁</span>
                                             ) : (
-                                                formatCoins(item.price)
+                                                formatMoney(item.price)
                                             )}
                                         </div>
                                         <button

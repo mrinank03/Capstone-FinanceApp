@@ -28,15 +28,15 @@ api.interceptors.response.use(
     }
 );
 
-// Format coins for display
-export function formatCoins(coins: number): string {
-    return (coins / 100).toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    });
-}
+// Money formatting lives in @fincraft/shared so the server, the worker and the
+// client all render the same number the same way. Re-exported here because every
+// component already imports from this module.
+//
+// Amounts are integer paise throughout (100 = ₹1.00) — see
+// packages/shared/src/money.ts. Nothing in the app divides by 100 itself.
+export { formatMoney, formatMoneyCompact, formatMoneyDelta, toPaise, toRupees } from '@fincraft/shared';
 
-// Format large numbers
+// Format large plain numbers (counts, not money).
 export function formatCompact(value: number): string {
     if (value >= 1000000) {
         return (value / 1000000).toFixed(1) + 'M';

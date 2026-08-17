@@ -26,11 +26,21 @@
         "paths": {
             "@/*": [
                 "src/*"
+            ],
+            // Resolve the shared package from SOURCE, not from its built dist.
+            // dist is CommonJS, and Rollup cannot statically see named exports
+            // through TypeScript's `__exportStar` helper — so `import { formatMoney }
+            // from '@fincraft/shared'` typechecks against the .d.ts but fails at
+            // bundle time. Pointing at src also gives HMR when shared code changes.
+            // Must stay in step with the alias in vite.config.ts.
+            "@fincraft/shared": [
+                "../../packages/shared/src"
             ]
         }
     },
     "include": [
-        "src"
+        "src",
+        "../../packages/shared/src"
     ],
     "references": [
         {

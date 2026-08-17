@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
-import { formatCoins } from '../services/api';
+import { formatMoney } from '../services/api';
 import ThemeToggle from './ThemeToggle';
 
 export default function Layout() {
@@ -74,7 +74,7 @@ export default function Layout() {
                                 <div className="flex items-center gap-2 bg-accent-50 dark:bg-accent-900/30 px-4 py-2 rounded-full">
                                     <Coins className="w-5 h-5 text-accent-500" />
                                     <span className="font-display font-bold text-accent-700 dark:text-accent-300">
-                                        {formatCoins(gameState.cash)}
+                                        {formatMoney(gameState.cash)}
                                     </span>
                                 </div>
 

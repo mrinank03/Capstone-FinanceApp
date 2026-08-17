@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { Building2, TrendingUp, Zap } from 'lucide-react';
-import { api, formatCoins } from '../../services/api';
+import { api, formatMoney } from '../../services/api';
 import { useGameStore } from '../../stores/game';
 
 interface BusinessItem {
@@ -80,7 +80,7 @@ export default function BusinessCenterOverlay({ onClose: _onClose }: { onClose: 
                 <div className="flex items-center gap-4">
                     <div>
                         <p className="text-orange-200 text-[10px] uppercase tracking-wide">Monthly Income</p>
-                        <p className="text-xl font-bold">{formatCoins(totalPassiveIncome)}</p>
+                        <p className="text-xl font-bold">{formatMoney(totalPassiveIncome)}</p>
                     </div>
                     <div>
                         <p className="text-orange-200 text-[10px] uppercase tracking-wide">Businesses Owned</p>
@@ -107,7 +107,7 @@ export default function BusinessCenterOverlay({ onClose: _onClose }: { onClose: 
                                         {biz.passiveIncome && (
                                             <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                                                 <TrendingUp className="w-3 h-3" />
-                                                +{formatCoins(biz.passiveIncome)}/mo
+                                                +{formatMoney(biz.passiveIncome)}/mo
                                             </span>
                                         )}
                                         <span className="flex items-center gap-1 text-xs text-purple-600 dark:text-purple-400">
@@ -124,7 +124,7 @@ export default function BusinessCenterOverlay({ onClose: _onClose }: { onClose: 
                                     ) : (
                                         <div>
                                             <p className="font-bold text-amber-600 dark:text-amber-400 text-sm mb-1">
-                                                {formatCoins(biz.price)}
+                                                {formatMoney(biz.price)}
                                             </p>
                                             <button
                                                 onClick={() => handlePurchase(biz.id)}

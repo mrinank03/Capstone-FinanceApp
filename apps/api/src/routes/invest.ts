@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '@fincraft/database';
+import { prisma, DAILY_TIMEFRAME } from '@fincraft/database';
 import { GAME_CONFIG } from '@fincraft/shared';
 import { isPanicSellCondition, calculatePriceChange7d, calculateActionXP } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
@@ -92,18 +92,24 @@ router.get('/assets', authenticate, asyncHandler(async (req, res) => {
 
 /**
  * GET /api/invest/candles/:assetId
- * Get OHLC candlestick data for a stock
+ * OHLC candles for an asset.
+ *
+ * This used to return `[]` for every request — nothing wrote `CandleData` at all,
+ * and the default timeframe was `'daily'` while the model's default was `'1d'`.
+ * The market runner now writes real OHLC built from four intraday sub-steps
+ * (packages/simulation/src/market.ts), so there is genuine data to serve.
+ *
+ * The client's `timeframe` parameter names a *range* ('30d', '1y'), not a
+ * granularity, and only daily candles exist today — so granularity is fixed and
+ * `limit` decides how much history comes back. Week 7's intraday engine adds
+ * 5-minute candles, at which point this maps range -> granularity properly.
  */
 router.get('/candles/:assetId', authenticate, asyncHandler(async (req, res) => {
     const { assetId } = req.params;
-    const limit = parseInt(req.query.limit as string) || 30;
-    const timeframe = req.query.timeframe as string || 'daily';
+    const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 30));
 
     const candles = await prisma.candleData.findMany({
-        where: { 
-            assetId,
-            timeframe 
-        },
+        where: { assetId, timeframe: DAILY_TIMEFRAME },
         orderBy: { timestamp: 'desc' },
         take: limit,
     });

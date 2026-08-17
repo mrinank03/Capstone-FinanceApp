@@ -4,14 +4,15 @@
  * right = passive income + hearts.
  */
 
-import { useEffect, useCallback } from 'react';
-import { Star, Heart, TrendingUp, Plus, Gem } from 'lucide-react';
+import { useEffect } from 'react';
+import { Star, Heart, TrendingUp } from 'lucide-react';
+import { levelProgress } from '@fincraft/shared';
 import { useGameStore } from '../../stores/game';
 import { useAuthStore } from '../../stores/auth';
-import { useOverlayStore } from '../../stores/overlay';
 import { useCustomizationStore } from '../../stores/customization';
 import { GAME_EVENTS, dispatchGameEvent, type GameStateUpdateDetail } from '../../game3d/events';
 import CoinCounter from './CoinCounter';
+import { formatMoney } from '../../services/api';
 
 const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
 
@@ -34,7 +35,6 @@ function AvatarFace({ color }: { color: string }) {
 export default function GameHUD() {
     const { gameState, fetchGameState, refreshGameState } = useGameStore();
     const { user } = useAuthStore();
-    const { openOverlay } = useOverlayStore();
     const bodyColor = useCustomizationStore((s) => s.bodyColor);
 
     useEffect(() => {
@@ -54,24 +54,11 @@ export default function GameHUD() {
         });
     }, [gameState]);
 
-    const getLevelProgress = useCallback(() => {
-        if (!gameState) return { progress: 0, xpInLevel: 0, xpNeeded: 100 };
-        const { xp, level } = gameState;
-        let xpForCurrentLevel = 0;
-        for (let i = 1; i < level; i++) xpForCurrentLevel += i * 100;
-        const xpForNextLevel = xpForCurrentLevel + level * 100;
-        if (level >= 10) return { progress: 100, xpInLevel: 0, xpNeeded: 0 };
-        const xpInLevel = xp - xpForCurrentLevel;
-        const xpNeeded = xpForNextLevel - xpForCurrentLevel;
-        return {
-            progress: Math.min(100, Math.max(0, (xpInLevel / xpNeeded) * 100)),
-            xpInLevel,
-            xpNeeded,
-        };
-    }, [gameState]);
-
     if (!gameState) return null;
-    const levelInfo = getLevelProgress();
+
+    // One shared implementation of the XP curve — this component used to carry a
+    // fourth copy of the threshold loop, subtly different from the API's.
+    const levelInfo = levelProgress(gameState.xp);
 
     return (
         <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
@@ -85,36 +72,32 @@ export default function GameHUD() {
                         </p>
                         <div className="flex items-center gap-1 mt-0.5">
                             <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                            <span className="text-amber-400 text-xs font-bold">Level {gameState.level}</span>
+                            <span className="text-amber-400 text-xs font-bold">Level {levelInfo.level}</span>
                         </div>
                         {/* XP pill */}
                         <div className="mt-1 relative h-4 w-32 rounded-full bg-slate-800 overflow-hidden border border-slate-600/50">
                             <div
                                 className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-700"
-                                style={{ width: `${levelInfo.progress}%` }}
+                                style={{ width: `${levelInfo.percent}%` }}
                             />
                             <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-white drop-shadow">
-                                {Math.round(levelInfo.xpInLevel)} / {levelInfo.xpNeeded} XP
+                                {levelInfo.isMaxLevel
+                                    ? 'MAX'
+                                    : `${Math.round(levelInfo.xpInLevel)} / ${levelInfo.xpNeeded} XP`}
                             </span>
                         </div>
                     </div>
                 </div>
 
-                {/* CENTER — currency */}
+                {/* CENTER — cash.
+                    A second "gems" counter used to sit here showing a hardcoded
+                    350 with a "Get more" button. It was removed rather than
+                    implemented: a premium currency with a top-up button is a
+                    gambling-adjacent pattern, and shipping one inside a financial
+                    literacy app for minors contradicts the entire point of the
+                    product (docs/story-mode-design.md §15). */}
                 <div className={`${panel} px-4 py-2.5 flex items-center gap-4`}>
                     <CoinCounter value={gameState.cash} />
-                    <div className="w-px h-6 bg-slate-600" />
-                    <div className="flex items-center gap-1.5">
-                        <Gem className="w-5 h-5 text-cyan-300" />
-                        <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">350</span>
-                        <button
-                            onClick={() => openOverlay('shop')}
-                            title="Get more"
-                            className="ml-1 w-5 h-5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-white flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                            <Plus className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
                 </div>
 
                 {/* RIGHT — passive income + hearts */}
@@ -124,7 +107,7 @@ export default function GameHUD() {
                         <div>
                             <p className="text-[10px] text-slate-400 leading-tight">Passive</p>
                             <p className="text-emerald-400 text-xs font-bold leading-tight">
-                                ${(gameState.monthlyIncome / 100 / 30).toFixed(0)}/day
+                                {formatMoney(Math.round(gameState.monthlyIncome / 30))}/day
                             </p>
                         </div>
                     </div>

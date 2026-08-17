@@ -1,17 +1,49 @@
 /**
- * Simulation Routes (Admin/Worker)
+ * Simulation routes — admin / development.
+ *
+ * TWO CHANGES FROM THE ORIGINAL
+ * -----------------------------
+ * 1. `/tick` no longer steps prices itself. It used to run its own GBM loop over
+ *    `category: 'stock'` only, while the worker looped all five tradeable
+ *    categories — so the endpoint and the worker disagreed about what a
+ *    simulated day was. Both now call `advanceMarket`, so there is one answer.
+ *
+ * 2. `/seed` inserts every asset class. `GOLD_ASSETS`, `CRYPTO_ASSETS`,
+ *    `BOND_ASSETS` and `MUTUAL_FUND_ASSETS` were defined in constants and never
+ *    written, and `unlockLevel` was never set — so every asset defaulted to
+ *    level 1 and the entire gating system was silently off.
  */
 
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '@fincraft/database';
-import { STOCKS, FD_OPTIONS, EVENTS, SHOP_ITEMS } from '@fincraft/shared';
-import { createRNG, gbmStep, calculateMonthlyInterest, generateEvents } from '@fincraft/simulation';
+import {
+    prisma,
+    prismaMarketRepo,
+    recordTransaction,
+    tryRecordTransaction,
+    updateNetWorth,
+    reconcile,
+} from '@fincraft/database';
+import {
+    STOCKS,
+    GOLD_ASSETS,
+    CRYPTO_ASSETS,
+    BOND_ASSETS,
+    MUTUAL_FUND_ASSETS,
+    FD_OPTIONS,
+    EVENTS,
+    SHOP_ITEMS,
+    GAME_CONFIG,
+    unlockStageFor,
+} from '@fincraft/shared';
+import { createRNG, calculateMonthlyInterest, generateEvents, advanceMarket } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate } from '../middleware/auth';
-import { recordTransaction, updateNetWorth } from '../services/ledger';
 
 const router = Router();
+
+/** Must match the worker's seed, or the two would generate different markets. */
+const MARKET_SEED = process.env.MARKET_SEED || 'fincraft-market-v1';
 
 const tickSchema = z.object({
     days: z.number().int().min(1).max(365).default(1),
@@ -19,7 +51,8 @@ const tickSchema = z.object({
 
 /**
  * POST /api/sim/tick
- * Advance simulation by N days (admin/worker endpoint)
+ * Advance the shared market and the calling user's personal calendar by N days.
+ * Development convenience — in production the worker owns the clock.
  */
 router.post('/tick', authenticate, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
@@ -30,84 +63,60 @@ router.post('/tick', authenticate, asyncHandler(async (req, res) => {
         include: { gameState: true },
     });
 
-    if (!user || !user.gameState) {
+    if (!user?.gameState) {
         throw createError('User or game state not found', 404, 'NOT_FOUND');
     }
 
-    const results: any = {
+    // 1. The market moves once for everyone, through the same code path the
+    //    worker uses.
+    const market = await advanceMarket(prismaMarketRepo(), { days, marketSeed: MARKET_SEED });
+
+    // 2. Then this user's own calendar.
+    const results = {
         daysProcessed: days,
-        eventsGenerated: [],
+        eventsGenerated: [] as { name: string; impact: number; applied: boolean }[],
         interestAccrued: 0,
-        dividendsReceived: 0,
-        priceChanges: [],
         incomeReceived: 0,
+        marketSimTime: market.simTime.toISOString(),
+        assetsPriced: market.assetsPriced,
+        priceChanges: market.priceChanges.map((p) => ({
+            symbol: p.symbol,
+            oldPrice: p.oldPrice,
+            newPrice: p.newPrice,
+            changePercent: p.changePercent,
+        })),
     };
 
-    let currentSimTime = new Date(user.gameState.simTime);
+    let simTime = new Date(user.gameState.simTime);
 
     for (let day = 0; day < days; day++) {
-        // Advance sim time by 1 day
-        currentSimTime.setDate(currentSimTime.getDate() + 1);
+        simTime = new Date(simTime);
+        simTime.setUTCDate(simTime.getUTCDate() + 1);
 
-        // Create RNG for this day
-        const rng = createRNG(user.seed, currentSimTime.toISOString());
+        const rng = createRNG(user.seed, simTime.toISOString());
 
-        // Update stock prices (daily)
-        const assets = await prisma.asset.findMany({
-            where: { category: 'stock', isActive: true },
-        });
-
-        for (const asset of assets) {
-            const z = rng.randomNormal(0, 1);
-            const newPrice = gbmStep(asset.currentPrice, asset.drift, asset.volatility, z);
-
-            await prisma.asset.update({
-                where: { id: asset.id },
-                data: { currentPrice: newPrice },
-            });
-
-            await prisma.priceHistory.create({
-                data: {
-                    assetId: asset.id,
-                    price: newPrice,
-                    timestamp: currentSimTime,
-                },
-            });
-
-            if (day === days - 1) {
-                results.priceChanges.push({
-                    symbol: asset.symbol,
-                    oldPrice: asset.currentPrice,
-                    newPrice,
-                    changePercent: ((newPrice - asset.currentPrice) / asset.currentPrice) * 100,
-                });
-            }
-        }
-
-        // Check for monthly events (on day 1 of each month)
-        if (currentSimTime.getDate() === 1) {
-            // Monthly income
-            const gameState = await prisma.gameState.findUnique({ where: { userId } });
-            if (gameState) {
+        if (simTime.getUTCDate() === 1) {
+            const state = await prisma.gameState.findUnique({ where: { userId } });
+            if (state && state.monthlyIncome > 0) {
                 await recordTransaction({
                     userId,
                     type: 'income',
-                    amount: gameState.monthlyIncome,
+                    amount: state.monthlyIncome,
                     description: 'Monthly income',
                 });
-                results.incomeReceived += gameState.monthlyIncome;
+                results.incomeReceived += state.monthlyIncome;
             }
 
-            // FD interest
-            const fdInvestments = await prisma.investment.findMany({
-                where: { userId, asset: { category: 'fd' } },
+            const deposits = await prisma.investment.findMany({
+                where: { userId, asset: { category: 'fd' }, principal: { gt: 0 }, isMatured: false },
                 include: { asset: true },
             });
 
-            for (const fd of fdInvestments) {
-                if (fd.principal && fd.asset.apy) {
-                    const interest = calculateMonthlyInterest(fd.principal, fd.asset.apy);
+            for (const fd of deposits) {
+                if (!fd.principal || !fd.asset.apy) continue;
 
+                const interest = calculateMonthlyInterest(fd.principal, fd.asset.apy);
+                if (interest > 0) {
                     await recordTransaction({
                         userId,
                         type: 'interest',
@@ -116,228 +125,196 @@ router.post('/tick', authenticate, asyncHandler(async (req, res) => {
                         assetId: fd.asset.id,
                         investmentId: fd.id,
                     });
-
                     results.interestAccrued += interest;
+                }
 
-                    // Check for maturity
-                    if (fd.maturityDate && currentSimTime >= fd.maturityDate && !fd.isMatured) {
-                        await prisma.investment.update({
-                            where: { id: fd.id },
-                            data: { isMatured: true },
-                        });
-                    }
+                if (fd.maturityDate && simTime >= fd.maturityDate) {
+                    await prisma.investment.update({ where: { id: fd.id }, data: { isMatured: true } });
                 }
             }
+        }
 
-            // Generate random events
-            const playerState = {
-                emergencyFundMonths: (gameState?.cash || 0) / (gameState?.monthlyIncome || 1),
-                recentCatastrophicCount: 0,
-                riskyAssetValue: 0, // Calculate from high-risk investments
-            };
+        const state = await prisma.gameState.findUnique({ where: { userId } });
+        const events = generateEvents(rng, { probabilityMultiplier: 1 / 30 }, {
+            emergencyFundMonths: (state?.cash ?? 0) / Math.max(1, state?.monthlyIncome ?? 1),
+            recentCatastrophicCount: 0,
+            riskyAssetValue: 0,
+        });
 
-            const events = generateEvents(rng, {}, playerState);
+        for (const event of events) {
+            const definition = await prisma.eventDefinition.findFirst({ where: { name: event.name } });
+            if (!definition) continue;
 
-            for (const event of events) {
-                // Find or create event definition
-                let definition = await prisma.eventDefinition.findFirst({
-                    where: { name: event.name },
-                });
+            const applied = await tryRecordTransaction({
+                userId,
+                type: event.isNegative ? 'event_cost' : 'event_reward',
+                amount: event.impact,
+                description: event.description,
+                eventId: definition.id,
+            });
 
-                if (!definition) continue;
-
-                // Record event
-                await prisma.occurredEvent.create({
-                    data: {
-                        userId,
-                        definitionId: definition.id,
-                        impact: event.impact,
-                        occurredAt: currentSimTime,
-                    },
-                });
-
-                // Apply event impact
-                await recordTransaction({
+            await prisma.occurredEvent.create({
+                data: {
                     userId,
-                    type: event.isNegative ? 'event_cost' : 'event_reward',
-                    amount: event.impact,
-                    description: event.description,
-                    eventId: definition.id,
-                });
+                    definitionId: definition.id,
+                    impact: applied ? event.impact : 0,
+                    occurredAt: simTime,
+                    wasHandled: applied !== null,
+                },
+            });
 
-                results.eventsGenerated.push({
-                    name: event.name,
-                    impact: event.impact,
-                });
-            }
+            results.eventsGenerated.push({
+                name: event.name,
+                impact: event.impact,
+                applied: applied !== null,
+            });
         }
     }
 
-    // Update net worth
+    await prisma.gameState.update({ where: { userId }, data: { simTime } });
     await updateNetWorth(userId);
 
-    // Update sim time
-    await prisma.gameState.update({
-        where: { userId },
-        data: { simTime: currentSimTime },
-    });
+    res.json({ success: true, data: results });
+}));
 
-    res.json({
-        success: true,
-        data: results,
-    });
+/**
+ * GET /api/sim/reconcile
+ * Assert the ledger invariant for the calling user: does stored cash equal the
+ * sum of their transactions, plus the cash they were created with?
+ *
+ * This is the check that would have caught the original bugs immediately — the
+ * Job Center showing a reward it never paid, the Style Studio taking no money.
+ */
+router.get('/reconcile', authenticate, asyncHandler(async (req, res) => {
+    const result = await reconcile(req.user!.id, GAME_CONFIG.STARTING_CASH);
+    res.json({ success: true, data: result });
 }));
 
 /**
  * POST /api/sim/seed
- * Seed the database with initial data (stocks, FDs, events, shop items)
- * Uses findFirst + create/update pattern to avoid transaction requirements
+ * Idempotent content seed: assets, FDs, event definitions, shop items.
+ * Uses findFirst + create/update rather than upsert so it works without the
+ * transaction support upsert-by-compound-key would need.
  */
 router.post('/seed', asyncHandler(async (req, res) => {
-    // Seed stocks
-    for (const stock of STOCKS) {
-        const existing = await prisma.asset.findFirst({
-            where: { symbol: stock.symbol },
-        });
+    // ---- Tradeable assets, all five categories ----
+    const tradeables = [
+        ...STOCKS,
+        ...GOLD_ASSETS,
+        ...CRYPTO_ASSETS,
+        ...BOND_ASSETS,
+        ...MUTUAL_FUND_ASSETS,
+    ];
+
+    for (const asset of tradeables) {
+        const managementFee = 'managementFee' in asset ? asset.managementFee : undefined;
+
+        const data = {
+            name: asset.name,
+            category: asset.category,
+            currentPrice: asset.initialPrice,
+            drift: asset.drift,
+            volatility: asset.volatility,
+            riskLevel: asset.riskLevel,
+            description: asset.description,
+            // Both gates are written (dual-write). Reads still use unlockLevel
+            // until GameState gains a `stage` column — see the note on
+            // Asset.unlockStage in schema.prisma.
+            unlockLevel: asset.unlockLevel,
+            unlockStage: unlockStageFor(asset.symbol, asset.category),
+            managementFee,
+        };
+
+        const existing = await prisma.asset.findFirst({ where: { symbol: asset.symbol } });
         if (existing) {
-            await prisma.asset.update({
-                where: { id: existing.id },
-                data: {
-                    name: stock.name,
-                    currentPrice: stock.initialPrice,
-                    drift: stock.drift,
-                    volatility: stock.volatility,
-                    riskLevel: stock.riskLevel,
-                    description: stock.description,
-                },
-            });
+            // currentPrice is deliberately NOT reset on re-seed: doing so would
+            // rewind a live market and invalidate every player's cost basis.
+            const { currentPrice, ...rest } = data;
+            await prisma.asset.update({ where: { id: existing.id }, data: rest });
         } else {
-            await prisma.asset.create({
-                data: {
-                    symbol: stock.symbol,
-                    name: stock.name,
-                    category: 'stock',
-                    currentPrice: stock.initialPrice,
-                    drift: stock.drift,
-                    volatility: stock.volatility,
-                    riskLevel: stock.riskLevel,
-                    description: stock.description,
-                },
-            });
+            await prisma.asset.create({ data: { symbol: asset.symbol, ...data } });
         }
     }
 
-    // Seed FDs
+    // ---- Fixed deposits ----
     for (const fd of FD_OPTIONS) {
-        const existing = await prisma.asset.findFirst({
-            where: { symbol: fd.symbol },
-        });
+        const data = {
+            name: fd.name,
+            apy: fd.apy,
+            minTerm: fd.termMonths,
+            riskLevel: fd.riskLevel,
+            unlockLevel: 1,
+            unlockStage: unlockStageFor(fd.symbol, 'fd'),
+        };
+
+        const existing = await prisma.asset.findFirst({ where: { symbol: fd.symbol } });
         if (existing) {
-            await prisma.asset.update({
-                where: { id: existing.id },
-                data: {
-                    name: fd.name,
-                    apy: fd.apy,
-                    minTerm: fd.termMonths,
-                    riskLevel: fd.riskLevel,
-                },
-            });
+            await prisma.asset.update({ where: { id: existing.id }, data });
         } else {
             await prisma.asset.create({
-                data: {
-                    symbol: fd.symbol,
-                    name: fd.name,
-                    category: 'fd',
-                    currentPrice: 0,
-                    apy: fd.apy,
-                    minTerm: fd.termMonths,
-                    riskLevel: fd.riskLevel,
-                },
+                data: { symbol: fd.symbol, category: 'fd', currentPrice: 0, ...data },
             });
         }
     }
 
-    // Seed event definitions
+    // ---- Event definitions ----
     for (const event of EVENTS) {
-        const eventData = event as any;
-        const existing = await prisma.eventDefinition.findFirst({
-            where: { name: event.name },
-        });
+        const e = event as typeof event & {
+            impactMin?: number; impactMax?: number;
+            impactMean?: number; impactStdDev?: number; impactPercentage?: number;
+        };
+
+        const data = {
+            description: event.description,
+            monthlyProbability: event.monthlyProbability,
+            severity: event.severity,
+            impactType: event.impactType,
+            impactMin: e.impactMin,
+            impactMax: e.impactMax,
+            impactMean: e.impactMean,
+            impactStdDev: e.impactStdDev,
+            impactPercentage: e.impactPercentage,
+            isNegative: event.isNegative,
+            tags: [...event.tags],
+        };
+
+        const existing = await prisma.eventDefinition.findFirst({ where: { name: event.name } });
         if (existing) {
-            await prisma.eventDefinition.update({
-                where: { id: existing.id },
-                data: {
-                    description: event.description,
-                    monthlyProbability: event.monthlyProbability,
-                    severity: event.severity,
-                    impactType: event.impactType,
-                    impactMin: eventData.impactMin,
-                    impactMax: eventData.impactMax,
-                    impactMean: eventData.impactMean,
-                    impactStdDev: eventData.impactStdDev,
-                    impactPercentage: eventData.impactPercentage,
-                    isNegative: event.isNegative,
-                    tags: [...event.tags],
-                },
-            });
+            await prisma.eventDefinition.update({ where: { id: existing.id }, data });
         } else {
-            await prisma.eventDefinition.create({
-                data: {
-                    name: event.name,
-                    description: event.description,
-                    monthlyProbability: event.monthlyProbability,
-                    severity: event.severity,
-                    impactType: event.impactType,
-                    impactMin: eventData.impactMin,
-                    impactMax: eventData.impactMax,
-                    impactMean: eventData.impactMean,
-                    impactStdDev: eventData.impactStdDev,
-                    impactPercentage: eventData.impactPercentage,
-                    isNegative: event.isNegative,
-                    tags: [...event.tags],
-                },
-            });
+            await prisma.eventDefinition.create({ data: { name: event.name, ...data } });
         }
     }
 
-    // Seed shop items
+    // ---- Shop items (properties / badges / boosts). Avatar cosmetics are NOT
+    //      here: they drive procedural 3D geometry, so they live in code
+    //      (packages/shared/src/cosmetics.ts) and are served by /api/cosmetics. ----
     for (const item of SHOP_ITEMS) {
-        const existing = await prisma.shopItem.findFirst({
-            where: { name: item.name },
-        });
+        const passiveIncome = 'passiveIncome' in item ? item.passiveIncome : undefined;
+
+        const data = {
+            description: `${item.category} item - ${item.name}`,
+            price: item.price,
+            category: item.category as never,
+            xpReward: item.xpReward,
+            minLevel: item.minLevel,
+            passiveIncome,
+        };
+
+        const existing = await prisma.shopItem.findFirst({ where: { name: item.name } });
         if (existing) {
-            await prisma.shopItem.update({
-                where: { id: existing.id },
-                data: {
-                    price: item.price,
-                    category: item.category as any,
-                    xpReward: item.xpReward,
-                    minLevel: item.minLevel,
-                    passiveIncome: (item as any).passiveIncome,
-                    description: `${item.category} item - ${item.name}`,
-                },
-            });
+            await prisma.shopItem.update({ where: { id: existing.id }, data });
         } else {
-            await prisma.shopItem.create({
-                data: {
-                    name: item.name,
-                    description: `${item.category} item - ${item.name}`,
-                    price: item.price,
-                    category: item.category as any,
-                    xpReward: item.xpReward,
-                    minLevel: item.minLevel,
-                    passiveIncome: (item as any).passiveIncome,
-                },
-            });
+            await prisma.shopItem.create({ data: { name: item.name, ...data } });
         }
     }
 
     res.json({
         success: true,
         data: {
-            stocks: STOCKS.length,
-            fds: FD_OPTIONS.length,
-            events: EVENTS.length,
+            tradeableAssets: tradeables.length,
+            fixedDeposits: FD_OPTIONS.length,
+            eventDefinitions: EVENTS.length,
             shopItems: SHOP_ITEMS.length,
         },
     });

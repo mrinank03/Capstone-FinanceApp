@@ -4,13 +4,13 @@
  * store which drives both the preview and the in-world character instantly.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
     Coins, Check, Lock, Crown, Glasses, Shirt, Feather, Palette, Sparkles, Scissors, Backpack,
 } from 'lucide-react';
-import { formatCoins } from '../../services/api';
+import { formatMoney } from '../../services/api';
 import { useGameStore } from '../../stores/game';
 import { useCustomizationStore } from '../../stores/customization';
 import {
@@ -61,7 +61,9 @@ function AvatarPreview() {
 }
 
 function SwatchRow({ label, options, active, onPick }: {
-    label: string; options: ColorOption[]; active: string; onPick: (v: string) => void;
+    // readonly: the shared catalog is frozen, since it is now the same data the
+    // server prices purchases against.
+    label: string; options: readonly ColorOption[]; active: string; onPick: (v: string) => void;
 }) {
     return (
         <div>
@@ -97,8 +99,12 @@ export default function ShopOverlay(_props: { onClose: () => void }) {
     const { gameState } = useGameStore();
     const {
         bodyColor, skinTone, pantsColor, accessories, ownedAccessories,
-        setBodyColor, setSkinTone, setPantsColor, buyAccessory, toggleAccessory,
+        setBodyColor, setSkinTone, setPantsColor, purchase, toggleAccessory,
+        hydrate, isBusy, error,
     } = useCustomizationStore();
+
+    // Refresh on open: cash and ownership may have moved since the last visit.
+    useEffect(() => { void hydrate(); }, [hydrate]);
 
     const cash = gameState?.cash ?? 0;
     const level = gameState?.level ?? 1;
@@ -119,8 +125,9 @@ export default function ShopOverlay(_props: { onClose: () => void }) {
                 <p className="text-pink-100 text-sm mt-0.5">Dress up your character — changes apply instantly.</p>
                 <div className="mt-2 inline-flex items-center gap-1.5 bg-white/15 rounded-full px-3 py-1">
                     <Coins className="w-4 h-4 text-amber-200" />
-                    <span className="font-semibold tabular-nums">{formatCoins(cash)}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(cash)}</span>
                 </div>
+                {error && <p className="mt-2 text-sm text-pink-100 bg-black/20 rounded-lg px-3 py-1.5">{error}</p>}
             </div>
 
             {/* Live 3D preview */}
@@ -165,10 +172,11 @@ export default function ShopOverlay(_props: { onClose: () => void }) {
                         const Icon = TYPE_ICON[item.type];
 
                         const onAction = () => {
-                            if (owned) { toggleAccessory(item.id); return; }
+                            if (owned) { void toggleAccessory(item.id); return; }
                             if (!hasLevel || !canAfford) return;
-                            buyAccessory(item.id);
-                            toggleAccessory(item.id);
+                            // The server debits, records ownership and equips in
+                            // one call — no need to equip separately here.
+                            void purchase(item.id);
                         };
 
                         return (
@@ -212,7 +220,7 @@ export default function ShopOverlay(_props: { onClose: () => void }) {
                                     ) : (
                                         <button
                                             onClick={onAction}
-                                            disabled={!hasLevel || !canAfford}
+                                            disabled={!hasLevel || !canAfford || isBusy}
                                             className={`w-full min-h-[40px] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400 ${
                                                 hasLevel && canAfford
                                                     ? 'bg-amber-500 text-white hover:bg-amber-600 active:scale-95 cursor-pointer'
@@ -222,7 +230,7 @@ export default function ShopOverlay(_props: { onClose: () => void }) {
                                             {!hasLevel ? (
                                                 <><Lock className="w-3 h-3" /> Lvl {item.minLevel}</>
                                             ) : (
-                                                <><Coins className="w-3 h-3" /> {formatCoins(item.price)}</>
+                                                <><Coins className="w-3 h-3" /> {formatMoney(item.price)}</>
                                             )}
                                         </button>
                                     )}

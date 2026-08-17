@@ -1,77 +1,167 @@
 /**
- * Customization Store — player avatar cosmetics + vehicle.
- * Persisted to localStorage so the look survives reloads. CityCanvas reads this
- * and feeds it to <PlayerCharacter>; the Shop and Dealership overlays mutate it.
+ * Customization store — a mirror of server state, not the source of truth.
+ *
+ * This used to be a `persist`ed zustand store where `buyAccessory()` and
+ * `buyVehicle()` simply pushed an id into a localStorage array. No cash was
+ * debited, level requirements were unenforced, and clearing site data wiped
+ * everything you had "bought".
+ *
+ * Ownership, equipping and colours now live behind /api/cosmetics. This store
+ * holds a local copy for rendering and posts intents; the server decides.
+ * Mutations apply optimistically so the 3D avatar reacts instantly, and roll back
+ * if the server refuses.
  */
 
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { ACCESSORIES } from '../game3d/cosmetics';
+import { api } from '../services/api';
+import { DEFAULT_APPEARANCE, getAccessory, ACCESSORIES } from '@fincraft/shared';
 
 interface CustomizationState {
     bodyColor: string;
     skinTone: string;
     pantsColor: string;
-    accessories: string[];        // equipped accessory ids (max one per type)
-    vehicle: string | null;       // equipped vehicle id
+    /** Equipped accessory ids. */
+    accessories: string[];
+    /** Equipped vehicle id, or null on foot. */
+    vehicle: string | null;
     ownedAccessories: string[];
     ownedVehicles: string[];
 
-    setBodyColor: (color: string) => void;
-    setSkinTone: (color: string) => void;
-    setPantsColor: (color: string) => void;
-    buyAccessory: (id: string) => void;
-    toggleAccessory: (id: string) => void;
-    buyVehicle: (id: string) => void;
-    equipVehicle: (id: string | null) => void;
+    isHydrated: boolean;
+    isBusy: boolean;
+    error: string | null;
+
+    hydrate: () => Promise<void>;
+    setBodyColor: (color: string) => Promise<void>;
+    setSkinTone: (color: string) => Promise<void>;
+    setPantsColor: (color: string) => Promise<void>;
+    /** Buy any catalog item. The server prices it and auto-equips on success. */
+    purchase: (cosmeticId: string) => Promise<string | null>;
+    /** Equip or unequip an owned accessory. */
+    toggleAccessory: (id: string) => Promise<void>;
+    /** Equip a vehicle, or pass null to go back on foot. */
+    equipVehicle: (id: string | null) => Promise<void>;
     isAccessoryOwned: (id: string) => boolean;
     isVehicleOwned: (id: string) => boolean;
 }
 
-export const useCustomizationStore = create<CustomizationState>()(
-    persist(
-        (set, get) => ({
-            bodyColor: '#60a5fa',
-            skinTone: '#f5c6a0',
-            pantsColor: '#334155',
-            accessories: [],
-            vehicle: null,
-            ownedAccessories: [],
-            ownedVehicles: [],
+function errorFrom(error: unknown, fallback: string): string {
+    const response = (error as { response?: { data?: { error?: string } } }).response;
+    return response?.data?.error ?? fallback;
+}
 
-            setBodyColor: (color) => set({ bodyColor: color }),
-            setSkinTone: (color) => set({ skinTone: color }),
-            setPantsColor: (color) => set({ pantsColor: color }),
+export const useCustomizationStore = create<CustomizationState>((set, get) => ({
+    bodyColor: DEFAULT_APPEARANCE.bodyColor,
+    skinTone: DEFAULT_APPEARANCE.skinTone,
+    pantsColor: DEFAULT_APPEARANCE.pantsColor,
+    accessories: [],
+    vehicle: null,
+    ownedAccessories: [],
+    ownedVehicles: [],
 
-            buyAccessory: (id) => set((s) =>
-                s.ownedAccessories.includes(id)
-                    ? s
-                    : { ownedAccessories: [...s.ownedAccessories, id] }
-            ),
+    isHydrated: false,
+    isBusy: false,
+    error: null,
 
-            toggleAccessory: (id) => set((s) => {
-                if (s.accessories.includes(id)) {
-                    return { accessories: s.accessories.filter((a) => a !== id) };
-                }
-                const def = ACCESSORIES.find((a) => a.id === id);
-                // Only one accessory per type can be worn at once
-                const kept = def
-                    ? s.accessories.filter((a) => ACCESSORIES.find((x) => x.id === a)?.type !== def.type)
-                    : s.accessories;
-                return { accessories: [...kept, id] };
-            }),
+    hydrate: async () => {
+        try {
+            const { data } = await api.get('/api/cosmetics');
+            const payload = data.data;
+            set({
+                bodyColor: payload.appearance.bodyColor,
+                skinTone: payload.appearance.skinTone,
+                pantsColor: payload.appearance.pantsColor,
+                accessories: payload.equippedAccessories,
+                vehicle: payload.equippedVehicle,
+                ownedAccessories: payload.accessories.filter((a: { isOwned: boolean }) => a.isOwned).map((a: { id: string }) => a.id),
+                ownedVehicles: payload.vehicles.filter((v: { isOwned: boolean }) => v.isOwned).map((v: { id: string }) => v.id),
+                isHydrated: true,
+                error: null,
+            });
+        } catch (error) {
+            // A failed hydrate leaves the defaults in place — the avatar still
+            // renders, it just renders plain.
+            set({ error: errorFrom(error, 'Could not load your wardrobe'), isHydrated: true });
+        }
+    },
 
-            buyVehicle: (id) => set((s) =>
-                s.ownedVehicles.includes(id)
-                    ? { vehicle: id }
-                    : { ownedVehicles: [...s.ownedVehicles, id], vehicle: id }
-            ),
+    setBodyColor: (color) => patchAppearance(set, get, { bodyColor: color }),
+    setSkinTone: (color) => patchAppearance(set, get, { skinTone: color }),
+    setPantsColor: (color) => patchAppearance(set, get, { pantsColor: color }),
 
-            equipVehicle: (id) => set({ vehicle: id }),
+    purchase: async (cosmeticId) => {
+        set({ isBusy: true, error: null });
+        try {
+            await api.post('/api/cosmetics/purchase', { cosmeticId });
+            // Refetch rather than guess: the purchase also equips, and which slot
+            // it displaced is the server's call.
+            await get().hydrate();
+            return null;
+        } catch (error) {
+            const message = errorFrom(error, 'Purchase failed');
+            set({ error: message });
+            return message;
+        } finally {
+            set({ isBusy: false });
+        }
+    },
 
-            isAccessoryOwned: (id) => get().ownedAccessories.includes(id),
-            isVehicleOwned: (id) => get().ownedVehicles.includes(id),
-        }),
-        { name: 'fincraft-customization' }
-    )
-);
+    toggleAccessory: async (id) => {
+        const previous = get().accessories;
+        const definition = getAccessory(id);
+
+        // Optimistic: mirror the server's one-per-slot rule so the preview does
+        // not briefly show two hats.
+        const isEquipped = previous.includes(id);
+        const next = isEquipped
+            ? previous.filter((a) => a !== id)
+            : [
+                ...previous.filter((a) => ACCESSORIES.find((x) => x.id === a)?.type !== definition?.type),
+                id,
+            ];
+        set({ accessories: next, error: null });
+
+        try {
+            await api.post('/api/cosmetics/equip', { cosmeticId: id, kind: 'accessory' });
+        } catch (error) {
+            set({ accessories: previous, error: errorFrom(error, 'Could not equip that') });
+        }
+    },
+
+    equipVehicle: async (id) => {
+        const previous = get().vehicle;
+        set({ vehicle: id, error: null });
+
+        try {
+            await api.post('/api/cosmetics/equip', { cosmeticId: id, kind: 'vehicle' });
+        } catch (error) {
+            set({ vehicle: previous, error: errorFrom(error, 'Could not equip that vehicle') });
+        }
+    },
+
+    isAccessoryOwned: (id) => get().ownedAccessories.includes(id),
+    isVehicleOwned: (id) => get().ownedVehicles.includes(id),
+}));
+
+type Setter = (partial: Partial<CustomizationState>) => void;
+type Getter = () => CustomizationState;
+
+/** Colours are free, so they apply immediately and only roll back on rejection. */
+async function patchAppearance(
+    set: Setter,
+    get: Getter,
+    patch: Partial<Pick<CustomizationState, 'bodyColor' | 'skinTone' | 'pantsColor'>>,
+): Promise<void> {
+    const previous = {
+        bodyColor: get().bodyColor,
+        skinTone: get().skinTone,
+        pantsColor: get().pantsColor,
+    };
+    set({ ...patch, error: null });
+
+    try {
+        await api.patch('/api/cosmetics/appearance', patch);
+    } catch (error) {
+        set({ ...previous, error: errorFrom(error, 'Could not save that colour') });
+    }
+}

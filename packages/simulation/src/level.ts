@@ -1,28 +1,81 @@
 /**
- * Level and XP Calculation Engine
- * 
- * Implements the level scoring formula from the spec:
- * level_score = 0.45*net_worth_norm + 0.25*savings_rate_norm + 0.15*diversification_norm + 0.15*engagement_norm
+ * Level & XP — thin wrapper over the shared progression module.
+ *
+ * The XP→level maths used to live here *and* in apps/api/src/services/level.ts
+ * *and* inline in apps/worker/src/index.ts *and* inline in the web GameHUD, with
+ * four subtly different loops. It now has exactly one definition, in
+ * `@fincraft/shared/progression`, because that is the only package the web app
+ * can also import.
+ *
+ * This file re-exports under the old names so existing call sites keep working,
+ * and keeps the level-*score* model (the weighted net-worth / savings /
+ * diversification / engagement formula from the original spec) which is separate
+ * from XP thresholds and still referenced by the design.
  */
 
-import { GAME_CONFIG, clamp } from '@fincraft/shared';
+import { GAME_CONFIG, clamp, levelFromXp, levelProgress, xpForAction, levelTitle } from '@fincraft/shared';
+
+// ===========================================
+// XP-BASED LEVELLING (delegated)
+// ===========================================
 
 /**
- * Input metrics for level calculation
+ * @deprecated Import `levelProgress` from `@fincraft/shared` instead.
+ * Retained because the API and worker still call this name.
  */
+export function calculateLevelFromXP(xp: number): {
+    level: number;
+    xpForCurrentLevel: number;
+    xpForNextLevel: number;
+    progressPercent: number;
+} {
+    const progress = levelProgress(xp);
+    return {
+        level: progress.level,
+        xpForCurrentLevel: xp - progress.xpInLevel,
+        xpForNextLevel: progress.isMaxLevel ? xp - progress.xpInLevel : xp - progress.xpInLevel + progress.xpNeeded,
+        progressPercent: Math.round(progress.percent),
+    };
+}
+
+/** XP reward for an action. Delegates to the shared table. */
+export function calculateActionXP(
+    action: 'quiz_correct' | 'purchase' | 'investment' | 'streak_day' | 'gig_complete' | 'daily_login',
+    multiplier: number = 1,
+): number {
+    return xpForAction(action, multiplier);
+}
+
+/** Flavour title for a level. */
+export function getLevelTitle(level: number): string {
+    return levelTitle(level);
+}
+
+export { levelFromXp, levelProgress };
+
+// ===========================================
+// LEVEL SCORE MODEL
+// ===========================================
+//
+// The original spec's weighted score:
+//   level_score = 0.45*net_worth + 0.25*savings_rate + 0.15*diversification
+//                 + 0.15*engagement
+//
+// Not currently wired to anything — XP drives levels today. Kept because the
+// design reuses these normalised metrics for the act Debriefs, where "how am I
+// actually doing" needs to be more than an XP total.
+
 export interface LevelMetrics {
     netWorth: number;
     baselineNetWorth: number;
     baselineRange: number;
     monthlySaved: number;
     targetSavings: number;
-    topAssetShare: number;  // 0 to 1, share of largest asset
+    /** 0..1 share of the largest single holding. */
+    topAssetShare: number;
     activeDaysLast30: number;
 }
 
-/**
- * Normalized metrics (0-1 scale)
- */
 export interface NormalizedMetrics {
     netWorthNorm: number;
     savingsRateNorm: number;
@@ -30,9 +83,6 @@ export interface NormalizedMetrics {
     engagementNorm: number;
 }
 
-/**
- * Level calculation result
- */
 export interface LevelResult {
     level: number;
     levelScore: number;
@@ -41,47 +91,22 @@ export interface LevelResult {
     progressPercent: number;
 }
 
-/**
- * Calculate normalized metrics from raw inputs
- */
 export function normalizeMetrics(metrics: LevelMetrics): NormalizedMetrics {
-    const { LEVEL_WEIGHTS } = GAME_CONFIG;
-
-    // Net worth normalized: (netWorth - baseline) / baselineRange, clamped to [0,1]
-    const netWorthNorm = clamp(
-        (metrics.netWorth - metrics.baselineNetWorth) / Math.max(1, metrics.baselineRange),
-        0,
-        1
-    );
-
-    // Savings rate normalized: monthlySaved / targetSavings, clamped to [0,1]
-    const savingsRateNorm = clamp(
-        metrics.monthlySaved / Math.max(1, metrics.targetSavings),
-        0,
-        1
-    );
-
-    // Diversification normalized: 1 - topAssetShare
-    // If assets are evenly distributed, topAssetShare is low, so diversification is high
-    const diversificationNorm = clamp(1 - metrics.topAssetShare, 0, 1);
-
-    // Engagement normalized: activeDays / 30
-    const engagementNorm = clamp(metrics.activeDaysLast30 / 30, 0, 1);
-
     return {
-        netWorthNorm,
-        savingsRateNorm,
-        diversificationNorm,
-        engagementNorm,
+        netWorthNorm: clamp(
+            (metrics.netWorth - metrics.baselineNetWorth) / Math.max(1, metrics.baselineRange),
+            0,
+            1,
+        ),
+        savingsRateNorm: clamp(metrics.monthlySaved / Math.max(1, metrics.targetSavings), 0, 1),
+        // Evenly spread holdings => low top share => high diversification.
+        diversificationNorm: clamp(1 - metrics.topAssetShare, 0, 1),
+        engagementNorm: clamp(metrics.activeDaysLast30 / 30, 0, 1),
     };
 }
 
-/**
- * Calculate level score from normalized metrics
- */
 export function calculateLevelScore(normalized: NormalizedMetrics): number {
     const { LEVEL_WEIGHTS } = GAME_CONFIG;
-
     return (
         LEVEL_WEIGHTS.NET_WORTH * normalized.netWorthNorm +
         LEVEL_WEIGHTS.SAVINGS_RATE * normalized.savingsRateNorm +
@@ -90,140 +115,31 @@ export function calculateLevelScore(normalized: NormalizedMetrics): number {
     );
 }
 
-/**
- * Calculate level from level score
- * 
- * level = floor(level_score * MAX_LEVEL) + 1
- */
 export function calculateLevel(levelScore: number): number {
-    const level = Math.floor(levelScore * GAME_CONFIG.MAX_LEVEL) + 1;
-    return clamp(level, 1, GAME_CONFIG.MAX_LEVEL);
+    return clamp(Math.floor(levelScore * GAME_CONFIG.MAX_LEVEL) + 1, 1, GAME_CONFIG.MAX_LEVEL);
 }
 
-/**
- * Calculate level directly from XP with progressive thresholds
- */
-export function calculateLevelFromXP(xp: number): {
-    level: number;
-    xpForCurrentLevel: number;
-    xpForNextLevel: number;
-    progressPercent: number;
-} {
-    // Progressive XP thresholds: Level 2 = 100 XP, Level 3 = 300 XP (100+200), Level 4 = 600 XP (100+200+300), etc.
-    // Formula: XP needed for level N = SUM(i * 100) for i from 1 to N-1
-    // This means: L1=0, L2=100, L3=300, L4=600, L5=1000, L6=1500, L7=2100, L8=2800, L9=3600, L10=4500
-
-    let currentLevel = 1;
-    let xpForCurrentLevel = 0;
-    let xpForNextLevel = 100; // First threshold (Level 2)
-
-    // Find which level the player is at
-    for (let level = 2; level <= GAME_CONFIG.MAX_LEVEL; level++) {
-        const xpNeeded = (level - 1) * 100; // XP needed from previous level to this level
-        const totalXpNeeded = xpForNextLevel;
-
-        if (xp >= totalXpNeeded) {
-            currentLevel = level;
-            xpForCurrentLevel = totalXpNeeded;
-            xpForNextLevel = totalXpNeeded + (level * 100); // Next level threshold
-        } else {
-            break;
-        }
-    }
-
-    // If at max level
-    if (currentLevel >= GAME_CONFIG.MAX_LEVEL) {
-        return {
-            level: GAME_CONFIG.MAX_LEVEL,
-            xpForCurrentLevel,
-            xpForNextLevel: xpForCurrentLevel,
-            progressPercent: 100,
-        };
-    }
-
-    // Calculate progress in current level
-    const xpInCurrentLevel = xp - xpForCurrentLevel;
-    const xpNeededForNextLevel = xpForNextLevel - xpForCurrentLevel;
-    const progressPercent = Math.round((xpInCurrentLevel / xpNeededForNextLevel) * 100);
-
-    return {
-        level: currentLevel,
-        xpForCurrentLevel,
-        xpForNextLevel,
-        progressPercent: Math.min(100, Math.max(0, progressPercent)),
-    };
-}
-
-/**
- * Full level calculation from metrics
- */
 export function calculateLevelFromMetrics(metrics: LevelMetrics): LevelResult {
     const normalizedMetrics = normalizeMetrics(metrics);
     const levelScore = calculateLevelScore(normalizedMetrics);
     const level = calculateLevel(levelScore);
 
-    // Calculate progress to next level
-    const levelThreshold = (level - 1) / GAME_CONFIG.MAX_LEVEL;
-    const nextLevelThreshold = level / GAME_CONFIG.MAX_LEVEL;
-    const progressInLevel = levelScore - levelThreshold;
-    const levelRange = nextLevelThreshold - levelThreshold;
-    const progressPercent = level >= GAME_CONFIG.MAX_LEVEL
-        ? 100
-        : Math.round((progressInLevel / levelRange) * 100);
-
-    // XP for next level (abstract units for UI display)
-    const xpForNextLevel = level >= GAME_CONFIG.MAX_LEVEL
-        ? 0
-        : Math.round((nextLevelThreshold - levelScore) * 1000);
+    const floor = (level - 1) / GAME_CONFIG.MAX_LEVEL;
+    const ceiling = level / GAME_CONFIG.MAX_LEVEL;
+    const isMax = level >= GAME_CONFIG.MAX_LEVEL;
 
     return {
         level,
         levelScore,
         normalizedMetrics,
-        xpForNextLevel,
-        progressPercent,
+        xpForNextLevel: isMax ? 0 : Math.round((ceiling - levelScore) * 1000),
+        progressPercent: isMax ? 100 : Math.round(((levelScore - floor) / (ceiling - floor)) * 100),
     };
 }
 
 /**
- * Calculate XP reward for an action
- */
-export function calculateActionXP(
-    action: 'quiz_correct' | 'purchase' | 'investment' | 'streak_day',
-    multiplier: number = 1
-): number {
-    const baseXP: Record<string, number> = {
-        quiz_correct: 10,
-        purchase: 5,
-        investment: 15,
-        streak_day: 20,
-    };
-
-    return Math.round((baseXP[action] || 0) * multiplier);
-}
-
-/**
- * Get level title based on level number
- */
-export function getLevelTitle(level: number): string {
-    const titles = [
-        'Curious Learner',      // Level 1
-        'Coin Collector',       // Level 2
-        'Savvy Saver',          // Level 3
-        'Budget Builder',       // Level 4
-        'Investment Apprentice', // Level 5
-        'Money Manager',        // Level 6
-        'Portfolio Pro',        // Level 7
-        'Finance Expert',       // Level 8
-        'Wealth Wizard',        // Level 9
-        'Master Investor',      // Level 10
-    ];
-
-    return titles[Math.min(level - 1, titles.length - 1)] || 'Curious Learner';
-}
-
-/**
- * Calculate baseline values for a user based on age bracket
+ * Baselines per age bracket. The 8-11 bracket was removed with the audience
+ * decision in docs/story-mode-design.md §16.1; the fallback is 12-14.
  */
 export function getBaselinesByAgeBracket(ageBracket: string): {
     baselineNetWorth: number;
@@ -231,27 +147,22 @@ export function getBaselinesByAgeBracket(ageBracket: string): {
     targetSavings: number;
 } {
     const baselines: Record<string, { baselineNetWorth: number; baselineRange: number; targetSavings: number }> = {
-        '8-11': {
-            baselineNetWorth: GAME_CONFIG.STARTING_CASH,
-            baselineRange: 500000,   // 5000 coins range
-            targetSavings: 6000,     // 60 coins/month target savings
-        },
         '12-14': {
             baselineNetWorth: GAME_CONFIG.STARTING_CASH,
-            baselineRange: 750000,
-            targetSavings: 9000,
+            baselineRange: 750000,   // ₹7,500 of headroom
+            targetSavings: 9000,     // ₹90/month
         },
         '15-17': {
             baselineNetWorth: GAME_CONFIG.STARTING_CASH,
-            baselineRange: 1000000,
-            targetSavings: 12000,
+            baselineRange: 1000000,  // ₹10,000
+            targetSavings: 12000,    // ₹120/month
         },
         '18+': {
             baselineNetWorth: GAME_CONFIG.STARTING_CASH,
-            baselineRange: 1500000,
-            targetSavings: 15000,
+            baselineRange: 1500000,  // ₹15,000
+            targetSavings: 15000,    // ₹150/month
         },
     };
 
-    return baselines[ageBracket] || baselines['12-14'];
+    return baselines[ageBracket] ?? baselines['12-14'];
 }

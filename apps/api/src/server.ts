@@ -26,6 +26,9 @@ import feedbackRoutes from './routes/feedback';
 import eventsRoutes from './routes/events';
 import simRoutes from './routes/simulation';
 import learnRoutes from './routes/learn';
+import workRoutes from './routes/work';
+import cosmeticsRoutes from './routes/cosmetics';
+import rewardsRoutes from './routes/rewards';
 
 // Middleware
 import { errorHandler } from './middleware/error-handler';
@@ -87,7 +90,6 @@ app.get('/api/health', (req, res) => {
         timestamp: new Date().toISOString(),
         services: {
             database: 'ok', // TODO: Actual health check
-            redis: 'ok',    // TODO: Actual health check
         },
     });
 });
@@ -106,6 +108,9 @@ app.use('/api/feedback', feedbackRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/sim', simRoutes);
 app.use('/api/learn', learnRoutes);
+app.use('/api/work', workRoutes);
+app.use('/api/cosmetics', cosmeticsRoutes);
+app.use('/api/rewards', rewardsRoutes);
 
 // ===========================================
 // ERROR HANDLING

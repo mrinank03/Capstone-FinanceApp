@@ -2,8 +2,12 @@
 // UTILITY FUNCTIONS
 // ===========================================
 
+import { STOCKS, GOLD_ASSETS, CRYPTO_ASSETS, BOND_ASSETS, MUTUAL_FUND_ASSETS } from './constants';
+
 /**
- * Format coins to display string (e.g., 12345 -> "123.45")
+ * @deprecated Use `formatMoney` from ./money instead — it renders ₹ with Indian
+ * digit grouping and drops the decimals on whole amounts. Kept so any consumer
+ * outside this repo does not break; no FinCraft code should call it.
  */
 export function formatCoins(coins: number, decimals = 2): string {
     return (coins / 100).toFixed(decimals);
@@ -136,8 +140,9 @@ export function safeJsonParse<T>(json: string, fallback: T): T {
  * Get all tradeable assets (stocks, commodities, crypto, bonds, mutual funds)
  */
 export function getAllTradeableAssets() {
-    // Import here to avoid circular dependency
-    const { STOCKS, GOLD_ASSETS, CRYPTO_ASSETS, BOND_ASSETS, MUTUAL_FUND_ASSETS } = require('./constants');
+    // Statically imported at the top of this file. There is no cycle to avoid:
+    // constants.ts imports nothing. The previous `require()` here would have
+    // thrown the moment this package was built as ESM.
     return [
         ...STOCKS,
         ...GOLD_ASSETS,
@@ -159,15 +164,6 @@ export function getUnlockedAssets(userLevel: number) {
  */
 export function getAssetsByCategory(category: string) {
     return getAllTradeableAssets().filter(asset => asset.category === category);
-}
-
-/**
- * Check if asset is unlocked for user
- */
-export function isAssetUnlocked(assetSymbol: string, userLevel: number): boolean {
-    const asset = getAllTradeableAssets().find(a => a.symbol === assetSymbol);
-    if (!asset) return false;
-    return asset.unlockLevel <= userLevel;
 }
 
 /**

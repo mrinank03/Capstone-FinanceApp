@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { PiggyBank, TrendingUp, Clock, Plus, CheckCircle } from 'lucide-react';
-import { api, formatCoins } from '../../services/api';
+import { api, formatMoney } from '../../services/api';
 import { useGameStore } from '../../stores/game';
 
 interface FDHolding {
@@ -93,11 +93,11 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                 <div className="grid grid-cols-2 gap-4">
                     <div>
                         <p className="text-blue-200 text-xs">Cash Balance</p>
-                        <p className="text-xl font-bold">{formatCoins(gameState?.cash || 0)}</p>
+                        <p className="text-xl font-bold">{formatMoney(gameState?.cash || 0)}</p>
                     </div>
                     <div>
                         <p className="text-blue-200 text-xs">Total Deposits</p>
-                        <p className="text-xl font-bold">{formatCoins(totalDeposits)}</p>
+                        <p className="text-xl font-bold">{formatMoney(totalDeposits)}</p>
                     </div>
                 </div>
             </div>
@@ -148,7 +148,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                             min="100"
                         />
                         <p className="text-xs text-slate-500 mt-1">
-                            Available: {formatCoins(gameState?.cash || 0)}
+                            Available: {formatMoney(gameState?.cash || 0)}
                         </p>
                     </div>
 
@@ -162,7 +162,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                                 </span>
                             </div>
                             <p className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                +{formatCoins(Math.round(parseInt(amount) * 100 * selectedTerm.rate / 100 * selectedTerm.months / 12))}
+                                +{formatMoney(Math.round(parseInt(amount) * 100 * selectedTerm.rate / 100 * selectedTerm.months / 12))}
                             </p>
                             <p className="text-xs text-emerald-500">
                                 after {selectedTerm.months} months at {selectedTerm.rate}% APY
@@ -211,7 +211,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                                     )}
                                 </div>
                                 <div className="text-right">
-                                    <p className="font-bold text-slate-900 dark:text-white">{formatCoins(deposit.currentValue)}</p>
+                                    <p className="font-bold text-slate-900 dark:text-white">{formatMoney(deposit.currentValue)}</p>
                                     {deposit.isMatured && (
                                         <span className="text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 px-2 py-0.5 rounded-full">
                                             Matured ✓

@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { useGameStore } from '../stores/game';
-import { formatCoins, api } from '../services/api';
+import { formatMoney, api } from '../services/api';
 import Avatar from '../components/Avatar';
 
 // Mock data for chart - in production, fetch from API
@@ -179,7 +179,7 @@ export default function Dashboard() {
             name: 'Income Forge',
             icon: TowerControl,
             level: Math.max(1, Math.ceil(gameState.monthlyIncome / 25000)),
-            status: `${formatCoins(gameState.monthlyIncome + yieldBoost)} / month`,
+            status: `${formatMoney(gameState.monthlyIncome + yieldBoost)} / month`,
             tone: 'neutral',
             actionLabel: 'Trigger Production Boost',
             description: 'Trigger temporary production boost for your monthly income stream.',
@@ -217,7 +217,7 @@ export default function Dashboard() {
         if (activeDistrict.id === 'income') {
             const boost = Math.max(100, Math.round(gameState.monthlyIncome * 0.04));
             setYieldBoost((prev) => prev + boost);
-            logAction(`Income Forge fired. Temporary yield bonus +${formatCoins(boost)} activated.`);
+            logAction(`Income Forge fired. Temporary yield bonus +${formatMoney(boost)} activated.`);
             return;
         }
 
@@ -237,7 +237,7 @@ export default function Dashboard() {
                             <p className="text-amber-50 mt-2">Interactive mode using your real economy values. No backend rewrite required.</p>
                             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-50/90">
                                 <span className="px-3 py-1 rounded-full bg-black/15">Shield +{shieldBoost}%</span>
-                                <span className="px-3 py-1 rounded-full bg-black/15">Yield Boost {formatCoins(yieldBoost)}</span>
+                                <span className="px-3 py-1 rounded-full bg-black/15">Yield Boost {formatMoney(yieldBoost)}</span>
                                 <span className="px-3 py-1 rounded-full bg-black/15">Upgrade ETA {nextUpgradeHours}h</span>
                             </div>
                         </div>
@@ -339,15 +339,15 @@ export default function Dashboard() {
                 <div className="grid lg:grid-cols-4 gap-4">
                     <div className="stat-card">
                         <span className="stat-label">Treasury</span>
-                        <span className="stat-value text-amber-600 dark:text-amber-400">{formatCoins(gameState.cash)}</span>
+                        <span className="stat-value text-amber-600 dark:text-amber-400">{formatMoney(gameState.cash)}</span>
                     </div>
                     <div className="stat-card">
                         <span className="stat-label">City Worth</span>
-                        <span className="stat-value">{formatCoins(gameState.netWorth)}</span>
+                        <span className="stat-value">{formatMoney(gameState.netWorth)}</span>
                     </div>
                     <div className="stat-card">
                         <span className="stat-label">Monthly Yield</span>
-                        <span className="stat-value text-success-600 dark:text-success-400">{formatCoins(gameState.monthlyIncome + yieldBoost)}</span>
+                        <span className="stat-value text-success-600 dark:text-success-400">{formatMoney(gameState.monthlyIncome + yieldBoost)}</span>
                     </div>
                     <div className="stat-card">
                         <span className="stat-label">Hearts</span>
@@ -416,7 +416,7 @@ export default function Dashboard() {
                                     <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
                                     <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} tickFormatter={(value) => `${(value / 100).toFixed(0)}`} />
                                     <Tooltip
-                                        formatter={(value: number) => [`${formatCoins(value)} coins`, 'Worth']}
+                                        formatter={(value: number) => [`${formatMoney(value)} coins`, 'Worth']}
                                         contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#fff' }}
                                     />
                                     <Area type="monotone" dataKey="value" stroke="#f59e0b" strokeWidth={2} fill="url(#baseCurve)" />
@@ -439,7 +439,7 @@ export default function Dashboard() {
                                             ? 'text-success-600 dark:text-success-400'
                                             : 'text-danger-600 dark:text-danger-400'
                                             }`}>
-                                            {event.impact >= 0 ? '+' : ''}{formatCoins(event.impact)}
+                                            {event.impact >= 0 ? '+' : ''}{formatMoney(event.impact)}
                                         </span>
                                     </div>
                                 ))}
@@ -495,7 +495,7 @@ export default function Dashboard() {
                         <span className="stat-label">Cash</span>
                     </div>
                     <span className="stat-value text-accent-700 dark:text-accent-300">
-                        {formatCoins(gameState.cash)}
+                        {formatMoney(gameState.cash)}
                     </span>
                 </div>
 
@@ -508,7 +508,7 @@ export default function Dashboard() {
                         <span className="stat-label">Net Worth</span>
                     </div>
                     <span className="stat-value">
-                        {formatCoins(gameState.netWorth)}
+                        {formatMoney(gameState.netWorth)}
                     </span>
                     <div className="flex items-center gap-1 mt-2 text-sm">
                         <TrendingUp className="w-4 h-4 text-success-500" />
@@ -525,7 +525,7 @@ export default function Dashboard() {
                         <span className="stat-label">Monthly Income</span>
                     </div>
                     <span className="stat-value text-success-600 dark:text-success-400">
-                        {formatCoins(gameState.monthlyIncome)}
+                        {formatMoney(gameState.monthlyIncome)}
                     </span>
                 </div>
 
@@ -577,7 +577,7 @@ export default function Dashboard() {
                                     tickFormatter={(value) => `${(value / 100).toFixed(0)}`}
                                 />
                                 <Tooltip
-                                    formatter={(value: number) => [`${formatCoins(value)} coins`, 'Net Worth']}
+                                    formatter={(value: number) => [`${formatMoney(value)} coins`, 'Net Worth']}
                                     contentStyle={{
                                         backgroundColor: '#1e293b',
                                         border: 'none',
@@ -643,7 +643,7 @@ export default function Dashboard() {
                                             ? 'text-success-600 dark:text-success-400'
                                             : 'text-danger-600 dark:text-danger-400'
                                             }`}>
-                                            {event.impact >= 0 ? '+' : ''}{formatCoins(event.impact)}
+                                            {event.impact >= 0 ? '+' : ''}{formatMoney(event.impact)}
                                         </span>
                                     </div>
                                 ))}

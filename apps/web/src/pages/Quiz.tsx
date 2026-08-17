@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { Heart, Trophy, AlertCircle, CheckCircle, XCircle, Zap } from 'lucide-react';
-import { api, formatCoins } from '../services/api';
+import { api, formatMoney } from '../services/api';
 import { useGameStore } from '../stores/game';
 
 interface Question {
@@ -136,7 +136,7 @@ export default function Quiz() {
                     {result.rewardEarned > 0 && (
                         <div className="bg-accent-50 dark:bg-accent-900/30 rounded-xl p-4 mb-4">
                             <span className="text-accent-700 dark:text-accent-300 font-semibold">
-                                +{formatCoins(result.rewardEarned)} coins earned!
+                                +{formatMoney(result.rewardEarned)} coins earned!
                             </span>
                         </div>
                     )}

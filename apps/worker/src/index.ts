@@ -1,7 +1,22 @@
 /**
- * FinCraft Background Worker
- * 
- * Runs simulation ticks, processes events, and handles scheduled tasks.
+ * FinCraft Background Worker — the clocks.
+ *
+ * Two clocks run here, and keeping them separate is the whole point of this file:
+ *
+ *   1. THE MARKET CLOCK is global. Every player trades the same prices, so it
+ *      advances exactly once per tick, before any user is touched. Previously
+ *      this happened *inside* the per-user loop, mutating the shared
+ *      `Asset.currentPrice`, so N players meant N price steps per simulated day.
+ *      With one test user nobody noticed.
+ *
+ *   2. THE PERSONAL CALENDAR is per user — salary, FD interest, life events,
+ *      hearts. Seeded from the user's own seed so their events stay reproducible
+ *      and independent of everyone else's.
+ *
+ * Money only ever moves through `recordTransaction` from @fincraft/database, so
+ * the ledger invariant (cash == sum of transactions) holds here exactly as it
+ * does in the API. This file used to write cash inline and miscompute
+ * `balanceAfter` for FD interest.
  */
 
 import dotenv from 'dotenv';
@@ -9,281 +24,259 @@ import path from 'path';
 
 // Load .env from project root
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
-import { prisma } from '@fincraft/database';
-import { GAME_CONFIG } from '@fincraft/shared';
-import { createRNG, gbmStep, calculateMonthlyInterest, generateEvents } from '@fincraft/simulation';
 
-// Configuration
-const SIM_MINUTES_PER_DAY = parseInt(process.env.SIM_MINUTES_PER_DAY || '1440');
-const TICK_INTERVAL_MS = SIM_MINUTES_PER_DAY * 60 * 1000; // Convert to milliseconds
+import {
+    prisma,
+    prismaMarketRepo,
+    recordTransaction,
+    tryRecordTransaction,
+    updateNetWorth,
+    LedgerError,
+} from '@fincraft/database';
+import { GAME_CONFIG, levelFromXp } from '@fincraft/shared';
+import { createRNG, calculateMonthlyInterest, generateEvents, advanceMarket } from '@fincraft/simulation';
 
-console.log('🚀 FinCraft Worker starting...');
-console.log(`⏱️  Tick interval: ${SIM_MINUTES_PER_DAY} minutes per in-game day`);
+// ===========================================
+// CONFIGURATION
+// ===========================================
 
 /**
- * Process a single tick for a user
+ * Demo Mode compresses the clock so a whole act can be walked through in
+ * minutes — for a viva, a screen recording, or manual testing. It only changes
+ * how fast simulated time passes; every rule stays identical, so nothing
+ * demonstrated under it is a special case.
  */
-async function processUserTick(userId: string): Promise<void> {
+const DEMO_MODE = process.env.DEMO_MODE === 'true';
+const DEMO_MINUTES_PER_DAY = 0.25; // 15 real seconds per simulated day
+
+const SIM_MINUTES_PER_DAY = DEMO_MODE
+    ? DEMO_MINUTES_PER_DAY
+    : parseFloat(process.env.SIM_MINUTES_PER_DAY || '1440');
+
+const TICK_INTERVAL_MS = Math.max(1000, Math.round(SIM_MINUTES_PER_DAY * 60 * 1000));
+
+/**
+ * The market's seed. Global and constant — deliberately NOT derived from any
+ * user's seed, or the "shared market" would fork per player and replay would be
+ * meaningless. Change it only to generate a different market history from
+ * scratch.
+ */
+const MARKET_SEED = process.env.MARKET_SEED || 'fincraft-market-v1';
+
+const marketRepo = prismaMarketRepo();
+
+console.log('🚀 FinCraft Worker starting...');
+console.log(`⏱️  ${SIM_MINUTES_PER_DAY} real minutes per simulated day${DEMO_MODE ? '  (DEMO MODE)' : ''}`);
+console.log(`🎲 Market seed: ${MARKET_SEED}`);
+
+// ===========================================
+// PERSONAL CALENDAR
+// ===========================================
+
+/**
+ * Advance one user's personal calendar by a day. Does not touch asset prices —
+ * that is the market clock's job and it has already run by the time this is
+ * called.
+ */
+async function processUserDay(userId: string): Promise<void> {
     const user = await prisma.user.findUnique({
         where: { id: userId },
         include: { gameState: true },
     });
 
-    if (!user || !user.gameState) {
-        return;
+    if (!user?.gameState) return;
+
+    const simTime = new Date(user.gameState.simTime);
+    simTime.setUTCDate(simTime.getUTCDate() + 1);
+
+    // Personal RNG: the user's seed, never the market's. Two players on the same
+    // simulated day get different life events; the same player replays identically.
+    const rng = createRNG(user.seed, simTime.toISOString());
+
+    // ---- Monthly: salary and FD interest ----
+    if (simTime.getUTCDate() === 1) {
+        await creditMonthlyIncome(userId, user.gameState.monthlyIncome);
+        await creditFdInterest(userId, simTime);
     }
 
-    const currentSimTime = new Date(user.gameState.simTime);
-    currentSimTime.setDate(currentSimTime.getDate() + 1);
+    // ---- Daily: life events ----
+    await applyLifeEvents(userId, rng, user.gameState.cash, user.gameState.monthlyIncome, simTime);
 
-    const rng = createRNG(user.seed, currentSimTime.toISOString());
-
-    // Update prices for all GBM-based asset categories
-    const tradeableAssets = await prisma.asset.findMany({
-        where: {
-            category: { in: ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund'] },
-            isActive: true,
-        },
-    });
-
-    for (const stock of tradeableAssets) {
-        const z = rng.randomNormal(0, 1);
-        const newPrice = gbmStep(stock.currentPrice, stock.drift, stock.volatility, z);
-
-        await prisma.asset.update({
-            where: { id: stock.id },
-            data: { currentPrice: newPrice },
-        });
-
-        await prisma.priceHistory.create({
-            data: {
-                assetId: stock.id,
-                price: newPrice,
-                timestamp: currentSimTime,
-            },
-        });
-    }
-
-    // Monthly processing (day 1 of month)
-    if (currentSimTime.getDate() === 1) {
-        // Credit monthly income
-        const income = user.gameState.monthlyIncome;
-        const newCash = user.gameState.cash + income;
-
-        await prisma.transaction.create({
-            data: {
-                userId,
-                type: 'income',
-                amount: income,
-                balanceAfter: newCash,
-                description: 'Monthly income',
-            },
-        });
-
+    // ---- Hearts reset on a new real-world day ----
+    if (new Date().toDateString() !== user.gameState.lastHeartsReset.toDateString()) {
         await prisma.gameState.update({
             where: { userId },
-            data: { cash: newCash },
+            data: { hearts: GAME_CONFIG.HEARTS_PER_DAY, lastHeartsReset: new Date() },
         });
+    }
 
-        // Process FD interest
-        const fds = await prisma.investment.findMany({
-            where: {
+    // ---- Level from XP (single shared implementation) ----
+    const level = levelFromXp(user.gameState.xp);
+    if (level !== user.gameState.level) {
+        await prisma.gameState.update({ where: { userId }, data: { level } });
+    }
+
+    await prisma.gameState.update({ where: { userId }, data: { simTime } });
+
+    // Net worth last, so it reflects everything above plus today's prices.
+    await updateNetWorth(userId);
+}
+
+async function creditMonthlyIncome(userId: string, monthlyIncome: number): Promise<void> {
+    if (monthlyIncome <= 0) return;
+    await recordTransaction({
+        userId,
+        type: 'income',
+        amount: monthlyIncome,
+        description: 'Monthly income',
+    });
+}
+
+async function creditFdInterest(userId: string, simTime: Date): Promise<void> {
+    const deposits = await prisma.investment.findMany({
+        where: {
+            userId,
+            asset: { category: 'fd' },
+            principal: { gt: 0 },
+            isMatured: false,
+        },
+        include: { asset: true },
+    });
+
+    for (const fd of deposits) {
+        if (!fd.principal || !fd.asset.apy) continue;
+
+        const interest = calculateMonthlyInterest(fd.principal, fd.asset.apy);
+        if (interest > 0) {
+            // One transaction per deposit. The previous code wrote a single
+            // running `balanceAfter` across all deposits, recording balances that
+            // never existed.
+            await recordTransaction({
                 userId,
-                asset: { category: 'fd' },
-                principal: { gt: 0 },
-                isMatured: false,
-            },
-            include: { asset: true },
-        });
-
-        let totalInterest = 0;
-        for (const fd of fds) {
-            if (fd.principal && fd.asset.apy) {
-                const interest = calculateMonthlyInterest(fd.principal, fd.asset.apy);
-                totalInterest += interest;
-
-                await prisma.transaction.create({
-                    data: {
-                        userId,
-                        type: 'interest',
-                        amount: interest,
-                        balanceAfter: newCash + totalInterest,
-                        description: `Interest from ${fd.asset.name}`,
-                        assetId: fd.asset.id,
-                        investmentId: fd.id,
-                    },
-                });
-
-                // Check maturity
-                if (fd.maturityDate && currentSimTime >= fd.maturityDate) {
-                    await prisma.investment.update({
-                        where: { id: fd.id },
-                        data: { isMatured: true },
-                    });
-                }
-            }
-        }
-
-        if (totalInterest > 0) {
-            await prisma.gameState.update({
-                where: { userId },
-                data: { cash: { increment: totalInterest } },
+                type: 'interest',
+                amount: interest,
+                description: `Interest from ${fd.asset.name}`,
+                assetId: fd.asset.id,
+                investmentId: fd.id,
             });
         }
 
+        if (fd.maturityDate && simTime >= fd.maturityDate) {
+            await prisma.investment.update({ where: { id: fd.id }, data: { isMatured: true } });
+        }
     }
+}
 
-    // Generate random events every tick (daily probability = monthly / 30)
+async function applyLifeEvents(
+    userId: string,
+    rng: ReturnType<typeof createRNG>,
+    cash: number,
+    monthlyIncome: number,
+    simTime: Date,
+): Promise<void> {
     const playerState = {
-        emergencyFundMonths: user.gameState.cash / Math.max(1, user.gameState.monthlyIncome),
+        emergencyFundMonths: cash / Math.max(1, monthlyIncome),
         recentCatastrophicCount: 0,
         riskyAssetValue: 0,
     };
 
+    // Definitions carry a monthly probability; this runs daily.
     const events = generateEvents(rng, { probabilityMultiplier: 1 / 30 }, playerState);
 
     for (const event of events) {
-        const definition = await prisma.eventDefinition.findFirst({
-            where: { name: event.name },
+        const definition = await prisma.eventDefinition.findFirst({ where: { name: event.name } });
+
+        if (!definition) {
+            console.warn(`[worker] No EventDefinition for "${event.name}". Run the seed endpoint.`);
+            continue;
+        }
+
+        // A cost the player cannot cover is a normal outcome, not an error — the
+        // ledger refuses to push cash negative and we record the near miss.
+        const result = await tryRecordTransaction({
+            userId,
+            type: event.isNegative ? 'event_cost' : 'event_reward',
+            amount: event.impact,
+            description: event.description,
+            eventId: definition.id,
         });
 
-        if (definition) {
-            // Reload latest cash balance in case previous event already mutated it
-            const freshState = await prisma.gameState.findUnique({
-                where: { userId },
-                select: { cash: true },
-            });
-            const currentCash = freshState?.cash ?? user.gameState.cash;
-            const newBalance = currentCash + event.impact;
-
-            await prisma.occurredEvent.create({
-                data: {
-                    userId,
-                    definitionId: definition.id,
-                    impact: event.impact,
-                    occurredAt: currentSimTime,
-                },
-            });
-
-            await prisma.transaction.create({
-                data: {
-                    userId,
-                    type: event.isNegative ? 'event_cost' : 'event_reward',
-                    amount: event.impact,
-                    balanceAfter: Math.max(0, newBalance),
-                    description: event.description,
-                    eventId: definition.id,
-                },
-            });
-
-            await prisma.gameState.update({
-                where: { userId },
-                data: { cash: Math.max(0, newBalance) },
-            });
-        } else {
-            // Event definition missing — log without crashing
-            console.warn(`[worker] No EventDefinition for event name: "${event.name}". Skipping.`);
-        }
-    }
-
-    // Reset hearts at midnight (user timezone would require more complex logic)
-    const now = new Date();
-    const lastReset = user.gameState.lastHeartsReset;
-    if (now.toDateString() !== lastReset.toDateString()) {
-        await prisma.gameState.update({
-            where: { userId },
+        await prisma.occurredEvent.create({
             data: {
-                hearts: GAME_CONFIG.HEARTS_PER_DAY,
-                lastHeartsReset: now,
+                userId,
+                definitionId: definition.id,
+                impact: result ? event.impact : 0,
+                occurredAt: simTime,
+                // An event that could not be paid for is recorded as unhandled —
+                // which is exactly the hook the story's emergency-fund lesson and
+                // the anti-lockout loan will read in a later phase.
+                wasHandled: result !== null,
             },
         });
     }
-
-    // Recalculate level based on XP (using progressive thresholds)
-    const currentXP = user.gameState.xp;
-    let calculatedLevel = 1;
-    let cumulativeXP = 0;
-
-    // Progressive XP thresholds: L2=100, L3=300, L4=600, L5=1000, etc.
-    for (let level = 2; level <= GAME_CONFIG.MAX_LEVEL; level++) {
-        const xpNeededForLevel = (level - 1) * 100;
-        cumulativeXP += xpNeededForLevel;
-
-        if (currentXP >= cumulativeXP) {
-            calculatedLevel = level;
-        } else {
-            break;
-        }
-    }
-
-    // Update level if it changed
-    if (calculatedLevel !== user.gameState.level) {
-        await prisma.gameState.update({
-            where: { userId },
-            data: { level: calculatedLevel },
-        });
-    }
-
-    // Update simulation time
-    await prisma.gameState.update({
-        where: { userId },
-        data: { simTime: currentSimTime },
-    });
 }
 
-/**
- * Main tick loop - processes all users
- */
+// ===========================================
+// TICK LOOP
+// ===========================================
+
 async function runTick(): Promise<void> {
-    console.log(`⏰ Running tick at ${new Date().toISOString()}`);
+    const startedAt = Date.now();
+    console.log(`⏰ Tick at ${new Date().toISOString()}`);
 
     try {
-        // Get all users with game states
+        // 1. The market moves once, for everyone.
+        const market = await advanceMarket(marketRepo, { days: 1, marketSeed: MARKET_SEED });
+
+        if (market.assetsPriced === 0) {
+            console.warn('⚠️  No tradeable assets found — has the database been seeded? (POST /api/sim/seed)');
+        } else {
+            console.log(
+                `📈 Market day ${market.tickCount} · ${market.assetsPriced} assets · ${market.simTime.toISOString().slice(0, 10)}`,
+            );
+        }
+
+        // 2. Then each player's own calendar.
         const users = await prisma.user.findMany({
-            where: {
-                role: 'child',
-                consentGiven: true,
-                gameState: { isNot: null },
-            },
+            where: { role: 'child', consentGiven: true, gameState: { isNot: null } },
             select: { id: true },
         });
 
-        console.log(`📊 Processing ${users.length} users`);
-
+        let failures = 0;
         for (const user of users) {
             try {
-                await processUserTick(user.id);
+                await processUserDay(user.id);
             } catch (error) {
-                console.error(`Error processing user ${user.id}:`, error);
+                failures++;
+                if (error instanceof LedgerError) {
+                    console.error(`[worker] Ledger error for user ${user.id}: ${error.code}`);
+                } else {
+                    console.error(`[worker] Failed to process user ${user.id}:`, error);
+                }
             }
         }
 
-        console.log('✅ Tick complete');
+        console.log(
+            `✅ Tick complete in ${Date.now() - startedAt}ms · ${users.length - failures}/${users.length} players`,
+        );
     } catch (error) {
-        console.error('Failed to run tick:', error);
+        console.error('❌ Tick failed:', error);
     }
 }
 
-/**
- * Start the worker
- */
 async function main(): Promise<void> {
-    console.log('🔄 Worker initialized');
-
-    // Run initial tick
     await runTick();
-
-    // Schedule regular ticks
     setInterval(runTick, TICK_INTERVAL_MS);
-
-    console.log(`📅 Scheduled ticks every ${SIM_MINUTES_PER_DAY} minutes`);
+    console.log(`📅 Ticking every ${(TICK_INTERVAL_MS / 1000).toFixed(0)}s`);
 }
 
-// Handle shutdown
 process.on('SIGTERM', async () => {
     console.log('Shutting down worker...');
     await prisma.$disconnect();
     process.exit(0);
 });
 
-main().catch(console.error);
+main().catch((error) => {
+    console.error('Worker failed to start:', error);
+    process.exit(1);
+});
