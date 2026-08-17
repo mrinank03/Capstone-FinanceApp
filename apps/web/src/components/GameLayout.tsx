@@ -8,6 +8,7 @@ import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
 import LeftRail from './hud/LeftRail';
 import RightRail from './hud/RightRail';
+import BuildingCompass from './hud/BuildingCompass';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
 
@@ -35,6 +36,7 @@ export default function GameLayout() {
             {gameReady && (
                 <>
                     <GameHUD />
+                    <BuildingCompass />
                     <LeftRail />
                     <RightRail />
                     <StatusPanels />
