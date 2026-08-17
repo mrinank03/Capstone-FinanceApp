@@ -344,6 +344,12 @@ const LAND_SET: Set<string> = (() => {
 // -----------------------------------------------------------------------------
 export function isWalkable(col: number, row: number): boolean {
     if (col < 0 || col >= MAP_W || row < 0 || row >= MAP_H) return false;
+    // The bridge north to the lighthouse island stays in ROAD_CONFIG so Road3D
+    // still draws it — the island reads as real scenery rather than floating
+    // unconnected — but it is deliberately not walkable, so the island is
+    // look-but-don't-visit. Checked before isRoad, which would otherwise
+    // happily accept those tiles.
+    if (isBridge(col, row)) return false;
     // Player is restricted to the road / path network only.
     return isRoad(col, row);
 }
@@ -358,6 +364,9 @@ export function nearestRoadTile(col: number, row: number): [number, number] {
     let best: [number, number] = [col, row];
     let bestDist = Infinity;
     for (const t of ROAD_CONFIG) {
+        // Skip the lighthouse bridge: it is drawn but not walkable, so teleport
+        // must never strand the player on a tile they cannot walk off.
+        if (!isWalkable(t.col, t.row)) continue;
         const d = Math.abs(t.col - col) + Math.abs(t.row - row);
         if (d < bestDist) { bestDist = d; best = [t.col, t.row]; }
     }
