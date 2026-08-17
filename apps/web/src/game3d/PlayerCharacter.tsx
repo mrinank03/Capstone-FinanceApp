@@ -15,14 +15,17 @@ const DRIVE_SPEED = 15.6;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 const UP = new THREE.Vector3(0, 1, 0);
 
-// The procedural car is authored around a ~0.9-unit body, which reads as a toy
-// next to the avatar. Scaling the whole vehicle group keeps its proportions and
-// its wheels planted at y=0.
-const VEHICLE_SCALE = 1.8;
+// Sized against the traffic rather than the avatar: the Kenney car models in
+// Props render 1.071 units long (2.55 raw * CAR_SCALE 0.42), and this car's body
+// box is 0.9 long at scale 1. 1.28 therefore puts the player ~7.5% longer than
+// the cars sharing the road — enough to read as the hero vehicle without looking
+// out of place next to them. Scaling the group keeps proportions and wheel
+// contact intact.
+const VEHICLE_SCALE = 1.28;
 // Name-tag height. The car is much lower than the standing avatar, so the tag
 // has to drop with it or it floats untethered above the roof.
 const NAMETAG_HEIGHT_ON_FOOT = 1.8;
-const NAMETAG_HEIGHT_DRIVING = 1.15;
+const NAMETAG_HEIGHT_DRIVING = 0.9;
 
 // Vehicle colours (id -> paint). Geometry is procedural below.
 const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
