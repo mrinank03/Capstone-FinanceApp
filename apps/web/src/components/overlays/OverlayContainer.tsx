@@ -4,7 +4,7 @@
  */
 
 import { Suspense, lazy, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { X, Trophy, Star } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
 import { GAME_EVENTS, listenGameEvent, type BuildingClickedDetail } from '../../game3d/events';
 
@@ -18,6 +18,10 @@ const AdvisorOverlay = lazy(() => import('./AdvisorOverlay'));
 const HouseOverlay = lazy(() => import('./HouseOverlay'));
 const BusinessCenterOverlay = lazy(() => import('./BusinessCenterOverlay'));
 const DealershipOverlay = lazy(() => import('./DealershipOverlay'));
+const InventoryOverlay = lazy(() => import('./InventoryOverlay'));
+const AchievementsOverlay = lazy(() => import('./AchievementsOverlay'));
+const ProfileOverlay = lazy(() => import('./ProfileOverlay'));
+const IAPOverlay = lazy(() => import('./IAPOverlay'));
 
 const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<{ onClose: () => void }>>> = {
     job_center: JobCenterOverlay,
@@ -29,18 +33,26 @@ const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<
     house: HouseOverlay,
     business: BusinessCenterOverlay,
     dealership: DealershipOverlay,
+    inventory: InventoryOverlay,
+    achievements: AchievementsOverlay,
+    profile: ProfileOverlay,
+    iap: IAPOverlay,
 };
 
-const OVERLAY_TITLES: Record<string, string> = {
-    job_center: '💼 Job Center',
-    bank: '🏦 Bank',
-    stock_market: '📈 Stock Market',
-    quiz: '🎓 Quiz Hall',
-    shop: '🛍️ Style Studio',
-    advisor: '🤖 AI Advisor',
-    house: '🏠 Your House',
-    business: '🏢 Business Center',
-    dealership: '🚗 Car Dealership',
+const OVERLAY_TITLES: Record<string, any> = {
+    job_center: { title: '💼 Job Center' },
+    bank: { title: '🏦 Bank' },
+    stock_market: { title: '📈 Stock Market' },
+    quiz: { title: '🎓 Quiz Hall' },
+    shop: { title: '🛍️ Style Studio' },
+    advisor: { title: '🤖 AI Advisor' },
+    house: { title: '🏠 Your House' },
+    business: { title: '🏢 Business Center' },
+    dealership: { title: '🚗 Car Dealership' },
+    inventory: { title: '🎒 Backpack' },
+    achievements: { title: 'Achievements', icon: <Trophy className="w-5 h-5 text-amber-500" /> },
+    profile: { title: 'Player Profile', icon: <Star className="w-5 h-5 text-amber-400" /> },
+    iap: { title: 'Store', icon: <Star className="w-5 h-5 text-amber-400" /> },
 };
 
 export default function OverlayContainer() {
@@ -90,7 +102,7 @@ export default function OverlayContainer() {
     const OverlayComponent = OVERLAY_MAP[activeOverlay];
     if (!OverlayComponent) return null;
 
-    const title = OVERLAY_TITLES[activeOverlay] || 'Building';
+    const titleData = OVERLAY_TITLES[activeOverlay] || { title: 'Building' };
 
     return (
         <div className="absolute inset-0 z-30 pointer-events-none">
@@ -105,8 +117,9 @@ export default function OverlayContainer() {
                 <div className="h-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden border-l border-slate-200 dark:border-slate-700">
                     {/* Header */}
                     <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-gradient-to-r from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
-                        <h2 className="text-lg font-display font-bold text-slate-900 dark:text-white">
-                            {title}
+                        <h2 className="text-lg font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            {titleData.icon}
+                            {titleData.title}
                         </h2>
                         <button
                             onClick={closeOverlay}

@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useCallback } from 'react';
-import { Star, Heart, TrendingUp, Plus, Gem } from 'lucide-react';
+import { Star, Heart, TrendingUp, Plus, Gem, Shirt } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
 import { useAuthStore } from '../../stores/auth';
 import { useOverlayStore } from '../../stores/overlay';
@@ -77,7 +77,10 @@ export default function GameHUD() {
         <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
             <div className="flex items-start justify-between p-3 gap-2">
                 {/* LEFT — player card */}
-                <div className={`${panel} px-3 py-2 flex items-center gap-3`}>
+                <button
+                    onClick={() => openOverlay('profile')}
+                    className={`${panel} px-3 py-2 flex items-center gap-3 hover:scale-105 active:scale-95 transition-all text-left`}
+                >
                     <AvatarFace color={bodyColor} />
                     <div className="hidden sm:block min-w-0">
                         <p className="text-white font-bold text-sm leading-tight truncate max-w-[120px]">
@@ -98,7 +101,7 @@ export default function GameHUD() {
                             </span>
                         </div>
                     </div>
-                </div>
+                </button>
 
                 {/* CENTER — currency */}
                 <div className={`${panel} px-4 py-2.5 flex items-center gap-4`}>
@@ -108,11 +111,18 @@ export default function GameHUD() {
                         <Gem className="w-5 h-5 text-cyan-300" />
                         <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">350</span>
                         <button
-                            onClick={() => openOverlay('shop')}
+                            onClick={() => openOverlay('iap')}
                             title="Get more"
                             className="ml-1 w-5 h-5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-white flex items-center justify-center transition-colors cursor-pointer"
                         >
                             <Plus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                            onClick={() => openOverlay('shop')}
+                            title="Style Studio"
+                            className="ml-1 w-7 h-7 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                            <Shirt className="w-4 h-4" />
                         </button>
                     </div>
                 </div>

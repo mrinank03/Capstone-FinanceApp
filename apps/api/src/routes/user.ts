@@ -27,6 +27,42 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
         throw createError('User not found', 404, 'USER_NOT_FOUND');
     }
 
+    // Daily active tracking
+    if (user.gameState) {
+        const now = new Date();
+        const lastActive = user.gameState.lastActiveDate;
+        
+        let shouldUpdate = false;
+        let newActiveDays = user.gameState.activeDays;
+        
+        if (!lastActive) {
+            shouldUpdate = true;
+            newActiveDays = 1;
+        } else {
+            // Check if lastActive was a different day (UTC)
+            const lastActiveStr = lastActive.toISOString().split('T')[0];
+            const nowStr = now.toISOString().split('T')[0];
+            
+            if (lastActiveStr !== nowStr) {
+                shouldUpdate = true;
+                newActiveDays += 1;
+                // Note: Quiz streak logic would typically go here too
+            }
+        }
+        
+        if (shouldUpdate) {
+            await prisma.gameState.update({
+                where: { id: user.gameState.id },
+                data: {
+                    activeDays: newActiveDays,
+                    lastActiveDate: now
+                }
+            });
+            user.gameState.activeDays = newActiveDays;
+            user.gameState.lastActiveDate = now;
+        }
+    }
+
     res.json({
         success: true,
         data: {
@@ -48,6 +84,7 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
                 hearts: user.gameState.hearts,
                 quizStreak: user.gameState.quizStreak,
                 activeDays: user.gameState.activeDays,
+                createdAt: user.gameState.createdAt,
             } : null,
         },
     });

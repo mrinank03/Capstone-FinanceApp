@@ -12,6 +12,7 @@ interface User {
     role: 'child' | 'parent';
     ageBracket: string;
     consentGiven: boolean;
+    createdAt: string;
 }
 
 interface AuthState {

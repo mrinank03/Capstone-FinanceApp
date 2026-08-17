@@ -10,6 +10,7 @@ import {
     Building2,
     Trophy,
     Landmark,
+    Lock,
 } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
 import { dispatchGameEvent, GAME_EVENTS } from '../../game3d/events';
@@ -20,22 +21,24 @@ interface BottomBarItem {
     label: string;
     overlayId?: string;
     buildingId?: string;
+    locked?: boolean;
 }
 
 const ITEMS: BottomBarItem[] = [
-    { id: 'backpack', icon: Backpack, label: 'Backpack', overlayId: 'job_center', buildingId: 'job_center' },
-    { id: 'map', icon: Map, label: 'Map', buildingId: '__center__' },
+    { id: 'backpack', icon: Backpack, label: 'Backpack', overlayId: 'inventory' },
+    { id: 'map', icon: Map, label: 'Map', buildingId: '__center__', locked: true },
     { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'player_house' },
     { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
     { id: 'bank', icon: Landmark, label: 'Bank', overlayId: 'bank', buildingId: 'bank' },
     { id: 'business', icon: Building2, label: 'Business', overlayId: 'business', buildingId: 'business_center' },
-    { id: 'achievements', icon: Trophy, label: 'Achievements' },
+    { id: 'achievements', icon: Trophy, label: 'Achievements', overlayId: 'achievements' },
 ];
 
 export default function BottomBar() {
     const { openOverlay, activeOverlay } = useOverlayStore();
 
     const handleClick = (item: BottomBarItem) => {
+        if (item.locked) return;
         if (item.id === 'map') {
             dispatchGameEvent(GAME_EVENTS.FOCUS_BUILDING, { buildingId: 'stock_market' });
             return;
@@ -54,14 +57,22 @@ export default function BottomBar() {
                         <button
                             key={item.id}
                             onClick={() => handleClick(item)}
-                            className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[58px] cursor-pointer ${
-                                activeOverlay === item.overlayId
-                                    ? 'bg-primary-500/30 text-primary-300 scale-105'
-                                    : 'text-slate-400 hover:text-white hover:bg-slate-700/60 hover:scale-105'
+                            disabled={item.locked}
+                            className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[58px] ${
+                                item.locked
+                                    ? 'text-slate-600 cursor-not-allowed opacity-60'
+                                    : activeOverlay === item.overlayId
+                                    ? 'bg-primary-500/30 text-primary-300 scale-105 cursor-pointer'
+                                    : 'text-slate-400 hover:text-white hover:bg-slate-700/60 hover:scale-105 cursor-pointer'
                             }`}
                         >
-                            <item.icon className="w-5 h-5" />
+                            {item.locked ? <Lock className="w-5 h-5" /> : <item.icon className="w-5 h-5" />}
                             <span className="text-[9px] font-bold leading-tight">{item.label}</span>
+                            {item.locked && (
+                                <span className="absolute -top-1.5 -right-0.5 text-[6px] font-bold bg-slate-600 text-slate-300 rounded-full px-1 py-0.5 leading-none">
+                                    SOON
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>

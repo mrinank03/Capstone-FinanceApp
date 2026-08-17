@@ -15,6 +15,7 @@ interface GameState {
     hearts: number;
     quizStreak: number;
     activeDays: number;
+    createdAt: string;
 }
 
 interface GameStore {

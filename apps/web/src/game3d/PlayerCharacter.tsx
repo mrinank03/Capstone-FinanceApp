@@ -84,11 +84,17 @@ export default function PlayerCharacter({
     // Keyboard movement — restricted to the road network (isWalkableWorld)
     useEffect(() => {
         const keys = new Set<string>();
-        const handleDown = (e: KeyboardEvent) => keys.add(e.key.toLowerCase());
+        const handleDown = (e: KeyboardEvent) => {
+            // Prevent WASD / arrow keys from scrolling the page
+            if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())) {
+                e.preventDefault();
+            }
+            keys.add(e.key.toLowerCase());
+        };
         const handleUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
 
         const interval = setInterval(() => {
-            const speed = equippedVehicle ? 0.25 : 0.15;
+            const speed = equippedVehicle ? 0.28 : 0.18;
             let dx = 0, dz = 0;
             if (keys.has('w') || keys.has('arrowup'))    dz -= speed;
             if (keys.has('s') || keys.has('arrowdown'))  dz += speed;
@@ -96,13 +102,16 @@ export default function PlayerCharacter({
             if (keys.has('d') || keys.has('arrowright')) dx += speed;
 
             if (dx !== 0 || dz !== 0) {
-                // Screen WASD -> isometric world axes
-                const isoDx = (dx - dz) * 0.5;
-                const isoDz = (dx + dz) * 0.5;
+                // Normalize diagonal so it isn't faster than cardinal movement
+                if (dx !== 0 && dz !== 0) {
+                    dx *= Math.SQRT1_2;
+                    dz *= Math.SQRT1_2;
+                }
+
                 const t = targetPos.current;
                 // Per-axis collision so the player slides along the road network
-                if (isWalkableWorld(t.x + isoDx, t.z)) t.x += isoDx;
-                if (isWalkableWorld(t.x, t.z + isoDz)) t.z += isoDz;
+                if (isWalkableWorld(t.x + dx, t.z)) t.x += dx;
+                if (isWalkableWorld(t.x, t.z + dz)) t.z += dz;
                 isMoving.current = true;
             } else {
                 isMoving.current = false;
@@ -134,7 +143,7 @@ export default function PlayerCharacter({
     useFrame(() => {
         if (!groupRef.current) return;
 
-        currentPos.current.lerp(targetPos.current, 0.12);
+        currentPos.current.lerp(targetPos.current, 0.25);
         groupRef.current.position.x = currentPos.current.x;
         groupRef.current.position.z = currentPos.current.z;
 

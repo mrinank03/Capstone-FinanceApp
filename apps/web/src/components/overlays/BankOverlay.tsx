@@ -58,7 +58,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
         }
         setError('');
         try {
-            await api.post('/api/fd/open', {
+            await api.post('/api/invest/fd/open', {
                 fdType: selectedTerm.id,
                 amount: parseInt(amount) * 100,
             });

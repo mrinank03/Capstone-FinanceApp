@@ -148,6 +148,7 @@ router.post('/register', asyncHandler(async (req, res) => {
             role: user.role,
             ageBracket: user.ageBracket,
             consentGiven: user.consentGiven,
+            createdAt: user.createdAt,
         },
     });
 }));
@@ -187,6 +188,7 @@ router.post('/login', asyncHandler(async (req, res) => {
             role: user.role,
             ageBracket: user.ageBracket,
             consentGiven: user.consentGiven,
+            createdAt: user.createdAt,
         },
     });
 }));

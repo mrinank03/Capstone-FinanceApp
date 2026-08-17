@@ -9,6 +9,7 @@ import BottomBar from './hud/BottomBar';
 import LeftRail from './hud/LeftRail';
 import RightRail from './hud/RightRail';
 import StatusPanels from './hud/StatusPanels';
+import TaskNotification from './hud/TaskNotification';
 import OverlayContainer from './overlays/OverlayContainer';
 
 export default function GameLayout() {
@@ -38,6 +39,7 @@ export default function GameLayout() {
                     <RightRail />
                     <StatusPanels />
                     <BottomBar />
+                    <TaskNotification />
                 </>
             )}
 

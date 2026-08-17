@@ -13,6 +13,7 @@ export interface AuthUser {
     role: 'child' | 'parent';
     ageBracket: string;
     consentGiven: boolean;
+    createdAt: string;
 }
 
 declare global {
@@ -53,6 +54,7 @@ export async function authenticate(
                 role: true,
                 ageBracket: true,
                 consentGiven: true,
+                createdAt: true,
             },
         });
 
@@ -67,6 +69,7 @@ export async function authenticate(
             role: user.role,
             ageBracket: user.ageBracket,
             consentGiven: user.consentGiven,
+            createdAt: user.createdAt.toISOString(),
         };
 
         next();
