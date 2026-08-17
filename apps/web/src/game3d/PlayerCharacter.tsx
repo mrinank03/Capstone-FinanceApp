@@ -15,6 +15,15 @@ const DRIVE_SPEED = 15.6;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 const UP = new THREE.Vector3(0, 1, 0);
 
+// The procedural car is authored around a ~0.9-unit body, which reads as a toy
+// next to the avatar. Scaling the whole vehicle group keeps its proportions and
+// its wheels planted at y=0.
+const VEHICLE_SCALE = 1.8;
+// Name-tag height. The car is much lower than the standing avatar, so the tag
+// has to drop with it or it floats untethered above the roof.
+const NAMETAG_HEIGHT_ON_FOOT = 1.8;
+const NAMETAG_HEIGHT_DRIVING = 1.15;
+
 // Vehicle colours (id -> paint). Geometry is procedural below.
 const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
     'red-sedan':    { color: '#ef4444', name: 'Red Sedan' },
@@ -25,10 +34,15 @@ const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
     'black-super':  { color: '#1e293b', name: 'Black Supercar' },
 };
 
-// Procedural 3D car shown beside the player when a vehicle is equipped
+// Procedural 3D car. When a vehicle is equipped the player *becomes* the car —
+// the avatar is hidden and this is drawn centred on the player's position
+// rather than parked alongside them.
 function Vehicle3D({ color }: { color: string }) {
     return (
-        <group position={[0.8, 0, 0.3]}>
+        // The body is modelled long-axis along X with the headlights at +X, but
+        // the group's yaw is computed as atan2(dir.x, dir.z), which orients a
+        // +Z-facing model. Without this quarter turn the car drives sideways.
+        <group scale={VEHICLE_SCALE} rotation={[0, -Math.PI / 2, 0]}>
             <mesh position={[0, 0.15, 0]} castShadow>
                 <boxGeometry args={[0.9, 0.15, 0.45]} />
                 <meshStandardMaterial color={color} metalness={0.4} roughness={0.3} />
@@ -178,7 +192,9 @@ export default function PlayerCharacter({
         playerPosition.x = currentPos.current.x;
         playerPosition.z = currentPos.current.z;
 
-        if (isMoving.current) {
+        // Walk bob is a footstep cue — a car doing it would look like it is
+        // bouncing down the street, so vehicles stay planted.
+        if (isMoving.current && !equippedVehicle) {
             groupRef.current.position.y = Math.abs(Math.sin(Date.now() * 0.008)) * 0.1;
         } else {
             groupRef.current.position.y *= 0.9;
@@ -192,18 +208,23 @@ export default function PlayerCharacter({
 
     return (
         <group ref={groupRef}>
-            <AvatarModel
-                bodyColor={bodyColor}
-                skinTone={skinTone}
-                pantsColor={pantsColor}
-                accessories={accessories}
-            />
+            {/* Driving replaces the character rather than adding to them, so the
+                avatar is unmounted while a vehicle is equipped. */}
+            {equippedVehicle
+                ? <Vehicle3D color={equippedVehicle.color} />
+                : (
+                    <AvatarModel
+                        bodyColor={bodyColor}
+                        skinTone={skinTone}
+                        pantsColor={pantsColor}
+                        accessories={accessories}
+                    />
+                )}
 
-            {equippedVehicle && <Vehicle3D color={equippedVehicle.color} />}
-
-            {/* Player name tag */}
+            {/* Player name tag — rides on the shared group, so it tracks whichever
+                of the two is currently being rendered. */}
             <Html
-                position={[0, 1.8, 0]}
+                position={[0, equippedVehicle ? NAMETAG_HEIGHT_DRIVING : NAMETAG_HEIGHT_ON_FOOT, 0]}
                 center
                 style={{ pointerEvents: 'none' }}
                 zIndexRange={[0, 0]}
