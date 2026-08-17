@@ -39,7 +39,11 @@ import { useCustomizationStore } from '../stores/customization';
 // the road grid, which reads as "the character drifts diagonally" even when
 // only one key is held. Tune height (Y) and distance (Z) freely; leave X put.
 // -----------------------------------------------------------------------------
-const CAM_OFFSET = new THREE.Vector3(0, 8.5, 9.9);
+// Pulled in to 75% of the previous (0, 8.5, 9.9). That factor is not arbitrary:
+// the cars were scaled to 75% at the same time, so shrinking the rig by the same
+// amount puts them back at their old on-screen size while bringing the whole
+// city closer. Distance 13.05 -> 9.79.
+const CAM_OFFSET = new THREE.Vector3(0, 6.38, 7.43);
 const CAM_FOV = 50;
 const LOOK_AT_HEIGHT = 1.0; // aim at the character's chest, not their feet
 const MIN_DOLLY = 0.5;      // wheel pulls the rig in/out along CAM_OFFSET

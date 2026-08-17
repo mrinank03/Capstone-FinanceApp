@@ -37,7 +37,12 @@ function NPC({ index }: { index: number }) {
         skin: SKINS[Math.floor(rand(index * 4 + 3) * SKINS.length)],
         hair: HAIRS[Math.floor(rand(index * 4 + 4) * HAIRS.length)],
         speed: 0.55 + rand(index * 4 + 5) * 0.5,           // tiles per second
-        scale: 0.72 + rand(index * 4 + 7) * 0.16,
+        // 0.536-0.655, averaging 0.596. Sized against the cars rather than the
+        // tile grid: the avatar model is 1.32 tall at scale 1, so this puts a
+        // pedestrian at 0.786 units against a 0.652-tall car — the 0.83 height
+        // ratio a real person has beside a real car. The previous 0.72-0.88 made
+        // people tower over the traffic at a ratio of 0.62.
+        scale: 0.536 + rand(index * 4 + 7) * 0.119,
     }), [index]);
 
     const agentId = `npc-${index}`;

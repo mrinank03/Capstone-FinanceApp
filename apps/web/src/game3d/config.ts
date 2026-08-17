@@ -111,15 +111,18 @@ export interface BuildingConfig {
     extra?: 'portico' | 'ticker' | 'awning' | 'showroom' | 'antenna' | 'gradcap' | 'yard'; // identity landmark
 }
 
-// Scales are chosen against the cars, which render 1.07 units long and about
-// 0.61 tall, so the city keeps a believable sense of size: commercial blocks
-// stand roughly 5-6 car-heights, towers 12, houses under 3. They were previously
-// 3x/6x/2x, which made even the bank read as a two-storey shed beside a sedan.
-// The resulting 2-3.5 tile footprints also fill most of their block, so a
-// building reads as occupying its plot rather than sitting in a field.
-const B = 2.6;   // default commercial scale
-const T = 2.6;   // skyscraper scale
-const H = 2.0;   // house scale
+// Sized to fill each block without ever reaching a road tile — a building whose
+// mesh swallows the road beside it traps the player inside it, since collision
+// only ever permits a step onto walkable ground.
+//
+// Measured clearances: the houses are the tight case at 2 tiles from the nearest
+// road (so a half-footprint up to 1.5), everything else has 3 tiles (up to 2.5).
+// At 2.2 the houses reach 1.43 of their 1.5 allowance, which is as large as the
+// plots permit. An earlier 2.6 overflowed by a wide margin and did trap the
+// player; 1.3 was then over-corrected, leaving buildings marooned in their lots.
+const B = 2.2;   // default commercial scale
+const T = 2.2;   // skyscraper scale
+const H = 2.2;   // house scale
 
 export const BUILDING_CONFIG: BuildingConfig[] = [
     // ---- Interactive (9) ----

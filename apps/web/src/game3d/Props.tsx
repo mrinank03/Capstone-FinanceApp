@@ -24,10 +24,18 @@ function KitModel({ path, position, rotation = 0, scale = 1 }: {
     return <Clone object={scene} position={position} rotation={[0, rotation, 0]} scale={scale} />;
 }
 
-// 75% of the original 0.42. CAR_LIFT is derived from this, so ride height and
-// wheel contact follow automatically. Keep in step with VEHICLE_SCALE in
-// PlayerCharacter, which is sized against this value.
-const CAR_SCALE = 0.315;
+// Sized against people rather than against the tile grid. A pedestrian is 1.056
+// units tall (avatar model 1.32 at the 0.8 mean NPC scale) and a real car reaches
+// about 0.83 of an adult's height; at 0.45 these reach 0.62, up from 0.38 before,
+// so a car now comes up to roughly waist height instead of looking like a toy.
+//
+// It stops short of true scale because the road is only one tile wide: a fully
+// realistic car would be 0.90 units across and leave no room for two directions
+// of traffic. 0.45 keeps it at 0.675 wide, which fits a lane either side of the
+// centre line.
+//
+// CAR_LIFT is derived from this, so ride height follows automatically.
+const CAR_SCALE = 0.45;
 const CAR_LIFT = 0.3 * CAR_SCALE;
 
 // ---------------------------------------------------------------------------

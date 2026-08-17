@@ -15,17 +15,20 @@ const DRIVE_SPEED = 15.6;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 const UP = new THREE.Vector3(0, 1, 0);
 
-// Sized against the traffic rather than the avatar: the Kenney car models in
-// Props render 0.803 units long (2.55 raw * CAR_SCALE 0.315), and this car's
-// body box is 0.9 long at scale 1. 0.96 therefore puts the player ~7.5% longer
-// than the cars sharing the road — enough to read as the hero vehicle without
-// looking out of place next to them. Scaling the group keeps proportions and
-// wheel contact intact. Kept in step with CAR_SCALE in Props.
-const VEHICLE_SCALE = 0.96;
+// The player's car is the same size as the traffic. Kenney cars render 1.148
+// units long (2.55 raw * CAR_SCALE 0.45) and this car's body box is 0.9 long at
+// scale 1, so 1.275 matches them exactly. Keep in step with CAR_SCALE in Props.
+const VEHICLE_SCALE = 1.275;
+// Same size as the crowd. Pedestrians in NPCs render between 0.536 and 0.655,
+// averaging 0.596, and the avatar was left at 1.0 — a head taller than everyone
+// else. Matching the mean puts the player in the same population; the name tag
+// is what marks them out, not their height.
+const AVATAR_SCALE = 0.596;
+
 // Name-tag height. The car is much lower than the standing avatar, so the tag
 // has to drop with it or it floats untethered above the roof.
-const NAMETAG_HEIGHT_ON_FOOT = 1.8;
-const NAMETAG_HEIGHT_DRIVING = 0.75;
+const NAMETAG_HEIGHT_ON_FOOT = 1.05; // just above the 0.787-tall avatar
+const NAMETAG_HEIGHT_DRIVING = 0.95; // just above the 0.65-tall car
 
 // Vehicle colours (id -> paint). Geometry is procedural below.
 const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
@@ -179,9 +182,21 @@ export default function PlayerCharacter({
             const dz = moveVec.current.z * step;
 
             const t = targetPos.current;
-            // Per-axis collision so the player slides along the road network
-            if (isWalkableWorld(t.x + dx, t.z)) t.x += dx;
-            if (isWalkableWorld(t.x, t.z + dz)) t.z += dz;
+
+            // Escape hatch. Collision only ever allows a step ONTO a walkable
+            // tile, so standing on a non-walkable one rejects every direction and
+            // traps the player for good — which is what happened when oversized
+            // building meshes swallowed their neighbouring road tiles. If we ever
+            // find ourselves off the network, ignore collision and let the move
+            // through; it walks us back out instead of locking up.
+            if (!isWalkableWorld(t.x, t.z)) {
+                t.x += dx;
+                t.z += dz;
+            } else {
+                // Per-axis collision so the player slides along the road network
+                if (isWalkableWorld(t.x + dx, t.z)) t.x += dx;
+                if (isWalkableWorld(t.x, t.z + dz)) t.z += dz;
+            }
             isMoving.current = true;
         } else {
             isMoving.current = false;
@@ -216,12 +231,14 @@ export default function PlayerCharacter({
             {equippedVehicle
                 ? <Vehicle3D color={equippedVehicle.color} />
                 : (
-                    <AvatarModel
-                        bodyColor={bodyColor}
-                        skinTone={skinTone}
-                        pantsColor={pantsColor}
-                        accessories={accessories}
-                    />
+                    <group scale={AVATAR_SCALE}>
+                        <AvatarModel
+                            bodyColor={bodyColor}
+                            skinTone={skinTone}
+                            pantsColor={pantsColor}
+                            accessories={accessories}
+                        />
+                    </group>
                 )}
 
             {/* Player name tag — rides on the shared group, so it tracks whichever

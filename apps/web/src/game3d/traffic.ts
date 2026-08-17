@@ -18,17 +18,19 @@ import { AVENUE_COLS, STREET_ROWS } from './config';
 // Lanes
 // ---------------------------------------------------------------------------
 
-/** Lateral offsets, in world units, of the four lanes across a road tile. */
-export const LANE_OFFSETS = [-0.34, -0.12, 0.12, 0.34];
+// Lateral offsets, in world units, of the lanes across a road tile. Two lanes,
+// one per direction of travel: a car is 0.675 wide once scaled realistically
+// against people, so two side by side would not fit inside a one-tile road.
+export const LANE_OFFSETS = [-0.22, 0.22];
 
 /**
  * Which lanes an agent may use for a given heading. Positive headings (+x / +z)
  * keep to one side of the road, negative to the other — so the two directions
- * never share a lane index.
+ * never share a lane, and oncoming traffic can never deadlock head-on.
  */
 export function lanesFor(dir: [number, number]): number[] {
     const positive = dir[0] > 0 || dir[1] > 0;
-    return positive ? [2, 3] : [0, 1];
+    return positive ? [1] : [0];
 }
 
 type AgentId = string;
