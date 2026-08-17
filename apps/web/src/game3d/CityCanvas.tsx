@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Sky, Environment, ContactShadows } from '@react-three/drei';
+import { PerspectiveCamera, Sky, Environment } from '@react-three/drei';
 import { EffectComposer, N8AO, Bloom, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
@@ -132,27 +132,11 @@ function SunLight() {
     );
 }
 
-// Contact shadows follow too, for the same reason — and a tighter scale means
-// the same 512px buffer is far sharper than it was stretched over the map.
-function GroundShadows() {
-    const ref = useRef<THREE.Group>(null);
-    useFrame(() => {
-        ref.current?.position.set(playerPosition.x, 0, playerPosition.z);
-    });
-    return (
-        <group ref={ref}>
-            <ContactShadows
-                position={[0, 0.02, 0]}
-                scale={28}
-                resolution={512}
-                far={12}
-                blur={2.4}
-                opacity={0.38}
-                color="#1c2a16"
-            />
-        </group>
-    );
-}
+// NOTE: a player-following <ContactShadows> plane used to live here. Because it
+// rode along with the camera rig it read as a permanent dark blob sliding over
+// the ground rather than as shadowing, so it has been removed. Real shadows
+// still come from the directional sun above (which also follows the player, but
+// casts genuine geometry shadows rather than tinting a disc of ground).
 
 export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const [mounted, setMounted] = useState(false);
@@ -202,7 +186,6 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     <SunLight />
                     <Environment preset="city" environmentIntensity={0.55} />
 
-                    <GroundShadows />
 
                     {/* World */}
                     <Terrain />

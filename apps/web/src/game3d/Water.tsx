@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Instances, Instance } from '@react-three/drei';
 import * as THREE from 'three';
@@ -13,6 +13,22 @@ const DEEP = new THREE.Color('#16456e');
 export default function Water() {
     const matRef = useRef<THREE.MeshStandardMaterial>(null);
     const foamMatRef = useRef<THREE.MeshBasicMaterial>(null);
+
+    // The ocean is the only material in the scene using `vertexColors`, while the
+    // terrain draws through drei <Instances>, which colours via `instanceColor`.
+    // Those are two different shader defines (USE_COLOR vs USE_INSTANCING_COLOR)
+    // but they produce otherwise identical programs, so three.js's program cache
+    // can hand the terrain a program compiled for the ocean — at which point the
+    // grass samples the ocean's blue. Which one wins depends on the order things
+    // are first rendered, so it only shows up once you walk somewhere that brings
+    // the two into view in a new order. Forcing a distinct cache key keeps the
+    // two programs separate and pins the grass to its own colours.
+    useEffect(() => {
+        const mat = matRef.current;
+        if (!mat) return;
+        mat.customProgramCacheKey = () => 'fincraft-ocean-vertexcolor';
+        mat.needsUpdate = true;
+    }, []);
 
     // Vertex-coloured plane: colour blends to deep blue away from the island
     const geometry = useMemo(() => {
