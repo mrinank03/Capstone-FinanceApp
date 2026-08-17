@@ -16,16 +16,16 @@ const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through
 const UP = new THREE.Vector3(0, 1, 0);
 
 // Sized against the traffic rather than the avatar: the Kenney car models in
-// Props render 1.071 units long (2.55 raw * CAR_SCALE 0.42), and this car's body
-// box is 0.9 long at scale 1. 1.28 therefore puts the player ~7.5% longer than
-// the cars sharing the road — enough to read as the hero vehicle without looking
-// out of place next to them. Scaling the group keeps proportions and wheel
-// contact intact.
-const VEHICLE_SCALE = 1.28;
+// Props render 0.803 units long (2.55 raw * CAR_SCALE 0.315), and this car's
+// body box is 0.9 long at scale 1. 0.96 therefore puts the player ~7.5% longer
+// than the cars sharing the road — enough to read as the hero vehicle without
+// looking out of place next to them. Scaling the group keeps proportions and
+// wheel contact intact. Kept in step with CAR_SCALE in Props.
+const VEHICLE_SCALE = 0.96;
 // Name-tag height. The car is much lower than the standing avatar, so the tag
 // has to drop with it or it floats untethered above the roof.
 const NAMETAG_HEIGHT_ON_FOOT = 1.8;
-const NAMETAG_HEIGHT_DRIVING = 0.9;
+const NAMETAG_HEIGHT_DRIVING = 0.75;
 
 // Vehicle colours (id -> paint). Geometry is procedural below.
 const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {

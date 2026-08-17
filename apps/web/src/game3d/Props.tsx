@@ -3,12 +3,12 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW, AVENUE_COLS, STREET_ROWS,
+    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
     PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
 } from './config';
 import { modelUrl } from './assets';
 import {
-    claimLane, releaseLane, releaseAll, lanesFor, LANE_OFFSETS, canEnter, greenAxis,
+    claimLane, releaseLane, releaseAll, lanesFor, LANE_OFFSETS, canEnter,
 } from './traffic';
 
 // ---------------------------------------------------------------------------
@@ -24,7 +24,10 @@ function KitModel({ path, position, rotation = 0, scale = 1 }: {
     return <Clone object={scene} position={position} rotation={[0, rotation, 0]} scale={scale} />;
 }
 
-const CAR_SCALE = 0.42;
+// 75% of the original 0.42. CAR_LIFT is derived from this, so ride height and
+// wheel contact follow automatically. Keep in step with VEHICLE_SCALE in
+// PlayerCharacter, which is sized against this value.
+const CAR_SCALE = 0.315;
 const CAR_LIFT = 0.3 * CAR_SCALE;
 
 // ---------------------------------------------------------------------------
@@ -501,86 +504,6 @@ function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: n
 }
 
 // ---------------------------------------------------------------------------
-// Traffic lights — one signal head per signalled junction, driven by the same
-// shared clock the cars read, so what you see always matches what they obey.
-// ---------------------------------------------------------------------------
-const SIGNAL_GREEN = new THREE.Color('#22c55e');
-const SIGNAL_RED = new THREE.Color('#ef4444');
-const SIGNAL_OFF = new THREE.Color('#3f2a2a');
-
-function TrafficLights() {
-    const nsRef = useRef<THREE.InstancedMesh>(null);
-    const ewRef = useRef<THREE.InstancedMesh>(null);
-
-    // One signal per junction, offset to the corner so it sits on the kerb.
-    const junctions = useMemo(() => {
-        const out: [number, number][] = [];
-        for (const c of AVENUE_COLS) {
-            for (const r of STREET_ROWS) {
-                const [x, z] = gridToWorld(c, r);
-                out.push([x, z]);
-            }
-        }
-        return out;
-    }, []);
-
-    useFrame(({ clock }) => {
-        const vGreen = greenAxis(clock.elapsedTime) === 'v';
-        // North/south head shows green when the vertical axis is open; the
-        // east/west head shows the complement, so they are never both green.
-        for (const [mesh, isGreen] of [[nsRef.current, vGreen], [ewRef.current, !vGreen]] as const) {
-            if (!mesh) continue;
-            const mat = mesh.material as THREE.MeshStandardMaterial;
-            mat.color.copy(isGreen ? SIGNAL_GREEN : SIGNAL_RED);
-            mat.emissive.copy(isGreen ? SIGNAL_GREEN : SIGNAL_OFF);
-        }
-    });
-
-    const dummy = useMemo(() => new THREE.Object3D(), []);
-    const place = (mesh: THREE.InstancedMesh | null, dx: number, dz: number) => {
-        if (!mesh) return;
-        junctions.forEach(([x, z], i) => {
-            dummy.position.set(x + dx, 1.15, z + dz);
-            dummy.updateMatrix();
-            mesh.setMatrixAt(i, dummy.matrix);
-        });
-        mesh.instanceMatrix.needsUpdate = true;
-    };
-
-    useEffect(() => {
-        place(nsRef.current, 0.45, 0.45);
-        place(ewRef.current, -0.45, -0.45);
-    }, [junctions]);
-
-    return (
-        <group>
-            {/* Poles */}
-            {junctions.map(([x, z], i) => (
-                <group key={`pole-${i}`}>
-                    <mesh position={[x + 0.45, 0.55, z + 0.45]} castShadow>
-                        <cylinderGeometry args={[0.035, 0.045, 1.1, 6]} />
-                        <meshStandardMaterial color="#334155" roughness={0.8} />
-                    </mesh>
-                    <mesh position={[x - 0.45, 0.55, z - 0.45]} castShadow>
-                        <cylinderGeometry args={[0.035, 0.045, 1.1, 6]} />
-                        <meshStandardMaterial color="#334155" roughness={0.8} />
-                    </mesh>
-                </group>
-            ))}
-            {/* Lamp heads: one facing each axis */}
-            <instancedMesh ref={nsRef} args={[undefined, undefined, junctions.length]}>
-                <sphereGeometry args={[0.11, 10, 10]} />
-                <meshStandardMaterial emissiveIntensity={1.6} toneMapped={false} />
-            </instancedMesh>
-            <instancedMesh ref={ewRef} args={[undefined, undefined, junctions.length]}>
-                <sphereGeometry args={[0.11, 10, 10]} />
-                <meshStandardMaterial emissiveIntensity={1.6} toneMapped={false} />
-            </instancedMesh>
-        </group>
-    );
-}
-
-// ---------------------------------------------------------------------------
 // Cartoon clouds drifting high above the city
 // ---------------------------------------------------------------------------
 const CLOUD_SPECS = [
@@ -660,7 +583,9 @@ export default function Props() {
             {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} index={i} />)}
 
             {/* Signals at every avenue x street crossing */}
-            <TrafficLights />
+            {/* Traffic signals are intentionally not drawn. The junction logic
+                still runs in traffic.ts and cars still stop at reds — there is
+                simply no signal geometry rendered for it. */}
 
             {/* Sky */}
             <Clouds />
