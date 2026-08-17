@@ -423,7 +423,15 @@ export const GREENERY_CONFIG: TreeSpot[] = (() => {
             const hash = (c * 31 + r * 17) % 100;
             if (hash < 55) {
                 const model = models[(c + r) % models.length];
-                const scale = 1.6 + (hash % 10) / 12;
+                // The kit trees are 0.77 tall and only 0.21 across — nearly four
+                // times taller than wide. At the old 1.6-2.35 they stood barely
+                // twice a pedestrian's height, which is shrub scale, so the
+                // canopy never read as foliage and they looked like posts or
+                // logs stuck in the grass. Real trees are three to eight times a
+                // person, and at 3.1-3.9 these reach about four, where the crown
+                // is finally wide enough to register. Still under half a tile
+                // across, so they never spill onto a road.
+                const scale = 3.1 + (hash % 10) / 12;
                 spots.push({ col: c, row: r, model, scale });
             }
         }
