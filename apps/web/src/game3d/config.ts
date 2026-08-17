@@ -111,9 +111,15 @@ export interface BuildingConfig {
     extra?: 'portico' | 'ticker' | 'awning' | 'showroom' | 'antenna' | 'gradcap' | 'yard'; // identity landmark
 }
 
-const B = 1.4;   // default commercial scale
-const T = 1.3;   // skyscraper scale
-const H = 1.5;   // house scale
+// Scales are chosen against the cars, which render 1.07 units long and about
+// 0.61 tall, so the city keeps a believable sense of size: commercial blocks
+// stand roughly 5-6 car-heights, towers 12, houses under 3. They were previously
+// 3x/6x/2x, which made even the bank read as a two-storey shed beside a sedan.
+// The resulting 2-3.5 tile footprints also fill most of their block, so a
+// building reads as occupying its plot rather than sitting in a field.
+const B = 2.6;   // default commercial scale
+const T = 2.6;   // skyscraper scale
+const H = 2.0;   // house scale
 
 export const BUILDING_CONFIG: BuildingConfig[] = [
     // ---- Interactive (9) ----
@@ -389,13 +395,30 @@ export const GREENERY_CONFIG: TreeSpot[] = (() => {
     }
     for (const p of PROPS_CONFIG) occupied.add(`${p.col},${p.row}`);
 
+    // Greenery belongs to the residential blocks only. Scattering trees over
+    // every spare tile made the commercial core read as parkland with offices
+    // dropped into it; keeping them to the houses gives the city an actual
+    // downtown-versus-suburbs distinction. Residential is identified by the
+    // model path, which is how the kit separates houses from everything else.
+    const RESIDENTIAL_RADIUS = 2;
+    const nearHome = new Set<string>();
+    for (const b of BUILDING_CONFIG) {
+        if (!b.model.startsWith('houses/')) continue;
+        for (let dc = -RESIDENTIAL_RADIUS; dc <= RESIDENTIAL_RADIUS; dc++) {
+            for (let dr = -RESIDENTIAL_RADIUS; dr <= RESIDENTIAL_RADIUS; dr++) {
+                nearHome.add(`${b.col + dc},${b.row + dr}`);
+            }
+        }
+    }
+
     const models = ['houses/tree-large.glb', 'houses/tree-small.glb'];
     for (let c = 0; c < MAP_W; c++) {
         for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
             if (occupied.has(`${c},${r}`)) continue;
             if (isRoad(c, r) || !isLand(c, r)) continue;
+            if (!nearHome.has(`${c},${r}`)) continue;
             const hash = (c * 31 + r * 17) % 100;
-            if (hash < 42) {
+            if (hash < 55) {
                 const model = models[(c + r) % models.length];
                 const scale = 1.6 + (hash % 10) / 12;
                 spots.push({ col: c, row: r, model, scale });
