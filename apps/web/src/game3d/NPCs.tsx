@@ -1,10 +1,14 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROAD_CONFIG, isRoad, gridToWorld } from './config';
+import { claimTile, releaseTile, releaseAll } from './traffic';
 
 // Lightweight pedestrians that wander the road network tile-by-tile.
-// Purely decorative: no interaction, no collision with the player.
+//
+// They reserve tiles through the shared traffic grid, so pedestrians and cars
+// queue behind each other instead of overlapping. The player is exempt from that
+// grid by design and walks straight through the crowd.
 
 const NPC_COUNT = 16;
 
@@ -35,32 +39,53 @@ function NPC({ index }: { index: number }) {
         scale: 0.72 + rand(index * 4 + 7) * 0.16,
     }), [index]);
 
+    const agentId = `npc-${index}`;
+
     // Mutable walk state (not React state — updated every frame)
     const walk = useRef((() => {
-        const tile = ROAD_CONFIG[Math.floor(rand(index * 9 + 8) * ROAD_CONFIG.length)];
+        // Spread the starting tiles out; if the pick is taken, walk the list
+        // until a free one turns up so two NPCs never spawn on top of each other.
+        const start = Math.floor(rand(index * 9 + 8) * ROAD_CONFIG.length);
+        let tile = ROAD_CONFIG[start];
+        for (let i = 0; i < ROAD_CONFIG.length; i++) {
+            const cand = ROAD_CONFIG[(start + i) % ROAD_CONFIG.length];
+            if (claimTile(cand.col, cand.row, agentId)) { tile = cand; break; }
+        }
         const dir = DIRS[Math.floor(rand(index * 9 + 9) * DIRS.length)];
         return { col: tile.col, row: tile.row, dir, t: rand(index * 9 + 10) };
     })());
+
+    // Hand the tile back when this NPC goes away, so it doesn't stay blocked.
+    useEffect(() => () => releaseAll(agentId), [agentId]);
 
     useFrame((_, dt) => {
         const w = walk.current;
         w.t += dt * look.speed;
 
         while (w.t >= 1) {
+            const from = { col: w.col, row: w.row };
+            const next = { col: w.col + w.dir[0], row: w.row + w.dir[1] };
+
+            // Someone is already in the tile ahead: hold position at the end of
+            // this one rather than sliding through them. Clamping t (instead of
+            // subtracting) parks the NPC until the way clears.
+            if (!claimTile(next.col, next.row, agentId)) {
+                w.t = 1;
+                break;
+            }
+
             w.t -= 1;
-            // Arrive at next tile
-            w.col += w.dir[0];
-            w.row += w.dir[1];
-            // Choose the next direction: keep straight if possible, otherwise
-            // turn onto any connected road; never reverse unless dead end.
+            w.col = next.col;
+            w.row = next.row;
+            releaseTile(from.col, from.row, agentId);
+
+            // Pick the next heading with equal probability across every road
+            // that isn't a reversal. Previously straight-on carried a 65% bias,
+            // which made the crowd flow in lanes instead of milling about.
             const options = DIRS.filter(([dc, dr]) =>
                 !(dc === -w.dir[0] && dr === -w.dir[1]) && isRoad(w.col + dc, w.row + dr));
             if (options.length > 0) {
-                const straight = options.find(([dc, dr]) => dc === w.dir[0] && dr === w.dir[1]);
-                const turnRoll = Math.random();
-                w.dir = straight && turnRoll < 0.65
-                    ? straight
-                    : options[Math.floor(Math.random() * options.length)];
+                w.dir = options[Math.floor(Math.random() * options.length)];
             } else {
                 w.dir = [-w.dir[0], -w.dir[1]]; // dead end — turn around
             }

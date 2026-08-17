@@ -1,12 +1,13 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW, STREET_ROWS, AVENUE_COLS,
-    PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig,
+    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
+    PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
 } from './config';
 import { modelUrl } from './assets';
+import { claimTile, releaseTile, releaseAll } from './traffic';
 
 // ---------------------------------------------------------------------------
 // Reusable kit-model loader (cars)
@@ -394,47 +395,87 @@ function Planter({ position }: { position: [number, number, number] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Driving cars looping along an avenue
+// Driving cars navigating the road grid
+//
+// These used to slide along one fixed lane and wrap around, which meant they
+// never turned and could drive straight through pedestrians. They now walk the
+// grid tile-by-tile like the NPCs do: at every junction they pick uniformly from
+// the available directions, and they reserve the tile ahead through the shared
+// traffic grid so they queue behind other agents instead of overlapping them.
 // ---------------------------------------------------------------------------
-function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
+const CAR_DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const LANE_OFFSET = 0.22; // keep to the right-hand lane
+
+function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: number }) {
     const ref = useRef<THREE.Group>(null);
     const { scene } = useGLTF(modelUrl(cfg.model));
     useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; }); }, [scene]);
 
-    const [xStart] = gridToWorld(0, 0);
-    const [xEnd] = gridToWorld(MAP_W - 1, 0);
-    const [, zStart] = gridToWorld(0, CITY_TOP_ROW);
-    const [, zEnd] = gridToWorld(0, MAP_H - 1);
-    const laneOffset = 0.22; // keep to the right lane
-    const progress = useRef(cfg.offset);
+    const agentId = `car-${index}`;
 
-    // World coordinates of the crossing lines this car will pass
-    const crossings = useMemo(() => (
-        cfg.axis === 'v'
-            ? STREET_ROWS.map((r) => gridToWorld(0, r)[1])
-            : AVENUE_COLS.map((c) => gridToWorld(c, 0)[0])
-    ), [cfg.axis]);
+    const drive = useRef((() => {
+        // Start on this car's configured lane, offset along it so the five cars
+        // don't all set off from the same end of the map.
+        const col = cfg.axis === 'v' ? cfg.lane : Math.min(MAP_W - 2, CITY_TOP_ROW + cfg.offset);
+        const row = cfg.axis === 'v' ? Math.min(MAP_H - 2, CITY_TOP_ROW + cfg.offset) : cfg.lane;
+        const dir: [number, number] = cfg.axis === 'v' ? [0, 1] : [1, 0];
+
+        // Nudge along the lane until a free road tile turns up.
+        let c = col, r = row;
+        for (let i = 0; i < Math.max(MAP_W, MAP_H); i++) {
+            const tc = cfg.axis === 'v' ? col : col + i;
+            const tr = cfg.axis === 'v' ? row + i : row;
+            if (isRoad(tc, tr) && claimTile(tc, tr, agentId)) { c = tc; r = tr; break; }
+        }
+        return { col: c, row: r, dir, t: 0 };
+    })());
+
+    useEffect(() => () => releaseAll(agentId), [agentId]);
 
     useFrame((_, dt) => {
-        if (!ref.current) return;
-        if (cfg.axis === 'v') {
-            const len = zEnd - zStart;
-            const z = zStart + (((progress.current % len) + len) % len);
-            // Ease off approaching an intersection (traffic feel)
-            const nearCross = crossings.some((cz) => Math.abs(z - cz) < 0.9);
-            progress.current += dt * cfg.speed * (nearCross ? 0.35 : 1);
-            const [lx] = gridToWorld(cfg.lane, 0);
-            ref.current.position.set(lx + laneOffset, CAR_LIFT, z);
-            ref.current.rotation.y = 0;
-        } else {
-            const len = xEnd - xStart;
-            const x = xStart + (((progress.current % len) + len) % len);
-            const nearCross = crossings.some((cx) => Math.abs(x - cx) < 0.9);
-            progress.current += dt * cfg.speed * (nearCross ? 0.35 : 1);
-            const [, lz] = gridToWorld(0, cfg.lane);
-            ref.current.position.set(x, CAR_LIFT, lz + laneOffset);
-            ref.current.rotation.y = Math.PI / 2;
+        const d = drive.current;
+        d.t += dt * cfg.speed * 0.5; // tiles per second
+
+        while (d.t >= 1) {
+            const from = { col: d.col, row: d.row };
+            const next = { col: d.col + d.dir[0], row: d.row + d.dir[1] };
+
+            // Blocked ahead — wait at the near edge of this tile rather than
+            // driving through whoever is there.
+            if (!isRoad(next.col, next.row) || !claimTile(next.col, next.row, agentId)) {
+                d.t = 1;
+                // Not a road at all (map edge): turn around so we don't stall
+                // forever facing a wall.
+                if (!isRoad(next.col, next.row)) {
+                    const opts = CAR_DIRS.filter(([dc, dr]) => isRoad(d.col + dc, d.row + dr));
+                    if (opts.length > 0) d.dir = opts[Math.floor(Math.random() * opts.length)];
+                }
+                break;
+            }
+
+            d.t -= 1;
+            d.col = next.col;
+            d.row = next.row;
+            releaseTile(from.col, from.row, agentId);
+
+            // Equal probability across every connected road except a U-turn.
+            const options = CAR_DIRS.filter(([dc, dr]) =>
+                !(dc === -d.dir[0] && dr === -d.dir[1]) && isRoad(d.col + dc, d.row + dr));
+            if (options.length > 0) {
+                d.dir = options[Math.floor(Math.random() * options.length)];
+            } else {
+                d.dir = [-d.dir[0], -d.dir[1]];
+            }
         }
+
+        if (!ref.current) return;
+        const [x1, z1] = gridToWorld(d.col, d.row);
+        const [x2, z2] = gridToWorld(d.col + d.dir[0], d.row + d.dir[1]);
+        // Interpolate toward the next tile, offset to the right-hand lane.
+        const px = x1 + (x2 - x1) * d.t - d.dir[1] * LANE_OFFSET;
+        const pz = z1 + (z2 - z1) * d.t + d.dir[0] * LANE_OFFSET;
+        ref.current.position.set(px, CAR_LIFT, pz);
+        ref.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });
 
     return <group ref={ref}><Clone object={scene} scale={CAR_SCALE} /></group>;
@@ -517,7 +558,7 @@ export default function Props() {
             })}
 
             {/* Driving cars */}
-            {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} />)}
+            {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} index={i} />)}
 
             {/* Sky */}
             <Clouds />
