@@ -29,8 +29,16 @@ import { useCustomizationStore } from '../stores/customization';
 // viewing angle; PlayerCharacter rebuilds its WASD axes from the camera basis,
 // so changing this vector automatically re-calibrates the controls to match.
 // Shrink it to get closer/more intimate, grow it to see more city.
+//
+// The X component MUST stay 0. Roads are a single axis-aligned tile wide
+// (see AVENUE_COLS/STREET_ROWS in config.ts), so "screen up" has to line up
+// exactly with world -Z or every key press cuts diagonally across the grid
+// instead of following a street. A nonzero X here (e.g. the old (7, 8.5, 7))
+// looks like a natural isometric angle but is actually pointed 45 degrees off
+// the road grid, which reads as "the character drifts diagonally" even when
+// only one key is held. Tune height (Y) and distance (Z) freely; leave X put.
 // -----------------------------------------------------------------------------
-const CAM_OFFSET = new THREE.Vector3(7, 8.5, 7);
+const CAM_OFFSET = new THREE.Vector3(0, 8.5, 9.9);
 const CAM_FOV = 50;
 const LOOK_AT_HEIGHT = 1.0; // aim at the character's chest, not their feet
 const MIN_DOLLY = 0.5;      // wheel pulls the rig in/out along CAM_OFFSET
