@@ -1,40 +1,56 @@
-// Shared tile occupancy for the wandering agents (pedestrians + driving cars).
+// Shared road model for the wandering agents (pedestrians + driving cars).
 //
-// Every agent reserves the tile it is walking into, so two of them never share a
-// cell and therefore never pass through each other. The player is deliberately
-// NOT part of this: they walk through crowds and traffic freely, which keeps the
-// city feeling busy without ever trapping the person actually playing.
+// Two things live here: lane occupancy, and the traffic-light cycle.
 //
-// A plain Map keyed by "col,row" is enough — there are ~21 agents, so the cost
-// of an exact check is far below the cost of any spatial index.
+// LANES
+// Roads stay one tile wide on the grid — widening them would leave only 3-4
+// tiles per block for buildings and wreck the city layout. Instead each road
+// tile carries four lanes as lateral offsets across its width: two per travel
+// direction. Occupancy is keyed by (tile, lane), so oncoming traffic never
+// contends for the same slot and head-on deadlock is impossible by construction.
+//
+// The player is deliberately absent from all of this. They pass through crowds
+// and traffic freely, which keeps the city busy without ever boxing them in.
+
+import { AVENUE_COLS, STREET_ROWS } from './config';
+
+// ---------------------------------------------------------------------------
+// Lanes
+// ---------------------------------------------------------------------------
+
+/** Lateral offsets, in world units, of the four lanes across a road tile. */
+export const LANE_OFFSETS = [-0.34, -0.12, 0.12, 0.34];
+
+/**
+ * Which lanes an agent may use for a given heading. Positive headings (+x / +z)
+ * keep to one side of the road, negative to the other — so the two directions
+ * never share a lane index.
+ */
+export function lanesFor(dir: [number, number]): number[] {
+    const positive = dir[0] > 0 || dir[1] > 0;
+    return positive ? [2, 3] : [0, 1];
+}
 
 type AgentId = string;
 
 const occupied = new Map<string, AgentId>();
 
-const key = (col: number, row: number) => `${col},${row}`;
-
-/** Is this tile taken by an agent other than `self`? */
-export function isTileTaken(col: number, row: number, self: AgentId): boolean {
-    const holder = occupied.get(key(col, row));
-    return holder !== undefined && holder !== self;
-}
+const key = (col: number, row: number, lane: number) => `${col},${row},${lane}`;
 
 /**
- * Try to reserve a tile. Returns false when another agent already holds it, in
- * which case the caller should stay put this step.
+ * Try to reserve a specific lane of a tile. Returns false when another agent
+ * holds it, in which case the caller should try another lane or wait.
  */
-export function claimTile(col: number, row: number, self: AgentId): boolean {
-    const k = key(col, row);
+export function claimLane(col: number, row: number, lane: number, self: AgentId): boolean {
+    const k = key(col, row, lane);
     const holder = occupied.get(k);
     if (holder !== undefined && holder !== self) return false;
     occupied.set(k, self);
     return true;
 }
 
-/** Give up a tile previously claimed by `self`. */
-export function releaseTile(col: number, row: number, self: AgentId): void {
-    const k = key(col, row);
+export function releaseLane(col: number, row: number, lane: number, self: AgentId): void {
+    const k = key(col, row, lane);
     if (occupied.get(k) === self) occupied.delete(k);
 }
 
@@ -43,4 +59,39 @@ export function releaseAll(self: AgentId): void {
     for (const [k, holder] of occupied) {
         if (holder === self) occupied.delete(k);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Traffic lights
+// ---------------------------------------------------------------------------
+
+/** Seconds each axis holds green before the signal flips. */
+export const LIGHT_PERIOD = 5;
+
+const AVENUE_SET = new Set(AVENUE_COLS);
+const STREET_SET = new Set(STREET_ROWS);
+
+/** Every avenue x street crossing is a signalled junction. */
+export function isIntersection(col: number, row: number): boolean {
+    return AVENUE_SET.has(col) && STREET_SET.has(row);
+}
+
+/**
+ * Which axis currently has green, derived from the shared clock so every
+ * junction in the city flips in step: 'v' lets north/south traffic through,
+ * 'h' lets east/west through.
+ */
+export function greenAxis(elapsed: number): 'v' | 'h' {
+    return Math.floor(elapsed / LIGHT_PERIOD) % 2 === 0 ? 'v' : 'h';
+}
+
+/**
+ * May an agent travelling `dir` enter the junction at (col, row) right now?
+ * Non-junction tiles are always open; at a junction the heading has to match
+ * the axis currently showing green.
+ */
+export function canEnter(col: number, row: number, dir: [number, number], elapsed: number): boolean {
+    if (!isIntersection(col, row)) return true;
+    const movingVertically = dir[1] !== 0;
+    return greenAxis(elapsed) === (movingVertically ? 'v' : 'h');
 }

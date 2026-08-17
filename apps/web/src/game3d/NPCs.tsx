@@ -2,13 +2,15 @@ import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROAD_CONFIG, isRoad, gridToWorld } from './config';
-import { claimTile, releaseTile, releaseAll } from './traffic';
+import { claimLane, releaseLane, releaseAll, lanesFor, LANE_OFFSETS } from './traffic';
 
 // Lightweight pedestrians that wander the road network tile-by-tile.
 //
-// They reserve tiles through the shared traffic grid, so pedestrians and cars
-// queue behind each other instead of overlapping. The player is exempt from that
-// grid by design and walks straight through the crowd.
+// They reserve a lane of each tile through the shared traffic model, so
+// pedestrians and cars never overlap, and oncoming traffic uses the opposite
+// lanes so nothing can deadlock head-on. Pedestrians ignore the traffic lights
+// (they cross freely); only vehicles obey them. The player is exempt from all of
+// it by design and walks straight through the crowd.
 
 const NPC_COUNT = 16;
 
@@ -35,7 +37,6 @@ function NPC({ index }: { index: number }) {
         skin: SKINS[Math.floor(rand(index * 4 + 3) * SKINS.length)],
         hair: HAIRS[Math.floor(rand(index * 4 + 4) * HAIRS.length)],
         speed: 0.55 + rand(index * 4 + 5) * 0.5,           // tiles per second
-        lateral: (rand(index * 4 + 6) - 0.5) * 0.5,        // sidewalk-ish offset
         scale: 0.72 + rand(index * 4 + 7) * 0.16,
     }), [index]);
 
@@ -45,17 +46,28 @@ function NPC({ index }: { index: number }) {
     const walk = useRef((() => {
         // Spread the starting tiles out; if the pick is taken, walk the list
         // until a free one turns up so two NPCs never spawn on top of each other.
+        // The heading has to face an actual road, otherwise the agent can never
+        // take its first step and sits frozen forever.
         const start = Math.floor(rand(index * 9 + 8) * ROAD_CONFIG.length);
         let tile = ROAD_CONFIG[start];
+        let dir: [number, number] = [0, 1];
+        let lane = 0;
         for (let i = 0; i < ROAD_CONFIG.length; i++) {
             const cand = ROAD_CONFIG[(start + i) % ROAD_CONFIG.length];
-            if (claimTile(cand.col, cand.row, agentId)) { tile = cand; break; }
+            const valid = DIRS.filter(([dc, dr]) => isRoad(cand.col + dc, cand.row + dr));
+            if (valid.length === 0) continue;
+            const d = valid[index % valid.length];
+            const lanes = lanesFor(d);
+            const l = lanes[index % lanes.length];
+            if (claimLane(cand.col, cand.row, l, agentId)) {
+                tile = cand; dir = d; lane = l;
+                break;
+            }
         }
-        const dir = DIRS[Math.floor(rand(index * 9 + 9) * DIRS.length)];
-        return { col: tile.col, row: tile.row, dir, t: rand(index * 9 + 10) };
+        return { col: tile.col, row: tile.row, dir, lane, t: rand(index * 9 + 10) };
     })());
 
-    // Hand the tile back when this NPC goes away, so it doesn't stay blocked.
+    // Hand the lane back when this NPC goes away, so it doesn't stay blocked.
     useEffect(() => () => releaseAll(agentId), [agentId]);
 
     useFrame((_, dt) => {
@@ -63,21 +75,32 @@ function NPC({ index }: { index: number }) {
         w.t += dt * look.speed;
 
         while (w.t >= 1) {
-            const from = { col: w.col, row: w.row };
+            const from = { col: w.col, row: w.row, lane: w.lane };
             const next = { col: w.col + w.dir[0], row: w.row + w.dir[1] };
 
-            // Someone is already in the tile ahead: hold position at the end of
-            // this one rather than sliding through them. Clamping t (instead of
-            // subtracting) parks the NPC until the way clears.
-            if (!claimTile(next.col, next.row, agentId)) {
-                w.t = 1;
-                break;
+            // Facing something that isn't road (map edge): turn now rather than
+            // stalling against it forever.
+            if (!isRoad(next.col, next.row)) {
+                const open = DIRS.filter(([dc, dr]) => isRoad(w.col + dc, w.row + dr));
+                if (open.length === 0) { w.t = 1; break; }
+                w.dir = open[Math.floor(Math.random() * open.length)];
+                continue;
             }
+
+            // Take either lane on our side of the road; if both are occupied,
+            // hold at the end of this tile rather than walking through anyone.
+            const lanes = lanesFor(w.dir);
+            let got = -1;
+            for (const l of lanes) {
+                if (claimLane(next.col, next.row, l, agentId)) { got = l; break; }
+            }
+            if (got < 0) { w.t = 1; break; }
 
             w.t -= 1;
             w.col = next.col;
             w.row = next.row;
-            releaseTile(from.col, from.row, agentId);
+            w.lane = got;
+            releaseLane(from.col, from.row, from.lane, agentId);
 
             // Pick the next heading with equal probability across every road
             // that isn't a reversal. Previously straight-on carried a 65% bias,
@@ -95,8 +118,11 @@ function NPC({ index }: { index: number }) {
         const [x1, z1] = gridToWorld(w.col, w.row);
         const [x2, z2] = gridToWorld(w.col + w.dir[0], w.row + w.dir[1]);
         // Lateral offset perpendicular to travel direction (sidewalk feel)
-        const px = x1 + (x2 - x1) * w.t - w.dir[1] * look.lateral;
-        const pz = z1 + (z2 - z1) * w.t + w.dir[0] * look.lateral;
+        // Sit in the reserved lane: offset perpendicular to travel by that
+        // lane's distance across the road.
+        const off = LANE_OFFSETS[w.lane];
+        const px = x1 + (x2 - x1) * w.t - w.dir[1] * off;
+        const pz = z1 + (z2 - z1) * w.t + w.dir[0] * off;
         groupRef.current.position.set(px, Math.abs(Math.sin((w.t + index) * Math.PI * 4)) * 0.04, pz);
         groupRef.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });

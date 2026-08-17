@@ -3,11 +3,13 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
+    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW, AVENUE_COLS, STREET_ROWS,
     PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
 } from './config';
 import { modelUrl } from './assets';
-import { claimTile, releaseTile, releaseAll } from './traffic';
+import {
+    claimLane, releaseLane, releaseAll, lanesFor, LANE_OFFSETS, canEnter, greenAxis,
+} from './traffic';
 
 // ---------------------------------------------------------------------------
 // Reusable kit-model loader (cars)
@@ -404,7 +406,6 @@ function Planter({ position }: { position: [number, number, number] }) {
 // traffic grid so they queue behind other agents instead of overlapping them.
 // ---------------------------------------------------------------------------
 const CAR_DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const LANE_OFFSET = 0.22; // keep to the right-hand lane
 
 function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: number }) {
     const ref = useRef<THREE.Group>(null);
@@ -418,45 +419,62 @@ function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: n
         // don't all set off from the same end of the map.
         const col = cfg.axis === 'v' ? cfg.lane : Math.min(MAP_W - 2, CITY_TOP_ROW + cfg.offset);
         const row = cfg.axis === 'v' ? Math.min(MAP_H - 2, CITY_TOP_ROW + cfg.offset) : cfg.lane;
-        const dir: [number, number] = cfg.axis === 'v' ? [0, 1] : [1, 0];
+        let dir: [number, number] = cfg.axis === 'v' ? [0, 1] : [1, 0];
 
-        // Nudge along the lane until a free road tile turns up.
-        let c = col, r = row;
+        // Nudge along until a road tile with a free lane turns up, and make sure
+        // the heading faces actual road — otherwise the car never gets going.
+        let c = col, r = row, lane = lanesFor(dir)[0];
         for (let i = 0; i < Math.max(MAP_W, MAP_H); i++) {
             const tc = cfg.axis === 'v' ? col : col + i;
             const tr = cfg.axis === 'v' ? row + i : row;
-            if (isRoad(tc, tr) && claimTile(tc, tr, agentId)) { c = tc; r = tr; break; }
+            if (!isRoad(tc, tr)) continue;
+            const valid = CAR_DIRS.filter(([dc, dr]) => isRoad(tc + dc, tr + dr));
+            if (valid.length === 0) continue;
+            const d = valid.find(([dc, dr]) => dc === dir[0] && dr === dir[1]) ?? valid[0];
+            const lanes = lanesFor(d);
+            const l = lanes[index % lanes.length];
+            if (claimLane(tc, tr, l, agentId)) { c = tc; r = tr; dir = d; lane = l; break; }
         }
-        return { col: c, row: r, dir, t: 0 };
+        return { col: c, row: r, dir, lane, t: 0 };
     })());
 
     useEffect(() => () => releaseAll(agentId), [agentId]);
 
-    useFrame((_, dt) => {
+    useFrame(({ clock }, dt) => {
         const d = drive.current;
         d.t += dt * cfg.speed * 0.5; // tiles per second
 
         while (d.t >= 1) {
-            const from = { col: d.col, row: d.row };
+            const from = { col: d.col, row: d.row, lane: d.lane };
             const next = { col: d.col + d.dir[0], row: d.row + d.dir[1] };
 
-            // Blocked ahead — wait at the near edge of this tile rather than
-            // driving through whoever is there.
-            if (!isRoad(next.col, next.row) || !claimTile(next.col, next.row, agentId)) {
+            // Map edge: turn now rather than stalling against it forever.
+            if (!isRoad(next.col, next.row)) {
+                const opts = CAR_DIRS.filter(([dc, dr]) => isRoad(d.col + dc, d.row + dr));
+                if (opts.length === 0) { d.t = 1; break; }
+                d.dir = opts[Math.floor(Math.random() * opts.length)];
+                continue;
+            }
+
+            // Red light at the junction ahead — hold at the stop line.
+            if (!canEnter(next.col, next.row, d.dir, clock.elapsedTime)) {
                 d.t = 1;
-                // Not a road at all (map edge): turn around so we don't stall
-                // forever facing a wall.
-                if (!isRoad(next.col, next.row)) {
-                    const opts = CAR_DIRS.filter(([dc, dr]) => isRoad(d.col + dc, d.row + dr));
-                    if (opts.length > 0) d.dir = opts[Math.floor(Math.random() * opts.length)];
-                }
                 break;
             }
+
+            // Take either lane on our side; if both are taken, queue behind.
+            const lanes = lanesFor(d.dir);
+            let got = -1;
+            for (const l of lanes) {
+                if (claimLane(next.col, next.row, l, agentId)) { got = l; break; }
+            }
+            if (got < 0) { d.t = 1; break; }
 
             d.t -= 1;
             d.col = next.col;
             d.row = next.row;
-            releaseTile(from.col, from.row, agentId);
+            d.lane = got;
+            releaseLane(from.col, from.row, from.lane, agentId);
 
             // Equal probability across every connected road except a U-turn.
             const options = CAR_DIRS.filter(([dc, dr]) =>
@@ -471,14 +489,95 @@ function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: n
         if (!ref.current) return;
         const [x1, z1] = gridToWorld(d.col, d.row);
         const [x2, z2] = gridToWorld(d.col + d.dir[0], d.row + d.dir[1]);
-        // Interpolate toward the next tile, offset to the right-hand lane.
-        const px = x1 + (x2 - x1) * d.t - d.dir[1] * LANE_OFFSET;
-        const pz = z1 + (z2 - z1) * d.t + d.dir[0] * LANE_OFFSET;
+        // Interpolate toward the next tile, sitting in the reserved lane.
+        const off = LANE_OFFSETS[d.lane];
+        const px = x1 + (x2 - x1) * d.t - d.dir[1] * off;
+        const pz = z1 + (z2 - z1) * d.t + d.dir[0] * off;
         ref.current.position.set(px, CAR_LIFT, pz);
         ref.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });
 
     return <group ref={ref}><Clone object={scene} scale={CAR_SCALE} /></group>;
+}
+
+// ---------------------------------------------------------------------------
+// Traffic lights — one signal head per signalled junction, driven by the same
+// shared clock the cars read, so what you see always matches what they obey.
+// ---------------------------------------------------------------------------
+const SIGNAL_GREEN = new THREE.Color('#22c55e');
+const SIGNAL_RED = new THREE.Color('#ef4444');
+const SIGNAL_OFF = new THREE.Color('#3f2a2a');
+
+function TrafficLights() {
+    const nsRef = useRef<THREE.InstancedMesh>(null);
+    const ewRef = useRef<THREE.InstancedMesh>(null);
+
+    // One signal per junction, offset to the corner so it sits on the kerb.
+    const junctions = useMemo(() => {
+        const out: [number, number][] = [];
+        for (const c of AVENUE_COLS) {
+            for (const r of STREET_ROWS) {
+                const [x, z] = gridToWorld(c, r);
+                out.push([x, z]);
+            }
+        }
+        return out;
+    }, []);
+
+    useFrame(({ clock }) => {
+        const vGreen = greenAxis(clock.elapsedTime) === 'v';
+        // North/south head shows green when the vertical axis is open; the
+        // east/west head shows the complement, so they are never both green.
+        for (const [mesh, isGreen] of [[nsRef.current, vGreen], [ewRef.current, !vGreen]] as const) {
+            if (!mesh) continue;
+            const mat = mesh.material as THREE.MeshStandardMaterial;
+            mat.color.copy(isGreen ? SIGNAL_GREEN : SIGNAL_RED);
+            mat.emissive.copy(isGreen ? SIGNAL_GREEN : SIGNAL_OFF);
+        }
+    });
+
+    const dummy = useMemo(() => new THREE.Object3D(), []);
+    const place = (mesh: THREE.InstancedMesh | null, dx: number, dz: number) => {
+        if (!mesh) return;
+        junctions.forEach(([x, z], i) => {
+            dummy.position.set(x + dx, 1.15, z + dz);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+    };
+
+    useEffect(() => {
+        place(nsRef.current, 0.45, 0.45);
+        place(ewRef.current, -0.45, -0.45);
+    }, [junctions]);
+
+    return (
+        <group>
+            {/* Poles */}
+            {junctions.map(([x, z], i) => (
+                <group key={`pole-${i}`}>
+                    <mesh position={[x + 0.45, 0.55, z + 0.45]} castShadow>
+                        <cylinderGeometry args={[0.035, 0.045, 1.1, 6]} />
+                        <meshStandardMaterial color="#334155" roughness={0.8} />
+                    </mesh>
+                    <mesh position={[x - 0.45, 0.55, z - 0.45]} castShadow>
+                        <cylinderGeometry args={[0.035, 0.045, 1.1, 6]} />
+                        <meshStandardMaterial color="#334155" roughness={0.8} />
+                    </mesh>
+                </group>
+            ))}
+            {/* Lamp heads: one facing each axis */}
+            <instancedMesh ref={nsRef} args={[undefined, undefined, junctions.length]}>
+                <sphereGeometry args={[0.11, 10, 10]} />
+                <meshStandardMaterial emissiveIntensity={1.6} toneMapped={false} />
+            </instancedMesh>
+            <instancedMesh ref={ewRef} args={[undefined, undefined, junctions.length]}>
+                <sphereGeometry args={[0.11, 10, 10]} />
+                <meshStandardMaterial emissiveIntensity={1.6} toneMapped={false} />
+            </instancedMesh>
+        </group>
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -559,6 +658,9 @@ export default function Props() {
 
             {/* Driving cars */}
             {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} index={i} />)}
+
+            {/* Signals at every avenue x street crossing */}
+            <TrafficLights />
 
             {/* Sky */}
             <Clouds />
