@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'react';
 import { Lock } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
+import { useNavigationStore } from '../../stores/navigation';
 import { BUILDING_CONFIG } from '../../game3d/config';
 import { buildingMarkers } from '../../game3d/buildingMarkers';
 
@@ -24,8 +25,12 @@ const EDGE_INSET_PX = 56;
 
 export default function BuildingCompass() {
     const { gameState } = useGameStore();
+    const hiddenMarkers = useNavigationStore((s) => s.hiddenMarkers);
     const level = gameState?.level ?? 1;
     const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+    // Filtered by the Navigation panel in the right rail.
+    const shown = INTERACTIVE.filter((b) => !hiddenMarkers.includes(b.id));
 
     useEffect(() => {
         let raf = 0;
@@ -57,12 +62,18 @@ export default function BuildingCompass() {
 
     return (
         <div className="absolute top-16 left-0 right-0 h-16 z-20 pointer-events-none">
-            {INTERACTIVE.map((b) => {
+            {shown.map((b) => {
                 const locked = (b.minLevel ?? 1) > level;
                 return (
                     <div
                         key={b.id}
-                        ref={(el) => { nodeRefs.current[b.id] = el; }}
+                        // Drop the key entirely on unmount (rather than leaving a
+                        // null) so hiding a marker doesn't leave a dead entry the
+                        // animation loop keeps skipping over.
+                        ref={(el) => {
+                            if (el) nodeRefs.current[b.id] = el;
+                            else delete nodeRefs.current[b.id];
+                        }}
                         className="absolute top-0 left-0 flex flex-col items-center gap-0.5 transition-opacity duration-200"
                         style={{ willChange: 'transform' }}
                     >
