@@ -1,16 +1,15 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROAD_CONFIG, isRoad, gridToWorld } from './config';
-import { claimLane, releaseLane, releaseAll, lanesFor, LANE_OFFSETS } from './traffic';
+import { laneFor, LANE_OFFSETS } from './traffic';
 
 // Lightweight pedestrians that wander the road network tile-by-tile.
 //
-// They reserve a lane of each tile through the shared traffic model, so
-// pedestrians and cars never overlap, and oncoming traffic uses the opposite
-// lanes so nothing can deadlock head-on. Pedestrians ignore the traffic lights
-// (they cross freely); only vehicles obey them. The player is exempt from all of
-// it by design and walks straight through the crowd.
+// They pass through each other and through traffic, and never stop: an agent that
+// waits for a tile to clear can end up waiting forever, and a frozen crowd looks
+// far worse than an occasional overlap. Opposing headings still sit on opposite
+// sides of the road, so most passing goes unnoticed.
 
 const NPC_COUNT = 16;
 
@@ -45,42 +44,30 @@ function NPC({ index }: { index: number }) {
         scale: 0.536 + rand(index * 4 + 7) * 0.119,
     }), [index]);
 
-    const agentId = `npc-${index}`;
-
     // Mutable walk state (not React state — updated every frame)
     const walk = useRef((() => {
-        // Spread the starting tiles out; if the pick is taken, walk the list
-        // until a free one turns up so two NPCs never spawn on top of each other.
-        // The heading has to face an actual road, otherwise the agent can never
-        // take its first step and sits frozen forever.
+        // Spread the starting tiles out across the network.
         const start = Math.floor(rand(index * 9 + 8) * ROAD_CONFIG.length);
         let tile = ROAD_CONFIG[start];
         let dir: [number, number] = [0, 1];
-        let lane = 0;
         for (let i = 0; i < ROAD_CONFIG.length; i++) {
             const cand = ROAD_CONFIG[(start + i) % ROAD_CONFIG.length];
             const valid = DIRS.filter(([dc, dr]) => isRoad(cand.col + dc, cand.row + dr));
             if (valid.length === 0) continue;
-            const d = valid[index % valid.length];
-            const lanes = lanesFor(d);
-            const l = lanes[index % lanes.length];
-            if (claimLane(cand.col, cand.row, l, agentId)) {
-                tile = cand; dir = d; lane = l;
-                break;
-            }
+            // The heading has to face actual road or the agent can never take its
+            // first step and sits frozen forever.
+            tile = cand;
+            dir = valid[index % valid.length];
+            break;
         }
-        return { col: tile.col, row: tile.row, dir, lane, t: rand(index * 9 + 10) };
+        return { col: tile.col, row: tile.row, dir, t: rand(index * 9 + 10) };
     })());
-
-    // Hand the lane back when this NPC goes away, so it doesn't stay blocked.
-    useEffect(() => () => releaseAll(agentId), [agentId]);
 
     useFrame((_, dt) => {
         const w = walk.current;
         w.t += dt * look.speed;
 
         while (w.t >= 1) {
-            const from = { col: w.col, row: w.row, lane: w.lane };
             const next = { col: w.col + w.dir[0], row: w.row + w.dir[1] };
 
             // Facing something that isn't road (map edge): turn now rather than
@@ -92,20 +79,9 @@ function NPC({ index }: { index: number }) {
                 continue;
             }
 
-            // Take either lane on our side of the road; if both are occupied,
-            // hold at the end of this tile rather than walking through anyone.
-            const lanes = lanesFor(w.dir);
-            let got = -1;
-            for (const l of lanes) {
-                if (claimLane(next.col, next.row, l, agentId)) { got = l; break; }
-            }
-            if (got < 0) { w.t = 1; break; }
-
             w.t -= 1;
             w.col = next.col;
             w.row = next.row;
-            w.lane = got;
-            releaseLane(from.col, from.row, from.lane, agentId);
 
             // Pick the next heading with equal probability across every road
             // that isn't a reversal. Previously straight-on carried a 65% bias,
@@ -122,10 +98,9 @@ function NPC({ index }: { index: number }) {
         if (!groupRef.current) return;
         const [x1, z1] = gridToWorld(w.col, w.row);
         const [x2, z2] = gridToWorld(w.col + w.dir[0], w.row + w.dir[1]);
-        // Lateral offset perpendicular to travel direction (sidewalk feel)
-        // Sit in the reserved lane: offset perpendicular to travel by that
-        // lane's distance across the road.
-        const off = LANE_OFFSETS[w.lane];
+        // Offset perpendicular to travel, so the two directions walk on opposite
+        // sides of the road.
+        const off = LANE_OFFSETS[laneFor(w.dir)];
         const px = x1 + (x2 - x1) * w.t - w.dir[1] * off;
         const pz = z1 + (z2 - z1) * w.t + w.dir[0] * off;
         groupRef.current.position.set(px, Math.abs(Math.sin((w.t + index) * Math.PI * 4)) * 0.04, pz);

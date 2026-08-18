@@ -1,4 +1,4 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
@@ -7,9 +7,7 @@ import {
     PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
 } from './config';
 import { modelUrl } from './assets';
-import {
-    claimLane, releaseLane, releaseAll, lanesFor, LANE_OFFSETS, canEnter,
-} from './traffic';
+import { laneFor, LANE_OFFSETS } from './traffic';
 
 // ---------------------------------------------------------------------------
 // Reusable kit-model loader (cars)
@@ -410,20 +408,18 @@ function Planter({ position }: { position: [number, number, number] }) {
 // ---------------------------------------------------------------------------
 // Driving cars navigating the road grid
 //
-// These used to slide along one fixed lane and wrap around, which meant they
-// never turned and could drive straight through pedestrians. They now walk the
-// grid tile-by-tile like the NPCs do: at every junction they pick uniformly from
-// the available directions, and they reserve the tile ahead through the shared
-// traffic grid so they queue behind other agents instead of overlapping them.
+// They walk the grid tile-by-tile like the NPCs, picking uniformly from the
+// available directions at each junction, and they never stop: no tile
+// reservations and no signal gate, so traffic keeps flowing and simply passes
+// through anything in the way. Opposing headings sit on opposite sides of the
+// road, which hides most of the overlap.
 // ---------------------------------------------------------------------------
 const CAR_DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: number }) {
+function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
     const ref = useRef<THREE.Group>(null);
     const { scene } = useGLTF(modelUrl(cfg.model));
     useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; }); }, [scene]);
-
-    const agentId = `car-${index}`;
 
     const drive = useRef((() => {
         // Start on this car's configured lane, offset along it so the five cars
@@ -432,31 +428,28 @@ function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: n
         const row = cfg.axis === 'v' ? Math.min(MAP_H - 2, CITY_TOP_ROW + cfg.offset) : cfg.lane;
         let dir: [number, number] = cfg.axis === 'v' ? [0, 1] : [1, 0];
 
-        // Nudge along until a road tile with a free lane turns up, and make sure
-        // the heading faces actual road — otherwise the car never gets going.
-        let c = col, r = row, lane = lanesFor(dir)[0];
+        // Nudge along until a road tile turns up whose heading faces actual road,
+        // otherwise the car never gets going.
+        let c = col, r = row;
         for (let i = 0; i < Math.max(MAP_W, MAP_H); i++) {
             const tc = cfg.axis === 'v' ? col : col + i;
             const tr = cfg.axis === 'v' ? row + i : row;
             if (!isRoad(tc, tr)) continue;
             const valid = CAR_DIRS.filter(([dc, dr]) => isRoad(tc + dc, tr + dr));
             if (valid.length === 0) continue;
-            const d = valid.find(([dc, dr]) => dc === dir[0] && dr === dir[1]) ?? valid[0];
-            const lanes = lanesFor(d);
-            const l = lanes[index % lanes.length];
-            if (claimLane(tc, tr, l, agentId)) { c = tc; r = tr; dir = d; lane = l; break; }
+            c = tc;
+            r = tr;
+            dir = valid.find(([dc, dr]) => dc === dir[0] && dr === dir[1]) ?? valid[0];
+            break;
         }
-        return { col: c, row: r, dir, lane, t: 0 };
+        return { col: c, row: r, dir, t: 0 };
     })());
 
-    useEffect(() => () => releaseAll(agentId), [agentId]);
-
-    useFrame(({ clock }, dt) => {
+    useFrame((_, dt) => {
         const d = drive.current;
         d.t += dt * cfg.speed * 0.5; // tiles per second
 
         while (d.t >= 1) {
-            const from = { col: d.col, row: d.row, lane: d.lane };
             const next = { col: d.col + d.dir[0], row: d.row + d.dir[1] };
 
             // Map edge: turn now rather than stalling against it forever.
@@ -467,25 +460,9 @@ function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: n
                 continue;
             }
 
-            // Red light at the junction ahead — hold at the stop line.
-            if (!canEnter(next.col, next.row, d.dir, clock.elapsedTime)) {
-                d.t = 1;
-                break;
-            }
-
-            // Take either lane on our side; if both are taken, queue behind.
-            const lanes = lanesFor(d.dir);
-            let got = -1;
-            for (const l of lanes) {
-                if (claimLane(next.col, next.row, l, agentId)) { got = l; break; }
-            }
-            if (got < 0) { d.t = 1; break; }
-
             d.t -= 1;
             d.col = next.col;
             d.row = next.row;
-            d.lane = got;
-            releaseLane(from.col, from.row, from.lane, agentId);
 
             // Equal probability across every connected road except a U-turn.
             const options = CAR_DIRS.filter(([dc, dr]) =>
@@ -500,8 +477,8 @@ function DrivingCar({ cfg, index }: { cfg: typeof DRIVING_CARS[number]; index: n
         if (!ref.current) return;
         const [x1, z1] = gridToWorld(d.col, d.row);
         const [x2, z2] = gridToWorld(d.col + d.dir[0], d.row + d.dir[1]);
-        // Interpolate toward the next tile, sitting in the reserved lane.
-        const off = LANE_OFFSETS[d.lane];
+        // Interpolate toward the next tile, keeping to this heading's side.
+        const off = LANE_OFFSETS[laneFor(d.dir)];
         const px = x1 + (x2 - x1) * d.t - d.dir[1] * off;
         const pz = z1 + (z2 - z1) * d.t + d.dir[0] * off;
         ref.current.position.set(px, CAR_LIFT, pz);
@@ -588,7 +565,7 @@ export default function Props() {
             })}
 
             {/* Driving cars */}
-            {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} index={i} />)}
+            {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} />)}
 
             {/* Signals at every avenue x street crossing */}
             {/* Traffic signals are intentionally not drawn. The junction logic
