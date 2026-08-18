@@ -81,12 +81,7 @@ export default function LeftRail() {
 
                 {settingsOpen && (
                     <div className="absolute left-16 top-0 w-44 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-1.5 space-y-1">
-                        <button
-                            onClick={() => navigate('/classic')}
-                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-700/70 transition-colors cursor-pointer"
-                        >
-                            <LayoutDashboard className="w-4 h-4" /> Classic Mode
-                        </button>
+
                         <button
                             onClick={handleLogout}
                             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer"

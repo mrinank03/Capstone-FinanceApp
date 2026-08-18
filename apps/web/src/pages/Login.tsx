@@ -94,6 +94,14 @@ export default function Login() {
                                     required
                                 />
                             </div>
+                            <div className="mt-1.5 text-right">
+                                <Link
+                                    to="/forgot-password"
+                                    className="text-sm text-primary-600 dark:text-primary-400 hover:underline"
+                                >
+                                    Forgot password?
+                                </Link>
+                            </div>
                         </div>
 
                         <button

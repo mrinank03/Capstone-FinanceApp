@@ -83,6 +83,7 @@ export default {
                 'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                 'bounce-slow': 'bounce 2s infinite',
                 'coin-spin': 'coin-spin 1s ease-in-out',
+                'marquee-scroll': 'marquee-scroll 18s linear infinite',
             },
             keyframes: {
                 float: {
@@ -92,6 +93,10 @@ export default {
                 'coin-spin': {
                     '0%': { transform: 'rotateY(0deg)' },
                     '100%': { transform: 'rotateY(360deg)' },
+                },
+                'marquee-scroll': {
+                    '0%': { transform: 'translateX(0)' },
+                    '100%': { transform: 'translateX(-50%)' },
                 },
             },
             backgroundImage: {

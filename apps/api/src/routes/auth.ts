@@ -4,11 +4,13 @@
 
 import { Router } from 'express';
 import { z } from 'zod';
+import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import { prisma, AgeBracket } from '@fincraft/database';
 import { generateSeed, GAME_CONFIG } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, generateToken, setAuthCookie, clearAuthCookie, requireParent } from '../middleware/auth';
+import { sendPasswordResetEmail } from '../services/email';
 
 const router = Router();
 
@@ -41,6 +43,15 @@ const loginSchema = z.object({
 const consentSchema = z.object({
     childId: z.string(),
     consent: z.boolean(),
+});
+
+const forgotPasswordSchema = z.object({
+    email: z.string().email(),
+});
+
+const resetPasswordSchema = z.object({
+    token: z.string().min(1),
+    newPassword: z.string().min(8).max(100),
 });
 
 // ===========================================
@@ -246,6 +257,129 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
     res.json({
         success: true,
         user: req.user,
+    });
+}));
+
+// ===========================================
+// PASSWORD RESET
+// ===========================================
+
+const RESET_TOKEN_EXPIRY_MINUTES = 15;
+
+/**
+ * POST /api/auth/forgot-password
+ * Request a password reset email
+ */
+router.post('/forgot-password', asyncHandler(async (req, res) => {
+    const data = forgotPasswordSchema.parse(req.body);
+
+    // Find user by email
+    const user = await prisma.user.findUnique({
+        where: { email: data.email },
+    });
+
+    // Always return success to prevent email enumeration
+    if (!user) {
+        res.json({
+            success: true,
+            message: 'If an account with that email exists, we have sent a password reset link.',
+        });
+        return;
+    }
+
+    // Invalidate any existing reset tokens for this user
+    await prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, used: false },
+        data: { used: true },
+    });
+
+    // Generate a secure random token
+    const rawToken = crypto.randomBytes(32).toString('hex');
+
+    // Hash the token before storing (so DB leak doesn't expose tokens)
+    const hashedToken = crypto
+        .createHash('sha256')
+        .update(rawToken)
+        .digest('hex');
+
+    // Store the hashed token with expiry
+    const expiresAt = new Date(Date.now() + RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000);
+
+    await prisma.passwordResetToken.create({
+        data: {
+            userId: user.id,
+            token: hashedToken,
+            expiresAt,
+        },
+    });
+
+    // Build the reset URL (raw token goes in the link, hashed one is in DB)
+    const webUrl = process.env.WEB_URL || 'http://localhost:5173';
+    const resetUrl = `${webUrl}/reset-password?token=${rawToken}`;
+
+    // Send the email
+    try {
+        await sendPasswordResetEmail(data.email, resetUrl);
+    } catch (err) {
+        console.error('Failed to send reset email:', err);
+        // Don't reveal email sending failures to the client
+    }
+
+    res.json({
+        success: true,
+        message: 'If an account with that email exists, we have sent a password reset link.',
+    });
+}));
+
+/**
+ * POST /api/auth/reset-password
+ * Reset password using a valid token
+ */
+router.post('/reset-password', asyncHandler(async (req, res) => {
+    const data = resetPasswordSchema.parse(req.body);
+
+    // Hash the incoming token to match against DB
+    const hashedToken = crypto
+        .createHash('sha256')
+        .update(data.token)
+        .digest('hex');
+
+    // Find the token
+    const resetToken = await prisma.passwordResetToken.findUnique({
+        where: { token: hashedToken },
+    });
+
+    if (!resetToken) {
+        throw createError('Invalid or expired reset link', 400, 'INVALID_TOKEN');
+    }
+
+    if (resetToken.used) {
+        throw createError('This reset link has already been used', 400, 'TOKEN_USED');
+    }
+
+    if (new Date() > resetToken.expiresAt) {
+        throw createError('This reset link has expired', 400, 'TOKEN_EXPIRED');
+    }
+
+    // Hash the new password
+    const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS || '10');
+    const passwordHash = await bcrypt.hash(data.newPassword, saltRounds);
+
+    // Update the user's password
+    await prisma.user.update({
+        where: { id: resetToken.userId },
+        data: { passwordHash },
+    });
+
+    // Mark the token as used
+    await prisma.passwordResetToken.update({
+        where: { id: resetToken.id },
+        data: { used: true },
+    });
+
+    res.json({
+        success: true,
+        message: 'Password has been reset successfully. You can now log in with your new password.',
     });
 }));
 

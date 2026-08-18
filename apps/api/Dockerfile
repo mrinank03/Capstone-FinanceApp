@@ -3,8 +3,8 @@ FROM node:20-alpine AS base
 WORKDIR /app
 
 # Install OpenSSL 1.1 compatibility so Prisma query engine can load
-# Install OpenSSL compatibility for Prisma
-RUN apk add --no-cache openssl
+# Install OpenSSL compatibility for Prisma + build tools for native addons (bcrypt)
+RUN apk add --no-cache openssl python3 make g++
 
 # Install dependencies
 COPY package*.json ./

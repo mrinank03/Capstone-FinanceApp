@@ -4,6 +4,9 @@ import { useAuthStore } from './stores/auth';
 // Pages
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
 import Portfolio from './pages/PortfolioNew';
 import Shop from './pages/Shop';
@@ -36,20 +39,32 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function App() {
+    const { user } = useAuthStore();
+
     return (
         <BrowserRouter>
             <Routes>
                 {/* Public routes */}
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
 
                 {/* Game route — the primary isometric city experience */}
                 <Route
-                    path="/"
+                    path="/play"
                     element={
                         <ProtectedRoute>
                             <GameLayout />
                         </ProtectedRoute>
+                    }
+                />
+
+                {/* Landing page for unauthenticated users */}
+                <Route
+                    path="/"
+                    element={
+                        user ? <Navigate to="/play" replace /> : <Landing />
                     }
                 />
 

@@ -4,10 +4,8 @@
 
 import { useState } from 'react';
 import { Package, Shirt, Car, Home } from 'lucide-react';
-import { useGameStore } from '../../stores/game';
 
-export default function InventoryOverlay({ onClose: _onClose }: { onClose: () => void }) {
-    const { gameState } = useGameStore();
+export default function InventoryOverlay({ onClose }: { onClose: () => void }) {
     const [tab, setTab] = useState<'accessories' | 'vehicles' | 'properties'>('accessories');
 
     return (
