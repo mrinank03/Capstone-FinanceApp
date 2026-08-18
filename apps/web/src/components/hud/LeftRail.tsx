@@ -1,12 +1,12 @@
 /**
- * Left rail — vertical quick-access buttons (reference-style):
- * Tasks, Inventory, Skills, Quests, Daily Reward, Settings.
+ * Left rail — vertical quick-access buttons:
+ * Tasks, Holdings, Quiz, Advice, Daily Reward, Settings.
  */
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    ClipboardList, Briefcase, GraduationCap, Compass, CalendarDays, Settings, LogOut, LayoutDashboard,
+    ClipboardList, Briefcase, GraduationCap, Compass, CalendarDays, Settings, LogOut,
 } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
 import { useAuthStore } from '../../stores/auth';
@@ -21,9 +21,12 @@ interface RailItem {
 
 const ITEMS: RailItem[] = [
     { id: 'tasks',     label: 'Tasks',        icon: ClipboardList, overlayId: 'job_center' },
-    { id: 'inventory', label: 'Inventory',    icon: Briefcase,     overlayId: 'house' },
-    { id: 'skills',    label: 'Skills',       icon: GraduationCap, overlayId: 'quiz' },
-    { id: 'quests',    label: 'Quests',       icon: Compass,       overlayId: 'advisor' },
+    // Holdings opens the portfolio (stocks + fixed deposits), not the house.
+    { id: 'holdings',  label: 'Holdings',     icon: Briefcase,     overlayId: 'portfolio' },
+    // These two always opened the quiz and the AI advisor; only the labels were
+    // borrowed from a generic RPG rail and never matched what they actually do.
+    { id: 'quiz',      label: 'Quiz',         icon: GraduationCap, overlayId: 'quiz' },
+    { id: 'advice',    label: 'Advice',       icon: Compass,       overlayId: 'advisor' },
     { id: 'daily',     label: 'Daily Reward', icon: CalendarDays,  soon: true },
 ];
 
@@ -81,12 +84,6 @@ export default function LeftRail() {
 
                 {settingsOpen && (
                     <div className="absolute left-16 top-0 w-44 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-1.5 space-y-1">
-                        <button
-                            onClick={() => navigate('/classic')}
-                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-700/70 transition-colors cursor-pointer"
-                        >
-                            <LayoutDashboard className="w-4 h-4" /> Classic Mode
-                        </button>
                         <button
                             onClick={handleLogout}
                             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer"

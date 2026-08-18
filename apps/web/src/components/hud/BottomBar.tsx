@@ -11,8 +11,10 @@ import {
     Trophy,
     Landmark,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useOverlayStore } from '../../stores/overlay';
-import { goToBuilding, goToCityCenter } from '../../game3d/navigation';
+import { goToBuilding } from '../../game3d/navigation';
+import MiniMap from './MiniMap';
 
 interface BottomBarItem {
     id: string;
@@ -24,7 +26,9 @@ interface BottomBarItem {
 
 // buildingId values must match ids in BUILDING_CONFIG or navigation warns.
 const ITEMS: BottomBarItem[] = [
-    { id: 'backpack', icon: Backpack, label: 'Backpack', overlayId: 'job_center', buildingId: 'job_center' },
+    // Backpack used to open the Job Center, duplicating the Tasks rail button.
+    // Owned cosmetics and vehicles live in the Style Studio, so it points there.
+    { id: 'backpack', icon: Backpack, label: 'Backpack', overlayId: 'shop' },
     { id: 'map', icon: Map, label: 'Map' },
     { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'house' },
     { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
@@ -35,10 +39,13 @@ const ITEMS: BottomBarItem[] = [
 
 export default function BottomBar() {
     const { openOverlay, activeOverlay } = useOverlayStore();
+    const [mapOpen, setMapOpen] = useState(false);
 
     const handleClick = (item: BottomBarItem) => {
+        // Map opens the mini-map. It used to teleport the player to the middle of
+        // the city, which moved them somewhere they had not asked to go.
         if (item.id === 'map') {
-            goToCityCenter();
+            setMapOpen(true);
             return;
         }
         if (item.overlayId) openOverlay(item.overlayId, item.buildingId);
@@ -47,6 +54,8 @@ export default function BottomBar() {
     };
 
     return (
+        <>
+        {mapOpen && <MiniMap onClose={() => setMapOpen(false)} />}
         <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
             <div className="flex justify-center p-3">
                 <div className="pointer-events-auto bg-slate-900/90 backdrop-blur-md rounded-2xl px-2 py-1.5 flex items-center gap-0.5 border border-slate-600/40 shadow-2xl">
@@ -67,5 +76,6 @@ export default function BottomBar() {
                 </div>
             </div>
         </div>
+        </>
     );
 }
