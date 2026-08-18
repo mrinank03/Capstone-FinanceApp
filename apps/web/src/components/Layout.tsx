@@ -15,11 +15,13 @@ import {
     Coins,
     Heart,
     Star,
-    Shield
+    Shield,
+    BookOpen
 } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
 import { formatCoins } from '../services/api';
+import ThemeToggle from './ThemeToggle';
 
 export default function Layout() {
     const { user, logout } = useAuthStore();
@@ -43,6 +45,7 @@ export default function Layout() {
             { path: '/portfolio', icon: Wallet, label: 'Portfolio' },
             { path: '/shop', icon: ShoppingBag, label: 'Shop' },
             { path: '/quiz', icon: HelpCircle, label: 'Quiz' },
+            { path: '/learn', icon: BookOpen, label: 'Learn' },
             { path: '/feedback', icon: MessageSquare, label: 'Feedback' },
             { path: '/events', icon: Bell, label: 'Events' },
         ])
@@ -99,7 +102,9 @@ export default function Layout() {
                         )}
 
                         {/* User Menu */}
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2 sm:gap-4">
+                            <ThemeToggle />
+
                             <span className="text-sm text-slate-600 dark:text-slate-400 hidden sm:block">
                                 Hi, {user?.displayName}!
                             </span>

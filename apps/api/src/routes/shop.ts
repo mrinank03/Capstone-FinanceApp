@@ -9,6 +9,7 @@ import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction } from '../services/ledger';
 import { calculateActionXP } from '@fincraft/simulation';
+import { updateUserLevel } from '../services/level';
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.get('/items', authenticate, asyncHandler(async (req, res) => {
 
     const userLevel = gameState?.level || 1;
     const userCash = gameState?.cash || 0;
+    const userGems = gameState?.gems || 0;
 
     // Get all items and user's inventory
     const [items, inventory] = await Promise.all([
@@ -50,15 +52,19 @@ router.get('/items', authenticate, asyncHandler(async (req, res) => {
         name: item.name,
         description: item.description,
         price: item.price,
+        currency: item.currency,
         category: item.category,
         xpReward: item.xpReward,
         minLevel: item.minLevel,
         passiveIncome: item.passiveIncome,
         imageUrl: item.imageUrl,
         isOwned: ownedIds.has(item.id),
+        // Affordability has to be judged against the item's own currency --
+        // comparing a gem price to a coin balance made premium items look
+        // purchasable when they were not, and vice versa.
         canPurchase: !ownedIds.has(item.id) &&
             userLevel >= item.minLevel &&
-            userCash >= item.price,
+            (item.currency === 'gems' ? userGems : userCash) >= item.price,
     }));
 
     res.json({
@@ -107,9 +113,16 @@ router.post('/purchase', authenticate, requireConsent, asyncHandler(async (req, 
         throw createError(`Requires level ${item.minLevel}`, 400, 'LEVEL_REQUIRED');
     }
 
-    // Check funds
-    if (gameState.cash < item.price) {
-        throw createError('Insufficient funds', 400, 'INSUFFICIENT_FUNDS');
+    // Check funds against whichever currency the item is priced in.
+    const payingGems = item.currency === 'gems';
+    const balance = payingGems ? gameState.gems : gameState.cash;
+
+    if (balance < item.price) {
+        throw createError(
+            payingGems ? 'Not enough gems' : 'Insufficient funds',
+            400,
+            payingGems ? 'INSUFFICIENT_GEMS' : 'INSUFFICIENT_FUNDS',
+        );
     }
 
     // Create inventory entry
@@ -117,34 +130,38 @@ router.post('/purchase', authenticate, requireConsent, asyncHandler(async (req, 
         data: { userId, itemId: item.id },
     });
 
-    // Record transaction
-    const transaction = await recordTransaction({
-        userId,
-        type: 'shop_purchase',
-        amount: -item.price,
-        description: `Purchased ${item.name}`,
-        itemId: item.id,
-    });
+    // Gems are not part of the coin ledger, so they are debited directly and no
+    // Transaction row is written -- recordTransaction also adjusts cash, which
+    // would charge the player twice in different currencies.
+    let transaction: Awaited<ReturnType<typeof recordTransaction>> | null = null;
+
+    if (payingGems) {
+        await prisma.gameState.update({
+            where: { userId },
+            data: { gems: { decrement: item.price } },
+        });
+    } else {
+        transaction = await recordTransaction({
+            userId,
+            type: 'shop_purchase',
+            amount: -item.price,
+            description: `Purchased ${item.name}`,
+            itemId: item.id,
+        });
+    }
 
     // Award XP
     const xpGained = item.xpReward + calculateActionXP('purchase');
     let newLevel: number | undefined;
 
     if (xpGained > 0) {
-        const updated = await prisma.gameState.update({
+        await prisma.gameState.update({
             where: { userId },
             data: { xp: { increment: xpGained } },
         });
 
-        // Check for level up (simplified)
-        const newLevelCheck = Math.floor(updated.xp / 1000) + 1;
-        if (newLevelCheck > gameState.level) {
-            newLevel = Math.min(newLevelCheck, 10);
-            await prisma.gameState.update({
-                where: { userId },
-                data: { level: newLevel },
-            });
-        }
+        // Update level based on new XP
+        newLevel = await updateUserLevel(userId);
     }
 
     // If property, add passive income
@@ -188,7 +205,13 @@ router.get('/inventory', authenticate, asyncHandler(async (req, res) => {
         data: inventory.map(inv => ({
             id: inv.item.id,
             name: inv.item.name,
+            description: inv.item.description,
             category: inv.item.category,
+            // What it cost and what it earns, so the client can show an owned
+            // property as a holding rather than just a name.
+            price: inv.item.price,
+            currency: inv.item.currency,
+            passiveIncome: inv.item.passiveIncome,
             isEquipped: inv.isEquipped,
             unlockedAt: inv.unlockedAt,
         })),

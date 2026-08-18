@@ -4,16 +4,11 @@ import { useAuthStore } from './stores/auth';
 // Pages
 import Login from './pages/Login';
 import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import Portfolio from './pages/Portfolio';
-import Shop from './pages/Shop';
-import Quiz from './pages/Quiz';
-import Feedback from './pages/Feedback';
-import Events from './pages/Events';
 import ParentDashboard from './pages/ParentDashboard';
 
-// Layout
+// Layouts
 import Layout from './components/Layout';
+import GameLayout from './components/GameLayout';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const { user, isLoading } = useAuthStore();
@@ -41,22 +36,26 @@ function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
 
-                {/* Protected routes */}
+                {/* Game route — the primary isometric city experience */}
                 <Route
                     path="/"
+                    element={
+                        <ProtectedRoute>
+                            <GameLayout />
+                        </ProtectedRoute>
+                    }
+                />
+
+                {/* Parent dashboard */}
+                <Route
+                    path="/parent"
                     element={
                         <ProtectedRoute>
                             <Layout />
                         </ProtectedRoute>
                     }
                 >
-                    <Route index element={<Dashboard />} />
-                    <Route path="parent" element={<ParentDashboard />} />
-                    <Route path="portfolio" element={<Portfolio />} />
-                    <Route path="shop" element={<Shop />} />
-                    <Route path="quiz" element={<Quiz />} />
-                    <Route path="feedback" element={<Feedback />} />
-                    <Route path="events" element={<Events />} />
+                    <Route index element={<ParentDashboard />} />
                 </Route>
 
                 {/* Fallback */}

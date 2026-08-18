@@ -128,3 +128,54 @@ export function safeJsonParse<T>(json: string, fallback: T): T {
         return fallback;
     }
 }
+// ===========================================
+// ASSET HELPERS
+// ===========================================
+
+/**
+ * Get all tradeable assets (stocks, commodities, crypto, bonds, mutual funds)
+ */
+export function getAllTradeableAssets() {
+    // Import here to avoid circular dependency
+    const { STOCKS, GOLD_ASSETS, CRYPTO_ASSETS, BOND_ASSETS, MUTUAL_FUND_ASSETS } = require('./constants');
+    return [
+        ...STOCKS,
+        ...GOLD_ASSETS,
+        ...CRYPTO_ASSETS,
+        ...BOND_ASSETS,
+        ...MUTUAL_FUND_ASSETS,
+    ];
+}
+
+/**
+ * Filter assets by user level
+ */
+export function getUnlockedAssets(userLevel: number) {
+    return getAllTradeableAssets().filter(asset => asset.unlockLevel <= userLevel);
+}
+
+/**
+ * Get assets by category
+ */
+export function getAssetsByCategory(category: string) {
+    return getAllTradeableAssets().filter(asset => asset.category === category);
+}
+
+/**
+ * Check if asset is unlocked for user
+ */
+export function isAssetUnlocked(assetSymbol: string, userLevel: number): boolean {
+    const asset = getAllTradeableAssets().find(a => a.symbol === assetSymbol);
+    if (!asset) return false;
+    return asset.unlockLevel <= userLevel;
+}
+
+/**
+ * Calculate monthly income based on user level
+ * Level 1: 500 coins, increases by 250 per level
+ */
+export function getMonthlyIncomeForLevel(level: number): number {
+    const baseIncome = 50000; // 500 coins (Level 1)
+    const incomePerLevel = 25000; // 250 coins per level
+    return baseIncome + (level - 1) * incomePerLevel;
+}

@@ -51,6 +51,7 @@ model User {
   occurredEvents    OccurredEvent[]
   feedbackRequests  FeedbackRequest[]
   quizAttempts      QuizAttempt[]
+  achievements      UnlockedAchievement[]
 }
 
 // ===========================================
@@ -69,6 +70,11 @@ model GameState {
   cash            Int       @default(100000) // Starting cash: 1000.00 coins
   netWorth        Int       @default(100000)
   monthlyIncome   Int       @default(30000)  // Base salary: 300.00 coins/month
+
+  // Premium currency. Unlike coins these are not earned by the simulation --
+  // they come from quiz streaks, achievements and daily rewards, so they stay a
+  // reward for learning rather than another number the market can inflate.
+  gems            Int       @default(50)
   
   // Progression
   xp              Int       @default(0)
@@ -140,12 +146,12 @@ model Asset {
   id            String    @id @default(auto()) @map("_id") @db.ObjectId
   symbol        String    @unique
   name          String
-  category      String    // "stock" | "fd"
+  category      String    // "stock" | "fd" | "commodity" | "crypto" | "bond" | "mutual_fund"
   
   // Current state
-  currentPrice  Int       // In coins (for stocks)
+  currentPrice  Int       // In coins (for tradeable assets)
   
-  // GBM parameters (for stocks)
+  // GBM parameters (for stocks, commodities, crypto)
   drift         Float     @default(0.08)   // Annual expected return (mu)
   volatility    Float     @default(0.25)   // Annual volatility (sigma)
   
@@ -153,9 +159,13 @@ model Asset {
   apy           Float?    // Annual percentage yield
   minTerm       Int?      // Minimum term in months
   
+  // Mutual fund parameters
+  managementFee Float?    // Annual management fee percentage
+  
   // Metadata
   description   String?
   riskLevel     String    @default("medium") // "low" | "medium" | "high"
+  unlockLevel   Int       @default(1)        // Level required to access this asset
   isActive      Boolean   @default(true)
   
   createdAt     DateTime  @default(now())
@@ -163,6 +173,7 @@ model Asset {
   
   investments   Investment[]
   priceHistory  PriceHistory[]
+  candleData    CandleData[]
 }
 
 model PriceHistory {
@@ -173,6 +184,24 @@ model PriceHistory {
   timestamp DateTime @default(now())
   
   @@index([assetId, timestamp])
+}
+
+// OHLC Candlestick data for charting
+model CandleData {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  assetId   String   @db.ObjectId
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  open      Int      // Opening price
+  high      Int      // Highest price
+  low       Int      // Lowest price
+  close     Int      // Closing price
+  volume    Int      @default(0)  // Trading volume (optional)
+  
+  timestamp DateTime @default(now())
+  timeframe String   @default("1d")  // "15m", "1h", "1d", etc.
+  
+  @@unique([assetId, timeframe, timestamp])
 }
 
 model Investment {
@@ -204,6 +233,11 @@ model Investment {
 // SHOP & INVENTORY
 // ===========================================
 
+enum Currency {
+  coins
+  gems
+}
+
 enum ItemCategory {
   avatar
   accessory
@@ -217,7 +251,8 @@ model ShopItem {
   id          String       @id @default(auto()) @map("_id") @db.ObjectId
   name        String       @unique
   description String
-  price       Int          // In coins
+  price       Int          // Amount, in whatever `currency` says
+  currency    Currency     @default(coins)
   category    ItemCategory
   xpReward    Int          @default(0)
   
@@ -249,6 +284,24 @@ model Inventory {
 }
 
 // ===========================================
+// ACHIEVEMENTS
+// ===========================================
+
+// One row per achievement the player has actually earned. The catalogue itself
+// lives in code (packages/shared) rather than the database: the unlock rules are
+// logic, not data, so there is nothing to seed and nothing to keep in sync.
+model UnlockedAchievement {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String   // matches an id in ACHIEVEMENTS
+  unlockedAt    DateTime @default(now())
+  gemsAwarded   Int      @default(0)
+
+  @@unique([userId, achievementId])
+}
+
+// ===========================================
 // RANDOM EVENTS
 // ===========================================
 
@@ -257,6 +310,45 @@ enum EventSeverity {
   moderate
   major
   catastrophic
+}
+
+// Active macro-economic events affecting the market
+model ActiveMacroEvent {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  eventName       String    // Name from MACRO_EVENTS constant
+  description     String
+  startDate       DateTime  @default(now())
+  endDate         DateTime  // When this event expires
+  
+  marketImpact    String    // "bull" | "bear" | "neutral" | "sector_bull"
+  driftModifier   Float     // Modifier applied to affected assets
+  volatilityModifier Float? // Optional volatility change
+  
+  affectedCategories String[] // Asset categories affected
+  affectedSymbols    String[] // Specific symbols (if sector event)
+  
+  isActive        Boolean   @default(true)
+  
+  @@index([isActive, endDate])
+}
+
+// Market sentiment tracking
+model MarketSentiment {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  timestamp         DateTime @default(now())
+  
+  // Overall market metrics
+  avgDrift          Float    // Average drift across all stocks
+  avgVolatility     Float    // Average volatility
+  sentiment         String   // "strong_bull" | "bull" | "neutral" | "bear" | "strong_bear"
+  sentimentScore    Float    // Numerical score for sentiment
+  
+  // Category breakdown
+  stockSentiment    String?
+  cryptoSentiment   String?
+  commoditySentiment String?
+  
+  @@index([timestamp])
 }
 
 model EventDefinition {

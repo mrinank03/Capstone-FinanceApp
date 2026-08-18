@@ -7,9 +7,11 @@ import { z } from 'zod';
 import { prisma } from '@fincraft/database';
 import { GAME_CONFIG } from '@fincraft/shared';
 import { createQuizGenerator } from '@fincraft/ai-client';
+import { calculateActionXP } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction } from '../services/ledger';
+import { updateUserLevel } from '../services/level';
 
 const router = Router();
 
@@ -141,7 +143,7 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
     // Grade answers
     const results: { questionId: string; isCorrect: boolean; correctAnswer: number }[] = [];
     let correctCount = 0;
-    let heartsLost = 0;
+    let wrongCount = 0;
 
     for (const answer of data.answers) {
         const question = cached.questions.find(q => q.id === answer.questionId);
@@ -152,7 +154,7 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
         if (isCorrect) {
             correctCount++;
         } else {
-            heartsLost++;
+            wrongCount++;
         }
 
         results.push({
@@ -162,10 +164,23 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
         });
     }
 
+    // Calculate hearts lost based on performance
+    // If 75% or more correct, only deduct 0.5 hearts per wrong answer
+    const percentCorrect = (correctCount / data.answers.length) * 100;
+    const heartPenaltyPerWrong = percentCorrect >= 75 ? 0.5 : 1;
+    const heartsLost = wrongCount * heartPenaltyPerWrong;
+
     // Calculate reward
     const baseReward = correctCount * GAME_CONFIG.QUIZ_BASE_REWARD;
     const streakBonus = gameState.quizStreak * GAME_CONFIG.QUIZ_STREAK_BONUS;
     const rewardEarned = baseReward + (correctCount === data.answers.length ? streakBonus : 0);
+
+    // Calculate XP rewards
+    const xpPerCorrect = calculateActionXP('quiz_correct'); // 10 XP per correct
+    const baseXP = correctCount * xpPerCorrect;
+    const perfectScoreBonus = correctCount === data.answers.length ? 50 : 0; // Bonus for perfect score
+    const streakXPBonus = correctCount === data.answers.length ? calculateActionXP('streak_day') : 0; // 20 XP for streak
+    const totalXP = baseXP + perfectScoreBonus + streakXPBonus;
 
     // Update game state
     const newHearts = Math.max(0, gameState.hearts - heartsLost);
@@ -177,8 +192,12 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
             hearts: newHearts,
             quizStreak: newStreak,
             lastQuizAt: new Date(),
+            xp: { increment: totalXP }, // Add XP to player
         },
     });
+
+    // Update level based on new XP
+    const newLevel = await updateUserLevel(userId);
 
     // Record quiz attempt
     await prisma.quizAttempt.create({
@@ -214,6 +233,12 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
             heartsLost,
             heartsRemaining: newHearts,
             rewardEarned,
+            xpEarned: totalXP,
+            xpBreakdown: {
+                baseXP,
+                perfectScoreBonus,
+                streakBonus: streakXPBonus,
+            },
             newStreak,
             results,
         },
@@ -270,7 +295,7 @@ router.get('/status', authenticate, asyncHandler(async (req, res) => {
 function getStaticQuestions(ageBracket: string): any[] {
     const questions = [
         {
-            id: 'static_1',
+            id: `static_${crypto.randomUUID()}`,
             question: 'What is saving money?',
             options: [
                 'Spending all your money at once',
@@ -279,12 +304,12 @@ function getStaticQuestions(ageBracket: string): any[] {
                 'Losing money'
             ],
             correctIndex: 1,
-            explanation: 'Saving means keeping money aside for future use.',
+            explanation: 'Saving means keeping money aside for future use, like emergencies or goals.',
             category: 'saving',
             difficulty: 'easy',
         },
         {
-            id: 'static_2',
+            id: `static_${crypto.randomUUID()}`,
             question: 'What is a budget?',
             options: [
                 'A type of wallet',
@@ -293,12 +318,12 @@ function getStaticQuestions(ageBracket: string): any[] {
                 'A type of coin'
             ],
             correctIndex: 1,
-            explanation: 'A budget helps you plan how to use your money.',
+            explanation: 'A budget is a plan that helps you track and manage your money wisely.',
             category: 'budgeting',
             difficulty: 'easy',
         },
         {
-            id: 'static_3',
+            id: `static_${crypto.randomUUID()}`,
             question: 'Why is it good to save money?',
             options: [
                 'To buy things later',
@@ -307,9 +332,23 @@ function getStaticQuestions(ageBracket: string): any[] {
                 'All of the above'
             ],
             correctIndex: 3,
-            explanation: 'Saving helps with future purchases, emergencies, and reaching goals.',
+            explanation: 'Saving helps with future purchases, emergencies, and reaching your financial goals.',
             category: 'saving',
             difficulty: 'easy',
+        },
+        {
+            id: `static_${crypto.randomUUID()}`,
+            question: 'Which is the smartest way to spend your money?',
+            options: [
+                'Buy whatever looks cool immediately',
+                'Think about needs vs wants before buying',
+                'Always buy the most expensive option',
+                'Never save, just spend everything'
+            ],
+            correctIndex: 1,
+            explanation: 'Thinking about needs vs wants helps you make smart spending decisions and avoid wasting money.',
+            category: 'spending',
+            difficulty: 'medium',
         },
     ];
 
