@@ -59,7 +59,7 @@ export default function PortfolioOverlay({ onClose: _onClose }: { onClose: () =>
     const fds = (data?.holdings ?? []).filter((h) => h.category !== 'stock');
 
     return (
-        <div className="p-5 space-y-4 text-white">
+        <div className="p-5 space-y-4 text-slate-900 dark:text-white">
             <div className="flex items-center gap-2">
                 <Briefcase className="w-6 h-6 text-primary-300" />
                 <h2 className="text-xl font-display font-bold">Your Holdings</h2>
@@ -67,34 +67,34 @@ export default function PortfolioOverlay({ onClose: _onClose }: { onClose: () =>
 
             {/* Totals */}
             <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-slate-800/70 border border-slate-600/40 p-3">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-400">Cash</p>
+                <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-600/40 p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Cash</p>
                     <p className="text-lg font-bold tabular-nums">{formatCoins(gameState?.cash ?? 0)}</p>
                 </div>
-                <div className="rounded-xl bg-slate-800/70 border border-slate-600/40 p-3">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-400">Invested</p>
+                <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-600/40 p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Invested</p>
                     <p className="text-lg font-bold tabular-nums">{formatCoins(data?.totalValue ?? 0)}</p>
                 </div>
-                <div className="rounded-xl bg-slate-800/70 border border-slate-600/40 p-3">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-400">Net Worth</p>
+                <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-600/40 p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Net Worth</p>
                     <p className="text-lg font-bold tabular-nums">{formatCoins(gameState?.netWorth ?? 0)}</p>
                 </div>
             </div>
 
             {loading && (
-                <div className="flex items-center gap-2 text-slate-400 text-sm py-6 justify-center">
+                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-sm py-6 justify-center">
                     <Loader2 className="w-4 h-4 animate-spin" /> Loading holdings…
                 </div>
             )}
 
             {error && !loading && (
-                <p className="text-sm text-rose-300 py-4 text-center">{error}</p>
+                <p className="text-sm text-rose-600 dark:text-rose-300 py-4 text-center">{error}</p>
             )}
 
             {!loading && !error && (data?.holdings.length ?? 0) === 0 && (
                 <div className="text-center py-8 space-y-1">
-                    <p className="text-slate-300 font-semibold">You don't own anything yet.</p>
-                    <p className="text-slate-500 text-sm">
+                    <p className="text-slate-600 dark:text-slate-300 font-semibold">You don't own anything yet.</p>
+                    <p className="text-slate-400 dark:text-slate-500 text-sm">
                         Visit the Stock Market or the Bank to make your first investment.
                     </p>
                 </div>
@@ -103,7 +103,7 @@ export default function PortfolioOverlay({ onClose: _onClose }: { onClose: () =>
             {/* Stocks */}
             {stocks.length > 0 && (
                 <section className="space-y-2">
-                    <h3 className="text-sm font-bold text-slate-300 flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <TrendingUp className="w-4 h-4" /> Stocks
                     </h3>
                     {stocks.map((h) => {
@@ -111,20 +111,20 @@ export default function PortfolioOverlay({ onClose: _onClose }: { onClose: () =>
                         return (
                             <div
                                 key={h.assetId}
-                                className="rounded-xl bg-slate-800/60 border border-slate-600/40 p-3 flex items-center gap-3"
+                                className="rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-600/40 p-3 flex items-center gap-3"
                             >
                                 <div className="min-w-0 flex-1">
                                     <p className="font-bold text-sm truncate">
                                         {h.symbol ? `${h.symbol} · ` : ''}{h.name}
                                     </p>
-                                    <p className="text-[11px] text-slate-400 tabular-nums">
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                         {h.quantity.toFixed(2)} @ {formatCoins(h.avgPrice)} avg
                                         {' · now '}{formatCoins(h.currentPrice)}
                                     </p>
                                 </div>
                                 <div className="text-right shrink-0">
                                     <p className="font-bold text-sm tabular-nums">{formatCoins(h.currentValue)}</p>
-                                    <p className={`text-[11px] font-semibold tabular-nums flex items-center gap-0.5 justify-end ${up ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                    <p className={`text-[11px] font-semibold tabular-nums flex items-center gap-0.5 justify-end ${up ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-400'}`}>
                                         {up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                                         {up ? '+' : ''}{h.profitLossPercent.toFixed(1)}%
                                     </p>
@@ -138,13 +138,13 @@ export default function PortfolioOverlay({ onClose: _onClose }: { onClose: () =>
             {/* Fixed deposits */}
             {fds.length > 0 && (
                 <section className="space-y-2">
-                    <h3 className="text-sm font-bold text-slate-300 flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <PiggyBank className="w-4 h-4" /> Fixed Deposits
                     </h3>
                     {fds.map((h) => (
                         <div
                             key={h.assetId}
-                            className="rounded-xl bg-slate-800/60 border border-slate-600/40 p-3 flex items-center justify-between gap-3"
+                            className="rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-600/40 p-3 flex items-center justify-between gap-3"
                         >
                             <p className="font-bold text-sm truncate">{h.name}</p>
                             <p className="font-bold text-sm tabular-nums shrink-0">{formatCoins(h.currentValue)}</p>

@@ -205,7 +205,13 @@ router.get('/inventory', authenticate, asyncHandler(async (req, res) => {
         data: inventory.map(inv => ({
             id: inv.item.id,
             name: inv.item.name,
+            description: inv.item.description,
             category: inv.item.category,
+            // What it cost and what it earns, so the client can show an owned
+            // property as a holding rather than just a name.
+            price: inv.item.price,
+            currency: inv.item.currency,
+            passiveIncome: inv.item.passiveIncome,
             isEquipped: inv.isEquipped,
             unlockedAt: inv.unlockedAt,
         })),

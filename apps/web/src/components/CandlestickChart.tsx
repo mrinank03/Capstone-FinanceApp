@@ -42,44 +42,19 @@ export default function CandlestickChart({ assetId }: CandlestickChartProps) {
         setError('');
 
         try {
-            const selectedTimeframe = TIMEFRAMES.find(t => t.id === timeframe);
-            const limit = selectedTimeframe?.limit || 30;
+            // The server aggregates real OHLC out of the price series and caps the
+            // candle count, so a year no longer arrives as 365 two-pixel slivers.
+            const res = await api.get(`/api/invest/candles/${assetId}?timeframe=${timeframe}`);
+            const data = res.data?.data ?? [];
 
-            // Try to fetch candle data first
-            const candleResponse = await api.get(`/api/invest/candles/${assetId}?timeframe=${timeframe}&limit=${limit}`);
-            
-            if (candleResponse.data.data && candleResponse.data.data.length > 0) {
-                setCandles(candleResponse.data.data.map((c: any) => ({
-                    timestamp: new Date(c.timestamp),
-                    open: c.open / 100,
-                    high: c.high / 100,
-                    low: c.low / 100,
-                    close: c.close / 100,
-                    volume: c.volume,
-                })));
-            } else {
-                // Fallback: convert price history to candles
-                const priceResponse = await api.get(`/api/invest/price-history/${assetId}?limit=${limit}`);
-                const prices = priceResponse.data.data || [];
-                
-                // Group prices into candles (simulate OHLC from price points)
-                const simulatedCandles = prices.map((p: any, i: number) => {
-                    const price = p.price / 100;
-                    const prevPrice = i === 0 ? price : prices[i - 1].price / 100;
-                    // Deterministic variation using index as a seed (no Math.random)
-                    const variation = price * 0.015;
-                    const phase = (i * 2.399) % (2 * Math.PI); // golden-angle stepping
-                    return {
-                        timestamp: new Date(p.date),
-                        open: prevPrice,
-                        high: Math.max(price, prevPrice) + variation * Math.abs(Math.sin(phase)),
-                        low: Math.min(price, prevPrice) - variation * Math.abs(Math.cos(phase)),
-                        close: price,
-                    };
-                });
-                
-                setCandles(simulatedCandles);
-            }
+            setCandles(data.map((c: any) => ({
+                timestamp: new Date(c.timestamp),
+                open: c.open / 100,
+                high: c.high / 100,
+                low: c.low / 100,
+                close: c.close / 100,
+                volume: c.volume,
+            })));
         } catch (err: any) {
             console.error('Failed to fetch candle data:', err);
             setError('Failed to load chart data');

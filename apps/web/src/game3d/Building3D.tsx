@@ -8,6 +8,9 @@ import { modelUrl } from './assets';
 import { playerPosition } from './playerPosition';
 import BuildingExtras from './BuildingExtras';
 import { useGameStore } from '../stores/game';
+import { useOverlayStore } from '../stores/overlay';
+import { usePropertyStore, propertyForBuilding } from '../stores/properties';
+import { formatCoins } from '../services/api';
 
 // World units from the player at which a building opens up into a full plaque.
 // Everything further away collapses to a small pin, so the screen isn't buried
@@ -34,6 +37,12 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const [x, z] = gridToWorld(config.col, config.row);
     const isLocked = config.minLevel ? (gameState?.level || 1) < config.minLevel : false;
+
+    // A decorative house becomes the player's the moment a property claims its
+    // slot, which is what makes a purchase visible out in the city.
+    const owned = usePropertyStore((s) => s.owned);
+    const ownedProperty = propertyForBuilding(config.id, owned);
+    const { openOverlay } = useOverlayStore();
     const scale = config.scale ?? 1;
 
     const [hovered, setHovered] = useState(false);
@@ -67,6 +76,12 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
     }, [scene, scale]);
 
     const handleClick = (e: any) => {
+        if (ownedProperty) {
+            e.stopPropagation();
+            openOverlay('properties');
+            bumpRef.current = 1;
+            return;
+        }
         e.stopPropagation();
         if (config.type !== 'interactive' || isLocked) return;
         bumpRef.current = 1;
@@ -75,7 +90,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
         }));
     };
 
-    const interactive = config.type === 'interactive' && !isLocked;
+    const interactive = (config.type === 'interactive' && !isLocked) || !!ownedProperty;
 
     useFrame(({ camera }) => {
         if (!groupRef.current) return;
@@ -175,7 +190,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
                 rotation={[0, config.rotation ?? 0, 0]}
                 onClick={handleClick}
                 onPointerOver={() => {
-                    if (config.type === 'interactive') setHovered(true);
+                    if (config.type === 'interactive' || ownedProperty) setHovered(true);
                     if (interactive) document.body.style.cursor = 'pointer';
                 }}
                 onPointerOut={() => {
@@ -188,6 +203,30 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {config.feature === 'smokestacks' && <Smokestacks height={height} />}
             {(config.signText || config.extra) && <BuildingExtras config={config} size={size} />}
+
+            {/* Owned property plaque — same shape as the landmark plaques so it
+                reads as part of the city rather than as UI pinned over it. */}
+            {ownedProperty && (
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+                    <div
+                        className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"
+                        style={{
+                            background: 'rgba(6,78,59,0.92)',
+                            border: '2px solid #34d399',
+                            boxShadow: '0 4px 14px rgba(0,0,0,0.35), 0 0 10px #34d39955',
+                        }}
+                    >
+                        <div className="px-3 pt-1 font-extrabold text-[13px] tracking-wide text-white">
+                            {ownedProperty.name}
+                        </div>
+                        <div className="px-3 pb-1 text-[9px] font-semibold text-emerald-300">
+                            {ownedProperty.passiveIncome
+                                ? `+${formatCoins(ownedProperty.passiveIncome)} / month`
+                                : 'Owned'}
+                        </div>
+                    </div>
+                </Html>
+            )}
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
             {config.type === 'interactive' && (

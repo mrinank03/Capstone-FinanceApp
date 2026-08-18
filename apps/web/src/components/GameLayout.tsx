@@ -2,7 +2,7 @@
  * Game Layout — full-screen 3D city + game-style HUD overlays.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
@@ -11,10 +11,16 @@ import RightRail from './hud/RightRail';
 import BuildingCompass from './hud/BuildingCompass';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
+import { usePropertyStore } from '../stores/properties';
 
 export default function GameLayout() {
     const [gameReady, setGameReady] = useState(false);
     const handleReady = useCallback(() => setGameReady(true), []);
+    const refreshProperties = usePropertyStore((s) => s.refresh);
+
+    // Owned property decides which decorative houses are the player's, so the
+    // city needs it before the buildings render their plaques.
+    useEffect(() => { refreshProperties(); }, [refreshProperties]);
 
     return (
         <div className="fixed inset-0 overflow-hidden bg-slate-900">

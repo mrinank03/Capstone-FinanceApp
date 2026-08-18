@@ -4,6 +4,7 @@
 
 import {
     ShoppingBag,
+    Store,
     Map,
     Home,
     TrendingUp,
@@ -22,19 +23,23 @@ interface BottomBarItem {
     label: string;
     overlayId?: string;
     buildingId?: string;
+    soon?: boolean;
 }
 
 // buildingId values must match ids in BUILDING_CONFIG or navigation warns.
 const ITEMS: BottomBarItem[] = [
-    // Opens the database-backed store (gem goods, income property), not the
-    // Style Studio cosmetics editor which lives on the right rail.
-    { id: 'shop', icon: ShoppingBag, label: 'Shop', overlayId: 'store' },
+    // Property: the database-backed store, whose headline stock is income
+    // property. Labelled for what the player goes there to buy.
+    { id: 'property', icon: Store, label: 'Property', overlayId: 'store' },
+    // City Mall is the Style Studio building (BUILDING_CONFIG id 'shop'), so this
+    // both opens the overlay and walks the player to the mall itself.
+    { id: 'mall', icon: ShoppingBag, label: 'City Mall', overlayId: 'shop', buildingId: 'shop' },
     { id: 'map', icon: Map, label: 'Map' },
     { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'house' },
     { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
     { id: 'bank', icon: Landmark, label: 'Bank', overlayId: 'bank', buildingId: 'bank' },
     { id: 'business', icon: Building2, label: 'Business', overlayId: 'business', buildingId: 'business' },
-    { id: 'achievements', icon: Trophy, label: 'Achievements', overlayId: 'achievements' },
+    { id: 'achievements', icon: Trophy, label: 'Achievements', soon: true },
 ];
 
 export default function BottomBar() {
@@ -42,6 +47,7 @@ export default function BottomBar() {
     const [mapOpen, setMapOpen] = useState(false);
 
     const handleClick = (item: BottomBarItem) => {
+        if (item.soon) return;
         // Map opens the mini-map. It used to teleport the player to the middle of
         // the city, which moved them somewhere they had not asked to go.
         if (item.id === 'map') {
@@ -63,14 +69,23 @@ export default function BottomBar() {
                         <button
                             key={item.id}
                             onClick={() => handleClick(item)}
-                            className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[58px] cursor-pointer ${
-                                activeOverlay === item.overlayId
-                                    ? 'bg-primary-500/30 text-primary-300 scale-105'
-                                    : 'text-slate-400 hover:text-white hover:bg-slate-700/60 hover:scale-105'
+                            disabled={item.soon}
+                            title={item.soon ? 'Coming soon' : item.label}
+                            className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[58px] ${
+                                item.soon
+                                    ? 'text-slate-600 cursor-not-allowed'
+                                    : activeOverlay === item.overlayId
+                                    ? 'bg-primary-500/30 text-primary-300 scale-105 cursor-pointer'
+                                    : 'text-slate-400 hover:text-white hover:bg-slate-700/60 hover:scale-105 cursor-pointer'
                             }`}
                         >
                             <item.icon className="w-5 h-5" />
-                            <span className="text-[9px] font-bold leading-tight">{item.label}</span>
+                            <span className="text-[9px] font-bold leading-tight whitespace-nowrap">{item.label}</span>
+                            {item.soon && (
+                                <span className="absolute -top-1 -right-0.5 text-[7px] font-bold bg-amber-500 text-white rounded-full px-1 py-0.5 shadow">
+                                    SOON
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>

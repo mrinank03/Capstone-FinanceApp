@@ -60,35 +60,35 @@ export default function AchievementsOverlay({ onClose: _onClose }: { onClose: ()
     }, [refreshGameState]);
 
     return (
-        <div className="p-5 space-y-4 text-white">
+        <div className="p-5 space-y-4 text-slate-900 dark:text-white">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <Trophy className="w-6 h-6 text-amber-400" />
+                    <Trophy className="w-6 h-6 text-amber-500 dark:text-amber-400" />
                     <h2 className="text-xl font-display font-bold">Achievements</h2>
                 </div>
                 {!loading && (
-                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                         {earnedCount} / {rows.length}
                     </span>
                 )}
             </div>
 
             {gemsAwarded > 0 && (
-                <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/40 p-3 flex items-center gap-2">
-                    <Gem className="w-4 h-4 text-cyan-300 shrink-0" />
-                    <p className="text-sm text-cyan-200">
+                <div className="rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-300 dark:border-cyan-400/40 p-3 flex items-center gap-2">
+                    <Gem className="w-4 h-4 text-cyan-600 dark:text-cyan-300 shrink-0" />
+                    <p className="text-sm text-cyan-700 dark:text-cyan-200">
                         You earned <span className="font-bold">{gemsAwarded} gems</span> from new achievements.
                     </p>
                 </div>
             )}
 
             {loading && (
-                <div className="flex items-center gap-2 text-slate-400 text-sm py-6 justify-center">
+                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-sm py-6 justify-center">
                     <Loader2 className="w-4 h-4 animate-spin" /> Checking your progress…
                 </div>
             )}
 
-            {error && !loading && <p className="text-sm text-rose-300 py-4 text-center">{error}</p>}
+            {error && !loading && <p className="text-sm text-rose-600 dark:text-rose-300 py-4 text-center">{error}</p>}
 
             <div className="space-y-2">
                 {rows.map((a) => (
@@ -96,8 +96,8 @@ export default function AchievementsOverlay({ onClose: _onClose }: { onClose: ()
                         key={a.id}
                         className={`rounded-xl border p-3 flex items-start gap-3 transition-colors ${
                             a.earned
-                                ? 'bg-slate-800/70 border-slate-500/50'
-                                : 'bg-slate-900/50 border-slate-700/40'
+                                ? 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-500/50'
+                                : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700/40'
                         }`}
                     >
                         <div
@@ -109,26 +109,26 @@ export default function AchievementsOverlay({ onClose: _onClose }: { onClose: ()
                         >
                             {a.earned
                                 ? <Trophy className="w-4 h-4" style={{ color: TIER_COLOR[a.tier] }} />
-                                : <Lock className="w-4 h-4 text-slate-500" />}
+                                : <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500" />}
                         </div>
 
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                                <p className={`font-bold text-sm ${a.earned ? '' : 'text-slate-400'}`}>
+                                <p className={`font-bold text-sm ${a.earned ? '' : 'text-slate-500 dark:text-slate-400'}`}>
                                     {a.name}
                                 </p>
                                 {a.justEarned && (
-                                    <span className="text-[9px] font-bold bg-emerald-500 text-white rounded-full px-1.5 py-0.5">
+                                    <span className="text-[9px] font-bold bg-emerald-500 text-slate-900 dark:text-white rounded-full px-1.5 py-0.5">
                                         NEW
                                     </span>
                                 )}
                             </div>
-                            <p className={`text-[11px] mt-0.5 ${a.earned ? 'text-slate-300' : 'text-slate-500'}`}>
+                            <p className={`text-[11px] mt-0.5 ${a.earned ? 'text-slate-600 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500'}`}>
                                 {a.earned ? a.lesson : a.hint}
                             </p>
                         </div>
 
-                        <span className="flex items-center gap-1 text-[11px] font-semibold text-cyan-300 shrink-0 tabular-nums">
+                        <span className="flex items-center gap-1 text-[11px] font-semibold text-cyan-600 dark:text-cyan-300 shrink-0 tabular-nums">
                             <Gem className="w-3 h-3" /> {a.gems}
                         </span>
                     </div>
