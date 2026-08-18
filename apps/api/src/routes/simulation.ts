@@ -310,19 +310,23 @@ router.post('/seed', asyncHandler(async (req, res) => {
                 where: { id: existing.id },
                 data: {
                     price: item.price,
+                    currency: ((item as any).currency ?? 'coins') as any,
                     category: item.category as any,
                     xpReward: item.xpReward,
                     minLevel: item.minLevel,
                     passiveIncome: (item as any).passiveIncome,
-                    description: `${item.category} item - ${item.name}`,
+                    description: (item as any).description
+                        ?? `${item.category} item - ${item.name}`,
                 },
             });
         } else {
             await prisma.shopItem.create({
                 data: {
                     name: item.name,
-                    description: `${item.category} item - ${item.name}`,
+                    description: (item as any).description
+                        ?? `${item.category} item - ${item.name}`,
                     price: item.price,
+                    currency: ((item as any).currency ?? 'coins') as any,
                     category: item.category as any,
                     xpReward: item.xpReward,
                     minLevel: item.minLevel,

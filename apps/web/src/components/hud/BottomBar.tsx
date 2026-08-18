@@ -3,7 +3,7 @@
  */
 
 import {
-    Backpack,
+    ShoppingBag,
     Map,
     Home,
     TrendingUp,
@@ -26,9 +26,9 @@ interface BottomBarItem {
 
 // buildingId values must match ids in BUILDING_CONFIG or navigation warns.
 const ITEMS: BottomBarItem[] = [
-    // Backpack used to open the Job Center, duplicating the Tasks rail button.
-    // Owned cosmetics and vehicles live in the Style Studio, so it points there.
-    { id: 'backpack', icon: Backpack, label: 'Backpack', overlayId: 'shop' },
+    // Opens the database-backed store (gem goods, income property), not the
+    // Style Studio cosmetics editor which lives on the right rail.
+    { id: 'shop', icon: ShoppingBag, label: 'Shop', overlayId: 'store' },
     { id: 'map', icon: Map, label: 'Map' },
     { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'house' },
     { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
