@@ -94,34 +94,62 @@ router.get('/assets', authenticate, asyncHandler(async (req, res) => {
  * GET /api/invest/candles/:assetId
  * Get OHLC candlestick data for a stock
  */
+// How many days of history each chart range covers. `all` means everything.
+const TIMEFRAME_DAYS: Record<string, number | null> = {
+    '1d': 1, '7d': 7, '30d': 30, '3m': 90, '1y': 365, 'all': null,
+};
+
+// Candles are bucketed down to roughly this many before being returned. A year
+// of daily points drawn one-per-candle comes out about two pixels wide and reads
+// as a solid smear, so longer ranges are aggregated into weekly or monthly
+// candles instead of being sent raw.
+const TARGET_CANDLES = 60;
+
 router.get('/candles/:assetId', authenticate, asyncHandler(async (req, res) => {
     const { assetId } = req.params;
-    const limit = parseInt(req.query.limit as string) || 30;
-    const timeframe = req.query.timeframe as string || 'daily';
+    const timeframe = (req.query.timeframe as string) || '30d';
+    const days = timeframe in TIMEFRAME_DAYS ? TIMEFRAME_DAYS[timeframe] : 30;
 
-    const candles = await prisma.candleData.findMany({
-        where: { 
-            assetId,
-            timeframe 
-        },
+    // PriceHistory holds one close per in-game day, which is the only price
+    // series that actually exists — CandleData is never written to. Real OHLC is
+    // derived from it here rather than invented in the client.
+    const points = await prisma.priceHistory.findMany({
+        where: { assetId },
         orderBy: { timestamp: 'desc' },
-        take: limit,
+        ...(days ? { take: days } : {}),
+        select: { timestamp: true, price: true },
     });
+    points.reverse();
 
-    // Reverse to get chronological order
-    const candleData = candles.reverse().map(c => ({
-        timestamp: c.timestamp.toISOString(),
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume,
-    }));
+    if (points.length === 0) {
+        res.json({ success: true, data: [] });
+        return;
+    }
 
-    res.json({
-        success: true,
-        data: candleData,
-    });
+    const bucketSize = Math.max(1, Math.ceil(points.length / TARGET_CANDLES));
+    const candles: {
+        timestamp: string; open: number; high: number; low: number; close: number; volume: number;
+    }[] = [];
+
+    for (let i = 0; i < points.length; i += bucketSize) {
+        const bucket = points.slice(i, i + bucketSize);
+        const closes = bucket.map(p => p.price);
+        // Open is the previous candle's close so the series joins up; the very
+        // first one has nothing before it, so it opens where it closes.
+        const open = candles.length > 0 ? candles[candles.length - 1].close : closes[0];
+        const close = closes[closes.length - 1];
+
+        candles.push({
+            timestamp: bucket[bucket.length - 1].timestamp.toISOString(),
+            open,
+            high: Math.max(open, ...closes),
+            low: Math.min(open, ...closes),
+            close,
+            volume: 0,
+        });
+    }
+
+    res.json({ success: true, data: candles });
 }));
 
 /**

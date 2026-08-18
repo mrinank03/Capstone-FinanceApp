@@ -6,11 +6,13 @@
 import { useEffect, useState } from 'react';
 import { Home, Gift, TrendingUp, Calendar, Coins } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
+import { useOverlayStore } from '../../stores/overlay';
 import { formatCoins } from '../../services/api';
 import { api } from '../../services/api';
 
 export default function HouseOverlay({ onClose: _onClose }: { onClose: () => void }) {
     const { gameState, refreshGameState } = useGameStore();
+    const { openOverlay } = useOverlayStore();
     const [dailyClaimed, setDailyClaimed] = useState(false);
     const [claimAnimation, setClaimAnimation] = useState(false);
     const [events, setEvents] = useState<any[]>([]);
@@ -134,10 +136,18 @@ export default function HouseOverlay({ onClose: _onClose }: { onClose: () => voi
                         <span className="text-sm text-slate-600 dark:text-slate-300">🏦 FD Interest</span>
                         <span className="text-sm font-medium text-emerald-600">Accruing</span>
                     </div>
-                    <div className="flex items-center justify-between py-2">
+                    {/* Property income is live — buying property raises monthlyIncome —
+                        so this opens the list of what the player actually owns instead
+                        of claiming the feature is still pending. */}
+                    <button
+                        onClick={() => openOverlay('properties')}
+                        className="w-full flex items-center justify-between py-2 cursor-pointer hover:opacity-80 transition-opacity"
+                    >
                         <span className="text-sm text-slate-600 dark:text-slate-300">🏠 Property Income</span>
-                        <span className="text-sm font-medium text-slate-400">Coming soon</span>
-                    </div>
+                        <span className="text-sm font-medium text-primary-600 dark:text-primary-400">
+                            View properties →
+                        </span>
+                    </button>
                 </div>
             </div>
 

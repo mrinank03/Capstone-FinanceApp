@@ -41,6 +41,7 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
             gameState: user.gameState ? {
                 simTime: user.gameState.simTime,
                 cash: user.gameState.cash,
+                gems: user.gameState.gems,
                 netWorth: user.gameState.netWorth,
                 monthlyIncome: user.gameState.monthlyIncome,
                 xp: user.gameState.xp,

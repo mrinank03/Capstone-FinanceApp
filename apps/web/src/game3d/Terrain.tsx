@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { Instances, Instance } from '@react-three/drei';
+import * as THREE from 'three';
 import {
     MAP_W, MAP_H, gridToWorld, isLand, isRoad, CITY_TOP_ROW,
     BUILDING_CONFIG, PROPS_CONFIG,
@@ -13,6 +14,23 @@ const GRASS_TINTS = ['#73a244', '#76a747', '#709d41'];
 const SAND = '#e3cf9d';
 const SAND_DARK = '#d4bd85';
 const ROCK = '#8b939d';
+
+// Terrain tiles colour themselves through drei <Instances> (`instanceColor`),
+// which compiles to a near-identical program to the ocean's `vertexColors`
+// variant. three.js can then serve one a program cached for the other and the
+// grass renders in the ocean's blue. Pinning a distinct cache key on the
+// instanced materials keeps the two shader programs from ever being conflated.
+// See the matching note in Water.tsx.
+function InstancedTileMaterial({ roughness }: { roughness: number }) {
+    const ref = useRef<THREE.MeshStandardMaterial>(null);
+    useEffect(() => {
+        const mat = ref.current;
+        if (!mat) return;
+        mat.customProgramCacheKey = () => 'fincraft-tile-instancecolor';
+        mat.needsUpdate = true;
+    }, []);
+    return <meshStandardMaterial ref={ref} roughness={roughness} />;
+}
 
 function tileHash(col: number, row: number): number {
     const x = Math.sin(col * 91.7 + row * 47.3) * 43758.5453;
@@ -76,7 +94,7 @@ export default function Terrain() {
             {/* Grass tops (thin boxes, top flush with y=0) */}
             <Instances limit={grassTiles.length} castShadow={false} receiveShadow>
                 <boxGeometry args={[1, 0.14, 1]} />
-                <meshStandardMaterial roughness={1} />
+                <InstancedTileMaterial roughness={1} />
                 {grassTiles.map((t, i) => (
                     <Instance key={i} position={[t.x, -0.07, t.z]} color={t.color} />
                 ))}
@@ -85,7 +103,7 @@ export default function Terrain() {
             {/* Beach sand tops */}
             <Instances limit={sandTiles.length} castShadow={false} receiveShadow>
                 <boxGeometry args={[1, 0.14, 1]} />
-                <meshStandardMaterial roughness={1} />
+                <InstancedTileMaterial roughness={1} />
                 {sandTiles.map((t, i) => (
                     <Instance key={i} position={[t.x, -0.07, t.z]} color={t.color} />
                 ))}
@@ -94,7 +112,7 @@ export default function Terrain() {
             {/* Rocky cliff tiles (slightly raised) */}
             <Instances limit={cliffTiles.length} castShadow receiveShadow>
                 <boxGeometry args={[1, 0.55, 1]} />
-                <meshStandardMaterial roughness={0.95} />
+                <InstancedTileMaterial roughness={0.95} />
                 {cliffTiles.map((t, i) => (
                     <Instance key={i} position={[t.x, -0.12, t.z]} color={t.color} />
                 ))}
@@ -103,7 +121,7 @@ export default function Terrain() {
             {/* Dirt base under everything — the island mass rising from the sea */}
             <Instances limit={dirtTiles.length} castShadow={false} receiveShadow={false}>
                 <boxGeometry args={[1, 0.32, 1]} />
-                <meshStandardMaterial roughness={1} />
+                <InstancedTileMaterial roughness={1} />
                 {dirtTiles.map((t, i) => (
                     <Instance key={i} position={[t.x, -0.3, t.z]} color={t.color} />
                 ))}

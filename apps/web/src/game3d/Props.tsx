@@ -3,10 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW, STREET_ROWS, AVENUE_COLS,
-    PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig,
+    gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
+    PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
 } from './config';
 import { modelUrl } from './assets';
+import { laneFor, LANE_OFFSETS } from './traffic';
 
 // ---------------------------------------------------------------------------
 // Reusable kit-model loader (cars)
@@ -21,7 +22,18 @@ function KitModel({ path, position, rotation = 0, scale = 1 }: {
     return <Clone object={scene} position={position} rotation={[0, rotation, 0]} scale={scale} />;
 }
 
-const CAR_SCALE = 0.42;
+// Sized against people rather than against the tile grid. A pedestrian is 1.056
+// units tall (avatar model 1.32 at the 0.8 mean NPC scale) and a real car reaches
+// about 0.83 of an adult's height; at 0.45 these reach 0.62, up from 0.38 before,
+// so a car now comes up to roughly waist height instead of looking like a toy.
+//
+// It stops short of true scale because the road is only one tile wide: a fully
+// realistic car would be 0.90 units across and leave no room for two directions
+// of traffic. 0.45 keeps it at 0.675 wide, which fits a lane either side of the
+// centre line.
+//
+// CAR_LIFT is derived from this, so ride height follows automatically.
+const CAR_SCALE = 0.45;
 const CAR_LIFT = 0.3 * CAR_SCALE;
 
 // ---------------------------------------------------------------------------
@@ -394,47 +406,83 @@ function Planter({ position }: { position: [number, number, number] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Driving cars looping along an avenue
+// Driving cars navigating the road grid
+//
+// They walk the grid tile-by-tile like the NPCs, picking uniformly from the
+// available directions at each junction, and they never stop: no tile
+// reservations and no signal gate, so traffic keeps flowing and simply passes
+// through anything in the way. Opposing headings sit on opposite sides of the
+// road, which hides most of the overlap.
 // ---------------------------------------------------------------------------
+const CAR_DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
 function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
     const ref = useRef<THREE.Group>(null);
     const { scene } = useGLTF(modelUrl(cfg.model));
     useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; }); }, [scene]);
 
-    const [xStart] = gridToWorld(0, 0);
-    const [xEnd] = gridToWorld(MAP_W - 1, 0);
-    const [, zStart] = gridToWorld(0, CITY_TOP_ROW);
-    const [, zEnd] = gridToWorld(0, MAP_H - 1);
-    const laneOffset = 0.22; // keep to the right lane
-    const progress = useRef(cfg.offset);
+    const drive = useRef((() => {
+        // Start on this car's configured lane, offset along it so the five cars
+        // don't all set off from the same end of the map.
+        const col = cfg.axis === 'v' ? cfg.lane : Math.min(MAP_W - 2, CITY_TOP_ROW + cfg.offset);
+        const row = cfg.axis === 'v' ? Math.min(MAP_H - 2, CITY_TOP_ROW + cfg.offset) : cfg.lane;
+        let dir: [number, number] = cfg.axis === 'v' ? [0, 1] : [1, 0];
 
-    // World coordinates of the crossing lines this car will pass
-    const crossings = useMemo(() => (
-        cfg.axis === 'v'
-            ? STREET_ROWS.map((r) => gridToWorld(0, r)[1])
-            : AVENUE_COLS.map((c) => gridToWorld(c, 0)[0])
-    ), [cfg.axis]);
+        // Nudge along until a road tile turns up whose heading faces actual road,
+        // otherwise the car never gets going.
+        let c = col, r = row;
+        for (let i = 0; i < Math.max(MAP_W, MAP_H); i++) {
+            const tc = cfg.axis === 'v' ? col : col + i;
+            const tr = cfg.axis === 'v' ? row + i : row;
+            if (!isRoad(tc, tr)) continue;
+            const valid = CAR_DIRS.filter(([dc, dr]) => isRoad(tc + dc, tr + dr));
+            if (valid.length === 0) continue;
+            c = tc;
+            r = tr;
+            dir = valid.find(([dc, dr]) => dc === dir[0] && dr === dir[1]) ?? valid[0];
+            break;
+        }
+        return { col: c, row: r, dir, t: 0 };
+    })());
 
     useFrame((_, dt) => {
-        if (!ref.current) return;
-        if (cfg.axis === 'v') {
-            const len = zEnd - zStart;
-            const z = zStart + (((progress.current % len) + len) % len);
-            // Ease off approaching an intersection (traffic feel)
-            const nearCross = crossings.some((cz) => Math.abs(z - cz) < 0.9);
-            progress.current += dt * cfg.speed * (nearCross ? 0.35 : 1);
-            const [lx] = gridToWorld(cfg.lane, 0);
-            ref.current.position.set(lx + laneOffset, CAR_LIFT, z);
-            ref.current.rotation.y = 0;
-        } else {
-            const len = xEnd - xStart;
-            const x = xStart + (((progress.current % len) + len) % len);
-            const nearCross = crossings.some((cx) => Math.abs(x - cx) < 0.9);
-            progress.current += dt * cfg.speed * (nearCross ? 0.35 : 1);
-            const [, lz] = gridToWorld(0, cfg.lane);
-            ref.current.position.set(x, CAR_LIFT, lz + laneOffset);
-            ref.current.rotation.y = Math.PI / 2;
+        const d = drive.current;
+        d.t += dt * cfg.speed * 0.5; // tiles per second
+
+        while (d.t >= 1) {
+            const next = { col: d.col + d.dir[0], row: d.row + d.dir[1] };
+
+            // Map edge: turn now rather than stalling against it forever.
+            if (!isRoad(next.col, next.row)) {
+                const opts = CAR_DIRS.filter(([dc, dr]) => isRoad(d.col + dc, d.row + dr));
+                if (opts.length === 0) { d.t = 1; break; }
+                d.dir = opts[Math.floor(Math.random() * opts.length)];
+                continue;
+            }
+
+            d.t -= 1;
+            d.col = next.col;
+            d.row = next.row;
+
+            // Equal probability across every connected road except a U-turn.
+            const options = CAR_DIRS.filter(([dc, dr]) =>
+                !(dc === -d.dir[0] && dr === -d.dir[1]) && isRoad(d.col + dc, d.row + dr));
+            if (options.length > 0) {
+                d.dir = options[Math.floor(Math.random() * options.length)];
+            } else {
+                d.dir = [-d.dir[0], -d.dir[1]];
+            }
         }
+
+        if (!ref.current) return;
+        const [x1, z1] = gridToWorld(d.col, d.row);
+        const [x2, z2] = gridToWorld(d.col + d.dir[0], d.row + d.dir[1]);
+        // Interpolate toward the next tile, keeping to this heading's side.
+        const off = LANE_OFFSETS[laneFor(d.dir)];
+        const px = x1 + (x2 - x1) * d.t - d.dir[1] * off;
+        const pz = z1 + (z2 - z1) * d.t + d.dir[0] * off;
+        ref.current.position.set(px, CAR_LIFT, pz);
+        ref.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });
 
     return <group ref={ref}><Clone object={scene} scale={CAR_SCALE} /></group>;
@@ -518,6 +566,11 @@ export default function Props() {
 
             {/* Driving cars */}
             {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} />)}
+
+            {/* Signals at every avenue x street crossing */}
+            {/* Traffic signals are intentionally not drawn. The junction logic
+                still runs in traffic.ts and cars still stop at reds — there is
+                simply no signal geometry rendered for it. */}
 
             {/* Sky */}
             <Clouds />

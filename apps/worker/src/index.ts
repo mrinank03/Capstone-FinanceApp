@@ -13,8 +13,10 @@ import { prisma } from '@fincraft/database';
 import { GAME_CONFIG } from '@fincraft/shared';
 import { createRNG, gbmStep, calculateMonthlyInterest, generateEvents } from '@fincraft/simulation';
 
-// Configuration
-const SIM_MINUTES_PER_DAY = parseInt(process.env.SIM_MINUTES_PER_DAY || '1440');
+// Configuration. The default matches REAL_MINUTES_PER_DAY in @fincraft/shared,
+// which is what the HUD clock counts down against — change one and change both or
+// the displayed payday will drift from the real one.
+const SIM_MINUTES_PER_DAY = parseInt(process.env.SIM_MINUTES_PER_DAY || '5');
 const TICK_INTERVAL_MS = SIM_MINUTES_PER_DAY * 60 * 1000; // Convert to milliseconds
 
 console.log('🚀 FinCraft Worker starting...');
@@ -64,27 +66,36 @@ async function processUserTick(userId: string): Promise<void> {
         });
     }
 
-    // Monthly processing (day 1 of month)
-    if (currentSimTime.getDate() === 1) {
-        // Credit monthly income
-        const income = user.gameState.monthlyIncome;
-        const newCash = user.gameState.cash + income;
+    // Daily wage. monthlyIncome stays the headline figure the shop and property
+    // rents are expressed in; this pays a thirtieth of it each in-game day so a
+    // payday arrives every 48 real minutes instead of every 24 real hours.
+    const dailyIncome = Math.round(user.gameState.monthlyIncome / 30);
+    // Tracks the balance as this tick credits things, so each transaction row
+    // records a balanceAfter that matches what actually happened.
+    let runningCash = user.gameState.cash;
+
+    if (dailyIncome > 0) {
+        runningCash += dailyIncome;
 
         await prisma.transaction.create({
             data: {
                 userId,
                 type: 'income',
-                amount: income,
-                balanceAfter: newCash,
-                description: 'Monthly income',
+                amount: dailyIncome,
+                balanceAfter: runningCash,
+                description: 'Daily income',
             },
         });
 
         await prisma.gameState.update({
             where: { userId },
-            data: { cash: newCash },
+            data: { cash: runningCash },
         });
+    }
 
+    // Monthly processing (day 1 of month) — interest and anything else that only
+    // makes sense on a monthly cadence.
+    if (currentSimTime.getDate() === 1) {
         // Process FD interest
         const fds = await prisma.investment.findMany({
             where: {
@@ -107,7 +118,7 @@ async function processUserTick(userId: string): Promise<void> {
                         userId,
                         type: 'interest',
                         amount: interest,
-                        balanceAfter: newCash + totalInterest,
+                        balanceAfter: runningCash + totalInterest,
                         description: `Interest from ${fd.asset.name}`,
                         assetId: fd.asset.id,
                         investmentId: fd.id,
@@ -125,6 +136,7 @@ async function processUserTick(userId: string): Promise<void> {
         }
 
         if (totalInterest > 0) {
+            runningCash += totalInterest;
             await prisma.gameState.update({
                 where: { userId },
                 data: { cash: { increment: totalInterest } },
@@ -273,10 +285,19 @@ async function main(): Promise<void> {
     // Run initial tick
     await runTick();
 
-    // Schedule regular ticks
-    setInterval(runTick, TICK_INTERVAL_MS);
+    // Align ticks to wall-clock day boundaries rather than to worker start time.
+    // The HUD counts down to those same boundaries (msUntilNextDay in
+    // @fincraft/shared), so anchoring here is what makes the displayed payday the
+    // real one — a plain setInterval from startup would drift by however long the
+    // worker happened to boot after them.
+    const msToBoundary = TICK_INTERVAL_MS - (Date.now() % TICK_INTERVAL_MS);
+    setTimeout(() => {
+        runTick().catch(console.error);
+        setInterval(runTick, TICK_INTERVAL_MS);
+    }, msToBoundary);
 
-    console.log(`📅 Scheduled ticks every ${SIM_MINUTES_PER_DAY} minutes`);
+    console.log(`📅 Ticking every ${SIM_MINUTES_PER_DAY} minutes, aligned to wall clock`);
+    console.log(`⏭️  First aligned tick in ${Math.round(msToBoundary / 1000)}s`);
 }
 
 // Handle shutdown

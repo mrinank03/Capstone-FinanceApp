@@ -2,9 +2,14 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROAD_CONFIG, isRoad, gridToWorld } from './config';
+import { laneFor, LANE_OFFSETS } from './traffic';
 
 // Lightweight pedestrians that wander the road network tile-by-tile.
-// Purely decorative: no interaction, no collision with the player.
+//
+// They pass through each other and through traffic, and never stop: an agent that
+// waits for a tile to clear can end up waiting forever, and a frozen crowd looks
+// far worse than an occasional overlap. Opposing headings still sit on opposite
+// sides of the road, so most passing goes unnoticed.
 
 const NPC_COUNT = 16;
 
@@ -31,14 +36,30 @@ function NPC({ index }: { index: number }) {
         skin: SKINS[Math.floor(rand(index * 4 + 3) * SKINS.length)],
         hair: HAIRS[Math.floor(rand(index * 4 + 4) * HAIRS.length)],
         speed: 0.55 + rand(index * 4 + 5) * 0.5,           // tiles per second
-        lateral: (rand(index * 4 + 6) - 0.5) * 0.5,        // sidewalk-ish offset
-        scale: 0.72 + rand(index * 4 + 7) * 0.16,
+        // 0.536-0.655, averaging 0.596. Sized against the cars rather than the
+        // tile grid: the avatar model is 1.32 tall at scale 1, so this puts a
+        // pedestrian at 0.786 units against a 0.652-tall car — the 0.83 height
+        // ratio a real person has beside a real car. The previous 0.72-0.88 made
+        // people tower over the traffic at a ratio of 0.62.
+        scale: 0.536 + rand(index * 4 + 7) * 0.119,
     }), [index]);
 
     // Mutable walk state (not React state — updated every frame)
     const walk = useRef((() => {
-        const tile = ROAD_CONFIG[Math.floor(rand(index * 9 + 8) * ROAD_CONFIG.length)];
-        const dir = DIRS[Math.floor(rand(index * 9 + 9) * DIRS.length)];
+        // Spread the starting tiles out across the network.
+        const start = Math.floor(rand(index * 9 + 8) * ROAD_CONFIG.length);
+        let tile = ROAD_CONFIG[start];
+        let dir: [number, number] = [0, 1];
+        for (let i = 0; i < ROAD_CONFIG.length; i++) {
+            const cand = ROAD_CONFIG[(start + i) % ROAD_CONFIG.length];
+            const valid = DIRS.filter(([dc, dr]) => isRoad(cand.col + dc, cand.row + dr));
+            if (valid.length === 0) continue;
+            // The heading has to face actual road or the agent can never take its
+            // first step and sits frozen forever.
+            tile = cand;
+            dir = valid[index % valid.length];
+            break;
+        }
         return { col: tile.col, row: tile.row, dir, t: rand(index * 9 + 10) };
     })());
 
@@ -47,20 +68,28 @@ function NPC({ index }: { index: number }) {
         w.t += dt * look.speed;
 
         while (w.t >= 1) {
+            const next = { col: w.col + w.dir[0], row: w.row + w.dir[1] };
+
+            // Facing something that isn't road (map edge): turn now rather than
+            // stalling against it forever.
+            if (!isRoad(next.col, next.row)) {
+                const open = DIRS.filter(([dc, dr]) => isRoad(w.col + dc, w.row + dr));
+                if (open.length === 0) { w.t = 1; break; }
+                w.dir = open[Math.floor(Math.random() * open.length)];
+                continue;
+            }
+
             w.t -= 1;
-            // Arrive at next tile
-            w.col += w.dir[0];
-            w.row += w.dir[1];
-            // Choose the next direction: keep straight if possible, otherwise
-            // turn onto any connected road; never reverse unless dead end.
+            w.col = next.col;
+            w.row = next.row;
+
+            // Pick the next heading with equal probability across every road
+            // that isn't a reversal. Previously straight-on carried a 65% bias,
+            // which made the crowd flow in lanes instead of milling about.
             const options = DIRS.filter(([dc, dr]) =>
                 !(dc === -w.dir[0] && dr === -w.dir[1]) && isRoad(w.col + dc, w.row + dr));
             if (options.length > 0) {
-                const straight = options.find(([dc, dr]) => dc === w.dir[0] && dr === w.dir[1]);
-                const turnRoll = Math.random();
-                w.dir = straight && turnRoll < 0.65
-                    ? straight
-                    : options[Math.floor(Math.random() * options.length)];
+                w.dir = options[Math.floor(Math.random() * options.length)];
             } else {
                 w.dir = [-w.dir[0], -w.dir[1]]; // dead end — turn around
             }
@@ -69,9 +98,11 @@ function NPC({ index }: { index: number }) {
         if (!groupRef.current) return;
         const [x1, z1] = gridToWorld(w.col, w.row);
         const [x2, z2] = gridToWorld(w.col + w.dir[0], w.row + w.dir[1]);
-        // Lateral offset perpendicular to travel direction (sidewalk feel)
-        const px = x1 + (x2 - x1) * w.t - w.dir[1] * look.lateral;
-        const pz = z1 + (z2 - z1) * w.t + w.dir[0] * look.lateral;
+        // Offset perpendicular to travel, so the two directions walk on opposite
+        // sides of the road.
+        const off = LANE_OFFSETS[laneFor(w.dir)];
+        const px = x1 + (x2 - x1) * w.t - w.dir[1] * off;
+        const pz = z1 + (z2 - z1) * w.t + w.dir[0] * off;
         groupRef.current.position.set(px, Math.abs(Math.sin((w.t + index) * Math.PI * 4)) * 0.04, pz);
         groupRef.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });

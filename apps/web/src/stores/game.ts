@@ -8,6 +8,7 @@ import { api } from '../services/api';
 interface GameState {
     simTime: string;
     cash: number;
+    gems: number;
     netWorth: number;
     monthlyIncome: number;
     xp: number;

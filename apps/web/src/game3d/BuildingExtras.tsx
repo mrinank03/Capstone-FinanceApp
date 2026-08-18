@@ -230,24 +230,16 @@ function GradCap({ size }: { size: BuildingSize }) {
     );
 }
 
-// --- Houses: fenced yard + driveway ----------------------------------------------
+// --- Houses: driveway ------------------------------------------------------------
+// The fence ring that used to enclose each yard is gone. Once buildings scaled up
+// the posts sat well out from the walls and read as loose brown clutter dotted
+// around the grass rather than as a boundary. The driveway stays, since it reads
+// clearly at any building size.
 function Yard({ size }: { size: BuildingSize }) {
-    const { scene: fence } = useGLTF(modelUrl('houses/fence-low.glb'));
     const { scene: driveway } = useGLTF(modelUrl('houses/driveway-short.glb'));
     const half = Math.max(size.w, size.d) / 2 + 0.55;
-    const segs: { pos: [number, number, number]; rot: number }[] = [];
-    const count = Math.ceil(half * 2);
-    for (let i = 0; i < count; i++) {
-        const off = -half + (i + 0.5) * ((half * 2) / count);
-        segs.push({ pos: [off, 0, -half], rot: 0 });                 // back
-        segs.push({ pos: [-half, 0, off], rot: Math.PI / 2 });       // left
-        segs.push({ pos: [half, 0, off], rot: Math.PI / 2 });        // right
-    }
     return (
         <group>
-            {segs.map((s, i) => (
-                <Clone key={i} object={fence} position={s.pos} rotation={[0, s.rot, 0]} scale={1.1} />
-            ))}
             <Clone object={driveway} position={[size.w * 0.28, 0.004, half + 0.1]} scale={[1.1, 1, 1.4]} />
         </group>
     );
