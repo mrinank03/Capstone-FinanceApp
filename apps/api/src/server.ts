@@ -26,6 +26,7 @@ import feedbackRoutes from './routes/feedback';
 import eventsRoutes from './routes/events';
 import simRoutes from './routes/simulation';
 import learnRoutes from './routes/learn';
+import achievementRoutes from './routes/achievements';
 
 // Middleware
 import { errorHandler } from './middleware/error-handler';
@@ -106,6 +107,7 @@ app.use('/api/feedback', feedbackRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/sim', simRoutes);
 app.use('/api/learn', learnRoutes);
+app.use('/api/achievements', achievementRoutes);
 
 // ===========================================
 // ERROR HANDLING

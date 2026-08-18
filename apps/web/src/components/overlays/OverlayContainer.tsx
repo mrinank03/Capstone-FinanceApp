@@ -19,6 +19,7 @@ const HouseOverlay = lazy(() => import('./HouseOverlay'));
 const BusinessCenterOverlay = lazy(() => import('./BusinessCenterOverlay'));
 const DealershipOverlay = lazy(() => import('./DealershipOverlay'));
 const PortfolioOverlay = lazy(() => import('./PortfolioOverlay'));
+const AchievementsOverlay = lazy(() => import('./AchievementsOverlay'));
 
 const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<{ onClose: () => void }>>> = {
     job_center: JobCenterOverlay,
@@ -31,6 +32,7 @@ const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<
     business: BusinessCenterOverlay,
     dealership: DealershipOverlay,
     portfolio: PortfolioOverlay,
+    achievements: AchievementsOverlay,
 };
 
 const OVERLAY_TITLES: Record<string, string> = {
@@ -44,6 +46,7 @@ const OVERLAY_TITLES: Record<string, string> = {
     business: '🏢 Business Center',
     dealership: '🚗 Car Dealership',
     portfolio: '💼 Your Holdings',
+    achievements: '🏆 Achievements',
 };
 
 export default function OverlayContainer() {

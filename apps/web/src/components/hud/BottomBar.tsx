@@ -34,7 +34,7 @@ const ITEMS: BottomBarItem[] = [
     { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
     { id: 'bank', icon: Landmark, label: 'Bank', overlayId: 'bank', buildingId: 'bank' },
     { id: 'business', icon: Building2, label: 'Business', overlayId: 'business', buildingId: 'business' },
-    { id: 'achievements', icon: Trophy, label: 'Achievements' },
+    { id: 'achievements', icon: Trophy, label: 'Achievements', overlayId: 'achievements' },
 ];
 
 export default function BottomBar() {

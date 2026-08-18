@@ -106,7 +106,9 @@ export default function GameHUD() {
                     <div className="w-px h-6 bg-slate-600" />
                     <div className="flex items-center gap-1.5">
                         <Gem className="w-5 h-5 text-cyan-300" />
-                        <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">350</span>
+                        <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">
+                            {gameState.gems ?? 0}
+                        </span>
                         <button
                             onClick={() => openOverlay('shop')}
                             title="Get more"
