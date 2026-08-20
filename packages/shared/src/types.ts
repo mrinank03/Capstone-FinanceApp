@@ -10,7 +10,7 @@ export type RiskLevel = 'low' | 'medium' | 'high';
 
 export type EventSeverity = 'minor' | 'moderate' | 'major' | 'catastrophic';
 
-export type AssetCategory = 'stock' | 'fd' | 'commodity' | 'crypto' | 'bond' | 'mutual_fund';
+export type AssetCategory = 'stock' | 'fd' | 'commodity' | 'crypto' | 'bond' | 'mutual_fund' | 'index_fund';
 
 export type MarketSentiment = 'strong_bull' | 'bull' | 'neutral' | 'bear' | 'strong_bear';
 
@@ -72,6 +72,8 @@ export interface GameStateResponse {
 
 export interface PortfolioHolding {
     assetId: string;
+    /** Needed to act on a specific position, e.g. closing one fixed deposit. */
+    investmentId?: string;
     symbol: string;
     name: string;
     category: AssetCategory;
@@ -99,6 +101,8 @@ export interface PortfolioResponse {
     totalFDValue: number;
     totalValue: number;
     diversificationScore: number;
+    /** Value held in each asset category, for the allocation view at Level 7. */
+    byCategory?: { category: AssetCategory; value: number; share: number }[];
 }
 
 // ===========================================

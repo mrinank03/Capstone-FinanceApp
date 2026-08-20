@@ -40,32 +40,14 @@ router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
     for (const inv of investments) {
         const asset = inv.asset;
 
-        if (asset.category === 'stock' && inv.quantity > 0) {
-            const currentValue = Math.round(inv.quantity * asset.currentPrice);
-            const avgValue = Math.round(inv.quantity * inv.avgPrice);
-            const profitLoss = currentValue - avgValue;
-            const profitLossPercent = avgValue > 0 ? (profitLoss / avgValue) * 100 : 0;
+        // Fixed deposits are a position rather than a quantity of something, so
+        // they are valued from principal and carry their own fields.
+        if (asset.category === 'fd') {
+            if (!inv.principal || inv.principal <= 0) continue;
 
             holdings.push({
                 assetId: asset.id,
-                symbol: asset.symbol,
-                name: asset.name,
-                category: 'stock',
-                quantity: inv.quantity,
-                avgPrice: inv.avgPrice,
-                currentPrice: asset.currentPrice,
-                currentValue,
-                profitLoss,
-                profitLossPercent,
-                riskLevel: asset.riskLevel as 'low' | 'medium' | 'high',
-            });
-
-            totalStockValue += currentValue;
-        } else if (asset.category === 'fd' && inv.principal && inv.principal > 0) {
-            // For FDs, current value is principal + accrued interest
-            // Simplified: just show principal for now
-            holdings.push({
-                assetId: asset.id,
+                investmentId: inv.id,
                 symbol: asset.symbol,
                 name: asset.name,
                 category: 'fd',
@@ -73,7 +55,7 @@ router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
                 avgPrice: inv.principal,
                 currentPrice: inv.principal,
                 currentValue: inv.principal,
-                profitLoss: 0, // Interest shown separately
+                profitLoss: 0, // interest compounds into the principal
                 profitLossPercent: 0,
                 riskLevel: 'low',
                 principal: inv.principal,
@@ -83,20 +65,63 @@ router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
             });
 
             totalFDValue += inv.principal;
+            continue;
         }
+
+        // Everything else is priced. This used to check only for 'stock', which
+        // meant index funds, commodities, bonds, crypto and mutual funds were
+        // bought successfully and then never appeared in the portfolio at all.
+        if (inv.quantity <= 0) continue;
+
+        const currentValue = Math.round(inv.quantity * asset.currentPrice);
+        const avgValue = Math.round(inv.quantity * inv.avgPrice);
+        const profitLoss = currentValue - avgValue;
+
+        holdings.push({
+            assetId: asset.id,
+            investmentId: inv.id,
+            symbol: asset.symbol,
+            name: asset.name,
+            category: asset.category as PortfolioHolding['category'],
+            quantity: inv.quantity,
+            avgPrice: inv.avgPrice,
+            currentPrice: asset.currentPrice,
+            currentValue,
+            profitLoss,
+            profitLossPercent: avgValue > 0 ? (profitLoss / avgValue) * 100 : 0,
+            riskLevel: asset.riskLevel as 'low' | 'medium' | 'high',
+            managementFee: asset.managementFee ?? undefined,
+        });
+
+        totalStockValue += currentValue;
     }
 
     const totalValue = totalStockValue + totalFDValue;
 
-    // Calculate diversification score (1 - max share)
-    let diversificationScore = 1;
-    if (totalValue > 0) {
-        const maxValue = Math.max(...holdings.map(h => h.currentValue));
-        diversificationScore = 1 - (maxValue / totalValue);
+    // Diversification is measured across asset *categories*, not holdings. Four
+    // equities in the same industry is four holdings and one bet, and scoring it
+    // as diversified would teach exactly the wrong thing.
+    const categoryTotals = new Map<string, number>();
+    for (const holding of holdings) {
+        categoryTotals.set(holding.category, (categoryTotals.get(holding.category) ?? 0) + holding.currentValue);
+    }
+
+    const byCategory = [...categoryTotals.entries()]
+        .map(([category, value]) => ({
+            category: category as PortfolioHolding['category'],
+            value,
+            share: totalValue > 0 ? value / totalValue : 0,
+        }))
+        .sort((a, b) => b.value - a.value);
+
+    let diversificationScore = 0;
+    if (totalValue > 0 && byCategory.length > 0) {
+        diversificationScore = 1 - byCategory[0].share;
     }
 
     const response: PortfolioResponse = {
         holdings,
+        byCategory,
         totalStockValue,
         totalFDValue,
         totalValue,

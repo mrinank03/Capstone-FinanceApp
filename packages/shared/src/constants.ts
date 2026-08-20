@@ -234,6 +234,15 @@ export const STOCKS = [
 
 export const GOLD_ASSETS = [
     {
+        symbol: 'OIL',
+        name: 'Crude Oil',
+        initialPrice: 7800,
+        drift: 0.03,
+        volatility: 0.34,
+        riskLevel: 'high' as const,
+        description: 'Moves on events nobody can forecast. Produces no profit of its own.',
+    },
+    {
         symbol: 'GOLD',
         name: 'Physical Gold',
         description: 'Pure gold bullion - a traditional store of value and hedge against inflation.',
@@ -383,6 +392,47 @@ export const MUTUAL_FUND_ASSETS = [
 // ===========================================
 // FIXED DEPOSIT OPTIONS
 // ===========================================
+
+// ===========================================
+// INDEX FUNDS (Level 5 — the first thing a player should buy)
+// ===========================================
+
+// An index fund is one purchase spread across a whole market, so its drift sits
+// near the market average and its volatility well below any single company in
+// STOCKS. That contrast is the Level 5 lesson, and it only lands if the numbers
+// actually reflect it.
+export const INDEX_FUND_ASSETS = [
+    {
+        symbol: 'CITY500',
+        name: 'City 500 Index Fund',
+        initialPrice: 12000,
+        drift: 0.09,
+        volatility: 0.15,
+        riskLevel: 'medium' as const,
+        managementFee: 0.001,
+        description: 'Every large company in the city, in one holding. Boring by design.',
+    },
+    {
+        symbol: 'GLOBIX',
+        name: 'Global Index Fund',
+        initialPrice: 9500,
+        drift: 0.08,
+        volatility: 0.14,
+        riskLevel: 'medium' as const,
+        managementFee: 0.0015,
+        description: 'Spread across many markets, so no single economy decides your year.',
+    },
+    {
+        symbol: 'SMLCAP',
+        name: 'Small Company Index',
+        initialPrice: 6800,
+        drift: 0.11,
+        volatility: 0.24,
+        riskLevel: 'high' as const,
+        managementFee: 0.002,
+        description: 'Smaller companies. More room to grow, and a much bumpier ride.',
+    },
+] as const;
 
 export const FD_OPTIONS = [
     {

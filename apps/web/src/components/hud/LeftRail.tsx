@@ -1,22 +1,27 @@
 /**
- * Left rail — vertical quick-access buttons:
- * Tasks, Holdings, Quiz, Advice, Daily Reward, Settings.
+ * Left rail — vertical quick-access buttons.
+ *
+ * Every entry is gated by the curriculum level that unlocks its panel, and a
+ * locked button still opens: OverlayContainer draws a screen explaining which
+ * level opens it. A button that does nothing reads as broken, and seeing what is
+ * coming is part of the progression.
  */
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    ClipboardList, Briefcase, GraduationCap, Compass, CalendarDays, Settings, LogOut,
+    ClipboardList, Briefcase, GraduationCap, Compass, Target, Landmark, Repeat,
+    Settings, LogOut, Lock,
 } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
+import { useProgressionStore, overlayMinLevel } from '../../stores/progression';
 import { useAuthStore } from '../../stores/auth';
 
 interface RailItem {
     id: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-    overlayId?: string;
-    soon?: boolean;
+    overlayId: string;
 }
 
 const ITEMS: RailItem[] = [
@@ -27,11 +32,17 @@ const ITEMS: RailItem[] = [
     // borrowed from a generic RPG rail and never matched what they actually do.
     { id: 'quiz',      label: 'Quiz',         icon: GraduationCap, overlayId: 'quiz' },
     { id: 'advice',    label: 'Advice',       icon: Compass,       overlayId: 'advisor' },
-    { id: 'daily',     label: 'Daily Reward', icon: CalendarDays,  soon: true },
+    // Daily Reward was a "coming soon" button with nothing behind it — no panel,
+    // no route, no model. Side quests are the optional-content slot the level
+    // design actually calls for, so the rail points at those instead.
+    { id: 'quests',    label: 'Side Quests',  icon: Target,        overlayId: 'side_quest' },
+    { id: 'loans',     label: 'Loans',        icon: Landmark,      overlayId: 'loans' },
+    { id: 'sip',       label: 'SIP',          icon: Repeat,        overlayId: 'sip' },
 ];
 
 export default function LeftRail() {
     const { openOverlay, activeOverlay } = useOverlayStore();
+    const financeLevel = useProgressionStore((s) => s.progression?.financeLevel ?? 0);
     const { logout } = useAuthStore();
     const navigate = useNavigate();
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -43,29 +54,33 @@ export default function LeftRail() {
 
     return (
         <div className="absolute left-3 top-24 z-20 pointer-events-none flex flex-col gap-2">
-            {ITEMS.map((item) => (
-                <button
-                    key={item.id}
-                    onClick={() => item.overlayId && openOverlay(item.overlayId)}
-                    disabled={item.soon}
-                    title={item.soon ? 'Coming soon' : item.label}
-                    className={`pointer-events-auto relative w-14 py-2 rounded-xl border shadow-lg flex flex-col items-center gap-0.5 transition-all cursor-pointer ${
-                        activeOverlay === item.overlayId
-                            ? 'bg-primary-500/40 border-primary-400/60 text-white'
-                            : item.soon
-                            ? 'bg-slate-900/70 border-slate-700/50 text-slate-500 cursor-not-allowed'
-                            : 'bg-slate-900/85 border-slate-600/40 text-slate-300 hover:text-white hover:bg-slate-800/95 hover:scale-105'
-                    } backdrop-blur-md`}
-                >
-                    <item.icon className="w-5 h-5" />
-                    <span className="text-[8.5px] font-bold leading-tight text-center px-0.5">{item.label}</span>
-                    {item.soon && (
-                        <span className="absolute -top-1.5 -right-1.5 text-[7px] font-bold bg-amber-500 text-white rounded-full px-1 py-0.5 shadow">
-                            SOON
-                        </span>
-                    )}
-                </button>
-            ))}
+            {ITEMS.map((item) => {
+                const required = overlayMinLevel(item.overlayId);
+                const locked = required > financeLevel;
+                return (
+                    <button
+                        key={item.id}
+                        onClick={() => openOverlay(item.overlayId)}
+                        title={locked ? `Unlocks at Level ${required}` : item.label}
+                        className={`pointer-events-auto relative w-14 py-2 rounded-xl border shadow-lg flex flex-col items-center gap-0.5 transition-all cursor-pointer backdrop-blur-md ${
+                            activeOverlay === item.overlayId
+                                ? 'bg-primary-500/40 border-primary-400/60 text-white'
+                                : locked
+                                ? 'bg-slate-900/70 border-slate-700/50 text-slate-500 hover:text-slate-300'
+                                : 'bg-slate-900/85 border-slate-600/40 text-slate-300 hover:text-white hover:bg-slate-800/95 hover:scale-105'
+                        }`}
+                    >
+                        <item.icon className="w-5 h-5" />
+                        <span className="text-[8.5px] font-bold leading-tight text-center px-0.5">{item.label}</span>
+                        {locked && (
+                            <span className="absolute -top-1.5 -right-1.5 flex items-center gap-0.5 text-[7px] font-bold bg-slate-700 text-slate-300 rounded-full px-1 py-0.5 shadow border border-slate-600">
+                                <Lock className="w-2 h-2" />
+                                {required}
+                            </span>
+                        )}
+                    </button>
+                );
+            })}
 
             {/* Settings + popover */}
             <div className="relative pointer-events-auto">

@@ -5,7 +5,18 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@fincraft/database';
-import { STOCKS, FD_OPTIONS, EVENTS, SHOP_ITEMS } from '@fincraft/shared';
+import {
+    STOCKS,
+    FD_OPTIONS,
+    EVENTS,
+    SHOP_ITEMS,
+    INDEX_FUND_ASSETS,
+    GOLD_ASSETS,
+    CRYPTO_ASSETS,
+    BOND_ASSETS,
+    MUTUAL_FUND_ASSETS,
+    ASSET_CATEGORY_MIN_LEVEL,
+} from '@fincraft/shared';
 import { createRNG, gbmStep, calculateMonthlyInterest, generateEvents } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate } from '../middleware/auth';
@@ -209,6 +220,7 @@ router.post('/seed', asyncHandler(async (req, res) => {
                     volatility: stock.volatility,
                     riskLevel: stock.riskLevel,
                     description: stock.description,
+                    unlockLevel: ASSET_CATEGORY_MIN_LEVEL.stock,
                 },
             });
         } else {
@@ -222,8 +234,48 @@ router.post('/seed', asyncHandler(async (req, res) => {
                     volatility: stock.volatility,
                     riskLevel: stock.riskLevel,
                     description: stock.description,
+                    unlockLevel: ASSET_CATEGORY_MIN_LEVEL.stock,
                 },
             });
+        }
+    }
+
+    // Seed everything that is not a stock or a deposit.
+    //
+    // These groups existed in the constants but were never written to the
+    // database, so levels 5 to 7 had nothing to trade: the market showed only
+    // equities, and the "buy an index fund" and "buy a commodity" objectives
+    // could not be completed at all.
+    const tradeableGroups: { category: string; assets: readonly any[] }[] = [
+        { category: 'index_fund', assets: INDEX_FUND_ASSETS },
+        { category: 'commodity', assets: GOLD_ASSETS },
+        { category: 'crypto', assets: CRYPTO_ASSETS },
+        { category: 'bond', assets: BOND_ASSETS },
+        { category: 'mutual_fund', assets: MUTUAL_FUND_ASSETS },
+    ];
+
+    for (const group of tradeableGroups) {
+        for (const asset of group.assets) {
+            const payload = {
+                name: asset.name,
+                category: group.category,
+                currentPrice: asset.initialPrice,
+                drift: asset.drift,
+                volatility: asset.volatility,
+                riskLevel: asset.riskLevel,
+                description: asset.description,
+                managementFee: asset.managementFee ?? null,
+                // Kept in step with the curriculum so the market list and the
+                // trade endpoint agree about what is locked.
+                unlockLevel: ASSET_CATEGORY_MIN_LEVEL[group.category] ?? 1,
+            };
+
+            const existing = await prisma.asset.findFirst({ where: { symbol: asset.symbol } });
+            if (existing) {
+                await prisma.asset.update({ where: { id: existing.id }, data: payload });
+            } else {
+                await prisma.asset.create({ data: { symbol: asset.symbol, ...payload } });
+            }
         }
     }
 
@@ -240,6 +292,7 @@ router.post('/seed', asyncHandler(async (req, res) => {
                     apy: fd.apy,
                     minTerm: fd.termMonths,
                     riskLevel: fd.riskLevel,
+                    unlockLevel: ASSET_CATEGORY_MIN_LEVEL.fd,
                 },
             });
         } else {
@@ -252,6 +305,7 @@ router.post('/seed', asyncHandler(async (req, res) => {
                     apy: fd.apy,
                     minTerm: fd.termMonths,
                     riskLevel: fd.riskLevel,
+                    unlockLevel: ASSET_CATEGORY_MIN_LEVEL.fd,
                 },
             });
         }

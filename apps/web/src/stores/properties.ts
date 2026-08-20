@@ -2,11 +2,13 @@
  * Owned property, and where each one stands in the city.
  *
  * Buying property used to be invisible in the world — the money left your balance
- * and a number went up. Each purchase now claims one of the decorative houses, so
+ * and a number went up. Each purchase claims one of the decorative houses, so
  * the city visibly fills in with things you own.
  *
- * Slots are assigned by purchase order against a fixed list, so a given property
- * keeps its building across reloads rather than hopping around the map.
+ * Slots come from the server now rather than from client-side purchase order.
+ * Property became server-side when rent turned into taxable income, and the slot
+ * has to travel with it: two devices working out the ordering independently
+ * would put the same house in different places.
  */
 
 import { create } from 'zustand';
@@ -18,6 +20,11 @@ export interface OwnedProperty {
     description: string;
     passiveIncome: number | null;
     unlockedAt: string;
+    /** Index into PROPERTY_SLOT_IDS. */
+    slot: number;
+    isPrimary: boolean;
+    isRented: boolean;
+    currentValue: number;
 }
 
 /**
@@ -41,14 +48,23 @@ export const usePropertyStore = create<PropertyState>((set) => ({
 
     refresh: async () => {
         try {
-            const res = await api.get('/api/shop/inventory');
-            const all = res.data?.data ?? res.data ?? [];
-            const owned: OwnedProperty[] = all
-                .filter((i: any) => i.category === 'property')
-                // Oldest first, so the earliest purchase keeps the first slot even
-                // after buying more.
-                .sort((a: any, b: any) =>
-                    new Date(a.unlockedAt).getTime() - new Date(b.unlockedAt).getTime());
+            const res = await api.get('/api/property');
+            const all = res.data?.data ?? [];
+            const owned: OwnedProperty[] = all.map((p: any, index: number) => ({
+                id: p.id,
+                name: p.name,
+                description: p.isPrimary
+                    ? 'Your home'
+                    : p.isRented
+                    ? `Let out for ${(p.monthlyRent / 100).toFixed(0)} a month`
+                    : 'Owned, currently empty',
+                passiveIncome: p.isRented ? p.monthlyRent : null,
+                unlockedAt: p.purchasedAt,
+                slot: typeof p.slot === 'number' ? p.slot : index,
+                isPrimary: Boolean(p.isPrimary),
+                isRented: Boolean(p.isRented),
+                currentValue: p.currentValue ?? 0,
+            }));
             set({ owned, loaded: true });
         } catch {
             set({ loaded: true });
@@ -63,5 +79,5 @@ export function propertyForBuilding(
 ): OwnedProperty | null {
     const slot = PROPERTY_SLOT_IDS.indexOf(buildingId);
     if (slot === -1) return null;
-    return owned[slot] ?? null;
+    return owned.find((p) => p.slot === slot) ?? null;
 }
