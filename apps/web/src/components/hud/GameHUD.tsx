@@ -13,7 +13,7 @@ import { useCustomizationStore } from '../../stores/customization';
 import { GAME_EVENTS, dispatchGameEvent, type GameStateUpdateDetail } from '../../game3d/events';
 import CoinCounter from './CoinCounter';
 
-const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
+const panel = 'pointer-events-auto bg-slate-900 rounded-2xl border border-slate-600/40 shadow-xl';
 
 // Little Roblox-ish face on the player's shirt colour
 function AvatarFace({ color }: { color: string }) {
@@ -109,7 +109,9 @@ export default function GameHUD() {
                     <div className="w-px h-6 bg-slate-600" />
                     <div className="flex items-center gap-1.5">
                         <Gem className="w-5 h-5 text-cyan-300" />
-                        <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">350</span>
+                        <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">
+                            {gameState.gems ?? 0}
+                        </span>
                         <button
                             onClick={() => openOverlay('iap')}
                             title="Get more"

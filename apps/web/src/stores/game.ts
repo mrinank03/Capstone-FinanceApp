@@ -8,14 +8,23 @@ import { api } from '../services/api';
 interface GameState {
     simTime: string;
     cash: number;
+    gems: number;
     netWorth: number;
     monthlyIncome: number;
     xp: number;
+    /** XP level, 1-10. Not the curriculum level — see the progression store. */
     level: number;
     hearts: number;
     quizStreak: number;
     activeDays: number;
-    createdAt: string;
+    /** Curriculum level 0-7, mirrored here so the HUD can read it in one place. */
+    financeLevel: number;
+    savings: number;
+    interestEarned: number;
+    creditCardBalance: number;
+    monthlyExpenses: number;
+    /** In-game days elapsed, shown instead of a wall clock. */
+    simDay: number;
 }
 
 interface GameStore {

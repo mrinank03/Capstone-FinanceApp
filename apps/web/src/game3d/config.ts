@@ -111,9 +111,18 @@ export interface BuildingConfig {
     extra?: 'portico' | 'ticker' | 'awning' | 'showroom' | 'antenna' | 'gradcap' | 'yard'; // identity landmark
 }
 
-const B = 1.4;   // default commercial scale
-const T = 1.3;   // skyscraper scale
-const H = 1.5;   // house scale
+// Sized to fill each block without ever reaching a road tile — a building whose
+// mesh swallows the road beside it traps the player inside it, since collision
+// only ever permits a step onto walkable ground.
+//
+// Measured clearances: the houses are the tight case at 2 tiles from the nearest
+// road (so a half-footprint up to 1.5), everything else has 3 tiles (up to 2.5).
+// At 2.2 the houses reach 1.43 of their 1.5 allowance, which is as large as the
+// plots permit. An earlier 2.6 overflowed by a wide margin and did trap the
+// player; 1.3 was then over-corrected, leaving buildings marooned in their lots.
+const B = 2.2;   // default commercial scale
+const T = 2.2;   // skyscraper scale
+const H = 2.2;   // house scale
 
 export const BUILDING_CONFIG: BuildingConfig[] = [
     // ---- Interactive (9) ----
@@ -344,6 +353,12 @@ const LAND_SET: Set<string> = (() => {
 // -----------------------------------------------------------------------------
 export function isWalkable(col: number, row: number): boolean {
     if (col < 0 || col >= MAP_W || row < 0 || row >= MAP_H) return false;
+    // The bridge north to the lighthouse island stays in ROAD_CONFIG so Road3D
+    // still draws it — the island reads as real scenery rather than floating
+    // unconnected — but it is deliberately not walkable, so the island is
+    // look-but-don't-visit. Checked before isRoad, which would otherwise
+    // happily accept those tiles.
+    if (isBridge(col, row)) return false;
     // Player is restricted to the road / path network only.
     return isRoad(col, row);
 }
@@ -358,6 +373,9 @@ export function nearestRoadTile(col: number, row: number): [number, number] {
     let best: [number, number] = [col, row];
     let bestDist = Infinity;
     for (const t of ROAD_CONFIG) {
+        // Skip the lighthouse bridge: it is drawn but not walkable, so teleport
+        // must never strand the player on a tile they cannot walk off.
+        if (!isWalkable(t.col, t.row)) continue;
         const d = Math.abs(t.col - col) + Math.abs(t.row - row);
         if (d < bestDist) { bestDist = d; best = [t.col, t.row]; }
     }
@@ -380,15 +398,40 @@ export const GREENERY_CONFIG: TreeSpot[] = (() => {
     }
     for (const p of PROPS_CONFIG) occupied.add(`${p.col},${p.row}`);
 
+    // Greenery belongs to the residential blocks only. Scattering trees over
+    // every spare tile made the commercial core read as parkland with offices
+    // dropped into it; keeping them to the houses gives the city an actual
+    // downtown-versus-suburbs distinction. Residential is identified by the
+    // model path, which is how the kit separates houses from everything else.
+    const RESIDENTIAL_RADIUS = 2;
+    const nearHome = new Set<string>();
+    for (const b of BUILDING_CONFIG) {
+        if (!b.model.startsWith('houses/')) continue;
+        for (let dc = -RESIDENTIAL_RADIUS; dc <= RESIDENTIAL_RADIUS; dc++) {
+            for (let dr = -RESIDENTIAL_RADIUS; dr <= RESIDENTIAL_RADIUS; dr++) {
+                nearHome.add(`${b.col + dc},${b.row + dr}`);
+            }
+        }
+    }
+
     const models = ['houses/tree-large.glb', 'houses/tree-small.glb'];
     for (let c = 0; c < MAP_W; c++) {
         for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
             if (occupied.has(`${c},${r}`)) continue;
             if (isRoad(c, r) || !isLand(c, r)) continue;
+            if (!nearHome.has(`${c},${r}`)) continue;
             const hash = (c * 31 + r * 17) % 100;
-            if (hash < 42) {
+            if (hash < 55) {
                 const model = models[(c + r) % models.length];
-                const scale = 1.6 + (hash % 10) / 12;
+                // The kit trees are 0.77 tall and only 0.21 across — nearly four
+                // times taller than wide. At the old 1.6-2.35 they stood barely
+                // twice a pedestrian's height, which is shrub scale, so the
+                // canopy never read as foliage and they looked like posts or
+                // logs stuck in the grass. Real trees are three to eight times a
+                // person, and at 3.1-3.9 these reach about four, where the crown
+                // is finally wide enough to register. Still under half a tile
+                // across, so they never spill onto a road.
+                const scale = 3.1 + (hash % 10) / 12;
                 spots.push({ col: c, row: r, model, scale });
             }
         }

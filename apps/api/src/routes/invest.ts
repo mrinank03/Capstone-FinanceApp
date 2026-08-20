@@ -5,8 +5,22 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@fincraft/database';
-import { GAME_CONFIG } from '@fincraft/shared';
-import { isPanicSellCondition, calculatePriceChange7d, calculateActionXP } from '@fincraft/simulation';
+import {
+    GAME_CONFIG,
+    canTradeCategory,
+    CATEGORY_LABELS,
+    ASSET_CATEGORY_MIN_LEVEL,
+    FD_PRODUCTS,
+    FD_PREMATURE_APY,
+} from '@fincraft/shared';
+import {
+    isPanicSellCondition,
+    calculatePriceChange7d,
+    calculateActionXP,
+    computeCapitalGains,
+    calculateMaturityAmount,
+} from '@fincraft/simulation';
+import { syncObjectives } from '../services/progression';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction, TransactionInput } from '../services/ledger';
@@ -94,34 +108,62 @@ router.get('/assets', authenticate, asyncHandler(async (req, res) => {
  * GET /api/invest/candles/:assetId
  * Get OHLC candlestick data for a stock
  */
+// How many days of history each chart range covers. `all` means everything.
+const TIMEFRAME_DAYS: Record<string, number | null> = {
+    '1d': 1, '7d': 7, '30d': 30, '3m': 90, '1y': 365, 'all': null,
+};
+
+// Candles are bucketed down to roughly this many before being returned. A year
+// of daily points drawn one-per-candle comes out about two pixels wide and reads
+// as a solid smear, so longer ranges are aggregated into weekly or monthly
+// candles instead of being sent raw.
+const TARGET_CANDLES = 60;
+
 router.get('/candles/:assetId', authenticate, asyncHandler(async (req, res) => {
     const { assetId } = req.params;
-    const limit = parseInt(req.query.limit as string) || 30;
-    const timeframe = req.query.timeframe as string || 'daily';
+    const timeframe = (req.query.timeframe as string) || '30d';
+    const days = timeframe in TIMEFRAME_DAYS ? TIMEFRAME_DAYS[timeframe] : 30;
 
-    const candles = await prisma.candleData.findMany({
-        where: { 
-            assetId,
-            timeframe 
-        },
+    // PriceHistory holds one close per in-game day, which is the only price
+    // series that actually exists — CandleData is never written to. Real OHLC is
+    // derived from it here rather than invented in the client.
+    const points = await prisma.priceHistory.findMany({
+        where: { assetId },
         orderBy: { timestamp: 'desc' },
-        take: limit,
+        ...(days ? { take: days } : {}),
+        select: { timestamp: true, price: true },
     });
+    points.reverse();
 
-    // Reverse to get chronological order
-    const candleData = candles.reverse().map(c => ({
-        timestamp: c.timestamp.toISOString(),
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume,
-    }));
+    if (points.length === 0) {
+        res.json({ success: true, data: [] });
+        return;
+    }
 
-    res.json({
-        success: true,
-        data: candleData,
-    });
+    const bucketSize = Math.max(1, Math.ceil(points.length / TARGET_CANDLES));
+    const candles: {
+        timestamp: string; open: number; high: number; low: number; close: number; volume: number;
+    }[] = [];
+
+    for (let i = 0; i < points.length; i += bucketSize) {
+        const bucket = points.slice(i, i + bucketSize);
+        const closes = bucket.map(p => p.price);
+        // Open is the previous candle's close so the series joins up; the very
+        // first one has nothing before it, so it opens where it closes.
+        const open = candles.length > 0 ? candles[candles.length - 1].close : closes[0];
+        const close = closes[closes.length - 1];
+
+        candles.push({
+            timestamp: bucket[bucket.length - 1].timestamp.toISOString(),
+            open,
+            high: Math.max(open, ...closes),
+            low: Math.min(open, ...closes),
+            close,
+            volume: 0,
+        });
+    }
+
+    res.json({ success: true, data: candles });
 }));
 
 /**
@@ -172,15 +214,18 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
         where: { id: data.assetId },
     });
 
-    const tradableCategories = ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund'];
+    const tradableCategories = ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund', 'index_fund'];
     if (!asset || !tradableCategories.includes(asset.category)) {
         throw createError('Asset not found or not tradeable', 404, 'ASSET_NOT_FOUND');
     }
 
-    // Check if user has unlocked this asset
-    if (asset.unlockLevel > gameState.level) {
+    // Access is decided by the curriculum, not by Asset.unlockLevel. That column
+    // is keyed to the XP level, which rises just by playing, and would let a
+    // player reach crypto without ever having met Milo.
+    if (!canTradeCategory(gameState.financeLevel, asset.category)) {
+        const required = ASSET_CATEGORY_MIN_LEVEL[asset.category];
         throw createError(
-            `This asset unlocks at level ${asset.unlockLevel}. You are level ${gameState.level}.`,
+            `${CATEGORY_LABELS[asset.category] ?? asset.category} unlocks at Level ${required}. You are on Level ${gameState.financeLevel}.`,
             403,
             'ASSET_LOCKED'
         );
@@ -240,6 +285,7 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
             assetId: asset.id,
             quantity: newQuantity,
             avgPrice: newAvgPrice,
+            firstBoughtAt: new Date(),
         },
     });
 
@@ -264,6 +310,10 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
 
     // Update level based on new XP
     const newLevel = await updateUserLevel(userId);
+
+    // Buying is how several curriculum objectives are satisfied, so re-check
+    // them here rather than waiting for the next poll.
+    await syncObjectives(userId);
 
     res.json({
         success: true,
@@ -345,6 +395,13 @@ router.post('/sell', authenticate, requireConsent, asyncHandler(async (req, res)
         });
     }
 
+    // Capital gains. A gain on paper is not a gain -- tax only bites here, at the
+    // moment the profit becomes real, which is the Level 5 lesson made mechanical.
+    const costBasis = Math.round(data.quantity * investment.avgPrice);
+    const heldSince = investment.firstBoughtAt ?? investment.createdAt;
+    const holdingDays = Math.max(0, Math.floor((Date.now() - heldSince.getTime()) / 86400000));
+    const gains = computeCapitalGains(saleValue, costBasis, holdingDays);
+
     // Record transaction
     const transaction = await recordTransaction({
         userId,
@@ -355,6 +412,22 @@ router.post('/sell', authenticate, requireConsent, asyncHandler(async (req, res)
         investmentId: investment.id,
     });
 
+    if (gains.tax > 0) {
+        await recordTransaction({
+            userId,
+            type: 'capital_gains_tax',
+            amount: -gains.tax,
+            description: `${gains.isLongTerm ? 'Long-term' : 'Short-term'} capital gains tax on ${asset.symbol}`,
+            assetId: asset.id,
+        });
+        await prisma.gameState.update({
+            where: { userId },
+            data: { capitalGainsYTD: { increment: gains.gain } },
+        });
+    }
+
+    await syncObjectives(userId);
+
     res.json({
         success: true,
         data: {
@@ -362,6 +435,14 @@ router.post('/sell', authenticate, requireConsent, asyncHandler(async (req, res)
             transaction,
             priceChange7d,
             appliedPanicFee: isPanicSellCondition(priceChange7d),
+            capitalGains: {
+                gain: gains.gain,
+                isLongTerm: gains.isLongTerm,
+                rate: gains.rate,
+                tax: gains.tax,
+                netProceeds: gains.netProceeds,
+                holdingDays,
+            },
         },
     });
 }));
@@ -388,7 +469,13 @@ router.post('/fd/open', authenticate, requireConsent, asyncHandler(async (req, r
         where: { userId },
     });
 
-    if (!gameState || gameState.cash < data.amount) {
+    if (!gameState) {
+        throw createError('Game state not found', 404, 'NOT_FOUND');
+    }
+    if (!canTradeCategory(gameState.financeLevel, 'fd')) {
+        throw createError('Fixed deposits unlock at Level 2.', 403, 'FEATURE_LOCKED');
+    }
+    if (gameState.cash < data.amount) {
         throw createError('Insufficient funds', 400, 'INSUFFICIENT_FUNDS');
     }
 
@@ -421,6 +508,8 @@ router.post('/fd/open', authenticate, requireConsent, asyncHandler(async (req, r
         investmentId: investment.id,
     });
 
+    await syncObjectives(userId);
+
     res.json({
         success: true,
         data: {
@@ -431,7 +520,99 @@ router.post('/fd/open', authenticate, requireConsent, asyncHandler(async (req, r
                 apy: fdAsset.apy,
                 termMonths,
                 maturityDate: maturityDate.toISOString(),
+                maturityAmount: calculateMaturityAmount(data.amount, fdAsset.apy ?? 0, termMonths),
             },
+            transaction,
+        },
+    });
+}));
+
+/**
+ * GET /api/invest/fd/products
+ * The fixed-deposit menu, with the maturity figure worked out for a given amount
+ * so Benny's panel can show what the deal is actually worth before it is taken.
+ */
+router.get('/fd/products', authenticate, asyncHandler(async (req, res) => {
+    const amount = Math.max(0, parseInt((req.query.amount as string) || '0', 10) || 0);
+
+    res.json({
+        success: true,
+        data: FD_PRODUCTS.map((p) => ({
+            ...p,
+            maturityAmount: amount > 0 ? calculateMaturityAmount(amount, p.apy, p.termMonths) : null,
+            interestEarned: amount > 0 ? calculateMaturityAmount(amount, p.apy, p.termMonths) - amount : null,
+            prematureApy: FD_PREMATURE_APY,
+        })),
+    });
+}));
+
+/**
+ * POST /api/invest/fd/:id/close
+ * Close a fixed deposit.
+ *
+ * Before maturity the contracted rate is torn up and interest is recomputed at
+ * the penalty rate on the time actually served. The principal always comes back
+ * -- what disappears is the growth the player thought they had, which is the
+ * whole point of the Level 2 objective.
+ */
+router.post('/fd/:id/close', authenticate, requireConsent, asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+
+    const investment = await prisma.investment.findFirst({
+        where: { id: req.params.id, userId },
+        include: { asset: true },
+    });
+
+    if (!investment || investment.asset.category !== 'fd' || !investment.principal) {
+        throw createError('Deposit not found', 404, 'FD_NOT_FOUND');
+    }
+
+    const now = new Date();
+    const start = investment.startDate ?? investment.createdAt;
+    const maturity = investment.maturityDate ?? now;
+    const isPremature = now < maturity;
+
+    const monthsServed = Math.max(
+        0,
+        Math.floor((now.getTime() - start.getTime()) / (30 * 86400000))
+    );
+
+    const apy = isPremature ? FD_PREMATURE_APY : investment.asset.apy ?? 0;
+    const months = isPremature ? monthsServed : investment.termMonths ?? 0;
+    const payout = calculateMaturityAmount(investment.principal, apy, months);
+    const interest = payout - investment.principal;
+
+    // Interest the player would have received had they waited, for the
+    // explanation shown afterwards.
+    const wouldHaveEarned =
+        calculateMaturityAmount(
+            investment.principal,
+            investment.asset.apy ?? 0,
+            investment.termMonths ?? 0
+        ) - investment.principal;
+
+    await prisma.investment.delete({ where: { id: investment.id } });
+
+    const transaction = await recordTransaction({
+        userId,
+        type: isPremature ? 'fd_withdraw' : 'fd_maturity',
+        amount: payout,
+        description: isPremature
+            ? `Broke ${investment.asset.name} early`
+            : `${investment.asset.name} matured`,
+        assetId: investment.assetId,
+    });
+
+    res.json({
+        success: true,
+        data: {
+            payout,
+            principal: investment.principal,
+            interest,
+            isPremature,
+            penaltyApy: isPremature ? FD_PREMATURE_APY : null,
+            interestForgone: isPremature ? Math.max(0, wouldHaveEarned - interest) : 0,
+            monthsServed,
             transaction,
         },
     });

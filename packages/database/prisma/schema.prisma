@@ -51,6 +51,12 @@ model User {
   occurredEvents    OccurredEvent[]
   feedbackRequests  FeedbackRequest[]
   quizAttempts      QuizAttempt[]
+  achievements      UnlockedAchievement[]
+  loans             Loan[]
+  sipPlans          SipPlan[]
+  properties        Property[]
+  completedQuests   CompletedQuest[]
+  miniGameScores    MiniGameScore[]
 }
 
 // ===========================================
@@ -69,6 +75,11 @@ model GameState {
   cash            Int       @default(100000) // Starting cash: 1000.00 coins
   netWorth        Int       @default(100000)
   monthlyIncome   Int       @default(30000)  // Base salary: 300.00 coins/month
+
+  // Premium currency. Unlike coins these are not earned by the simulation --
+  // they come from quiz streaks, achievements and daily rewards, so they stay a
+  // reward for learning rather than another number the market can inflate.
+  gems            Int       @default(50)
   
   // Progression
   xp              Int       @default(0)
@@ -83,7 +94,39 @@ model GameState {
   // Engagement tracking
   activeDays      Int       @default(0)
   lastActiveDate  DateTime?
-  
+
+  // ---- Curriculum progression (levels 0-7) ----
+  // Distinct from `level` above, which stays the XP/net-worth number the HUD bar
+  // shows. financeLevel is the player's position in the taught progression and is
+  // what every feature gate keys off. See packages/shared/src/levels.ts.
+  financeLevel        Int       @default(0)
+  completedObjectives String[]  @default([])
+  passedQuizLevels    Int[]     @default([])
+  seenDialogues       String[]  @default([])
+
+  // ---- Banking ----
+  // Savings is deliberately a separate balance from `cash`. The Level 1 lesson is
+  // that money in a pocket earns nothing, which needs somewhere for it to not be.
+  savings             Int       @default(0)
+  interestEarned      Int       @default(0)
+  creditCardBalance   Int       @default(0)
+  creditCardInterest  Int       @default(0)
+
+  // ---- Expenses and tax ----
+  monthlyExpenses     Int       @default(20700)
+  taxPaidThisYear     Int       @default(0)
+  rentalIncomeYTD     Int       @default(0)
+  capitalGainsYTD     Int       @default(0)
+
+  // ---- Simulation time ----
+  // The worker advances whole in-game days; dayFraction carries the remainder
+  // between ticks so an offline player accrues at a tenth of the online rate
+  // without losing the leftover on every pass.
+  simDay              Int       @default(0)
+  dayFraction         Float     @default(0)
+  lastSeenAt          DateTime  @default(now())
+  lastCatchUpAt       DateTime?
+
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }
@@ -110,6 +153,18 @@ enum TransactionType {
   fee
   refund
   quiz_reward
+  savings_deposit
+  savings_withdraw
+  emi
+  rent_income
+  tax
+  capital_gains_tax
+  sip
+  quest_reward
+  card_spend
+  card_repay
+  property_buy
+  property_sell
 }
 
 model Transaction {
@@ -208,6 +263,13 @@ model Investment {
   // For stocks
   quantity      Float     @default(0)  // Fractional shares up to 4 decimals
   avgPrice      Int       @default(0)  // Average purchase price
+
+  // Capital gains need to know when the holding started and what has already
+  // been realised out of it. firstBoughtAt is not reset by later top-ups, so a
+  // long-held position keeps its long-term rate.
+  firstBoughtAt DateTime? 
+  realizedGains Int       @default(0)
+  taxPaidOnGains Int      @default(0)
   
   // For FDs
   principal     Int?
@@ -227,6 +289,11 @@ model Investment {
 // SHOP & INVENTORY
 // ===========================================
 
+enum Currency {
+  coins
+  gems
+}
+
 enum ItemCategory {
   avatar
   accessory
@@ -240,7 +307,8 @@ model ShopItem {
   id          String       @id @default(auto()) @map("_id") @db.ObjectId
   name        String       @unique
   description String
-  price       Int          // In coins
+  price       Int          // Amount, in whatever `currency` says
+  currency    Currency     @default(coins)
   category    ItemCategory
   xpReward    Int          @default(0)
   
@@ -269,6 +337,24 @@ model Inventory {
   isEquipped  Boolean   @default(false)
   
   @@unique([userId, itemId])
+}
+
+// ===========================================
+// ACHIEVEMENTS
+// ===========================================
+
+// One row per achievement the player has actually earned. The catalogue itself
+// lives in code (packages/shared) rather than the database: the unlock rules are
+// logic, not data, so there is nothing to seed and nothing to keep in sync.
+model UnlockedAchievement {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String   // matches an id in ACHIEVEMENTS
+  unlockedAt    DateTime @default(now())
+  gemsAwarded   Int      @default(0)
+
+  @@unique([userId, achievementId])
 }
 
 // ===========================================
@@ -374,7 +460,12 @@ model QuizAttempt {
   totalQuestions  Int
   heartsLost      Int       @default(0)
   rewardEarned    Int       @default(0)
-  
+
+  // Set when this attempt was a level gate rather than a daily quiz. `passed`
+  // is what actually unlocks the next curriculum level.
+  financeLevel    Int?
+  passed          Boolean   @default(false)
+
   completedAt     DateTime  @default(now())
   
   @@index([userId, completedAt])
@@ -413,16 +504,133 @@ model FeedbackRequest {
 }
 
 // ===========================================
-// PASSWORD RESET
+// BORROWING (Level 3)
 // ===========================================
 
-model PasswordResetToken {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String   @db.ObjectId
-  token     String   @unique
-  expiresAt DateTime
-  used      Boolean  @default(false)
-  createdAt DateTime @default(now())
+// One row per loan the player has taken. The amortisation schedule is not
+// stored: it is derived from the outstanding balance each month by
+// splitPayment() in @fincraft/simulation, so a prepayment cannot leave a stored
+// schedule stale.
+model Loan {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  productId     String    // matches an id in LOAN_PRODUCTS
+  kind          String    // "home" | "auto" | "personal"
+  principal     Int       // originally borrowed
+  outstanding   Int       // still owed
+  annualRate    Float
+  tenureMonths  Int
+  emi           Int
+  monthsPaid    Int       @default(0)
+  interestPaid  Int       @default(0)
+  missedPayments Int      @default(0)
+
+  propertyId    String?   @db.ObjectId
+  isClosed      Boolean   @default(false)
+  openedAt      DateTime  @default(now())
+  closedAt      DateTime?
+
+  @@index([userId, isClosed])
+}
+
+// ===========================================
+// PROPERTY (Levels 3-4)
+// ===========================================
+
+// Property is server-side rather than a client store because rent is income and
+// income is taxed — the worker has to be able to see what the player owns.
+// `slot` is the index into the city's fixed list of claimable buildings, kept so
+// a property does not move around the map between reloads.
+model Property {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  listingId     String    // matches an id in PROPERTY_LISTINGS
+  name          String
+  purchasePrice Int
+  currentValue  Int
+  isPrimary     Boolean   @default(false)
+  isRented      Boolean   @default(false)
+  monthlyRent   Int       @default(0)
+  rentCollected Int       @default(0)
+  loanId        String?   @db.ObjectId
+  slot          Int       @default(0)
+
+  purchasedAt   DateTime  @default(now())
 
   @@index([userId])
+}
+
+// ===========================================
+// SIP (Level 6)
+// ===========================================
+
+model SipPlan {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  assetId       String    @db.ObjectId
+  amount        Int       // per month, in coins
+  instalments   Int       @default(0)
+  totalInvested Int       @default(0)
+  missed        Int       @default(0)
+  isActive      Boolean   @default(true)
+
+  createdAt     DateTime  @default(now())
+  cancelledAt   DateTime?
+
+  @@index([userId, isActive])
+}
+
+// ===========================================
+// SIDE QUESTS (Level 1+)
+// ===========================================
+
+// The catalogue lives in packages/shared/src/sidequests.ts; only the fact a
+// player completed one, and which branch they took, is persisted. Repeatable
+// quests may have several rows but only the first pays out.
+model CompletedQuest {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  questId     String
+  choiceId    String
+  quality     String   // "good" | "mixed" | "poor"
+  cashChange  Int
+  wasRewarded Boolean  @default(true)
+  completedAt DateTime @default(now())
+
+  @@index([userId, questId])
+}
+
+
+// ===========================================
+// MINI-GAMES (Level 1+)
+// ===========================================
+
+// One row per attempt. The catalogue and the answers live in
+// packages/shared/src/minigames.ts; the client submits what it picked and the
+// server marks it, so a score cannot be posted directly.
+//
+// Every attempt is kept rather than only the best, because the point of a
+// repeatable drill is the improvement, and `wasRewarded` is what stops it being
+// farmed -- a game pays out the first time it is passed and never again.
+model MiniGameScore {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  gameId      String   // matches an id in MINI_GAMES
+  score       Int
+  total       Int
+  passed      Boolean  @default(false)
+  wasRewarded Boolean  @default(false)
+  playedAt    DateTime @default(now())
+
+  @@index([userId, gameId])
 }

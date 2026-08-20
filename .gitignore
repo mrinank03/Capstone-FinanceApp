@@ -2,7 +2,12 @@
 node_modules/
 .pnp
 .pnp.js
+
+# Claude Code local config and personal working notes
 .claude
+memory.md
+CLAUDE.md
+
 # Build outputs
 dist/
 build/

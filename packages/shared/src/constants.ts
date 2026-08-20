@@ -234,6 +234,15 @@ export const STOCKS = [
 
 export const GOLD_ASSETS = [
     {
+        symbol: 'OIL',
+        name: 'Crude Oil',
+        initialPrice: 7800,
+        drift: 0.03,
+        volatility: 0.34,
+        riskLevel: 'high' as const,
+        description: 'Moves on events nobody can forecast. Produces no profit of its own.',
+    },
+    {
         symbol: 'GOLD',
         name: 'Physical Gold',
         description: 'Pure gold bullion - a traditional store of value and hedge against inflation.',
@@ -383,6 +392,47 @@ export const MUTUAL_FUND_ASSETS = [
 // ===========================================
 // FIXED DEPOSIT OPTIONS
 // ===========================================
+
+// ===========================================
+// INDEX FUNDS (Level 5 — the first thing a player should buy)
+// ===========================================
+
+// An index fund is one purchase spread across a whole market, so its drift sits
+// near the market average and its volatility well below any single company in
+// STOCKS. That contrast is the Level 5 lesson, and it only lands if the numbers
+// actually reflect it.
+export const INDEX_FUND_ASSETS = [
+    {
+        symbol: 'CITY500',
+        name: 'City 500 Index Fund',
+        initialPrice: 12000,
+        drift: 0.09,
+        volatility: 0.15,
+        riskLevel: 'medium' as const,
+        managementFee: 0.001,
+        description: 'Every large company in the city, in one holding. Boring by design.',
+    },
+    {
+        symbol: 'GLOBIX',
+        name: 'Global Index Fund',
+        initialPrice: 9500,
+        drift: 0.08,
+        volatility: 0.14,
+        riskLevel: 'medium' as const,
+        managementFee: 0.0015,
+        description: 'Spread across many markets, so no single economy decides your year.',
+    },
+    {
+        symbol: 'SMLCAP',
+        name: 'Small Company Index',
+        initialPrice: 6800,
+        drift: 0.11,
+        volatility: 0.24,
+        riskLevel: 'high' as const,
+        managementFee: 0.002,
+        description: 'Smaller companies. More room to grow, and a much bumpier ride.',
+    },
+] as const;
 
 export const FD_OPTIONS = [
     {
@@ -697,10 +747,26 @@ export const SHOP_ITEMS = [
     { name: 'Investor Badge', category: 'badge', price: 10000, xpReward: 100, minLevel: 4 },
     { name: 'Master Trader Badge', category: 'badge', price: 30000, xpReward: 200, minLevel: 7 },
 
-    // Properties (unlock passive income)
+    // Properties (unlock passive income). Every tier is priced at roughly a
+    // 25-month payback, so a bigger property is a bigger commitment rather than a
+    // better deal -- the choice is about whether you can afford to tie the money
+    // up, which is the lesson worth teaching.
     { name: 'Lemonade Stand', category: 'property', price: 25000, xpReward: 200, minLevel: 3, passiveIncome: 1000 },
     { name: 'Small Shop', category: 'property', price: 75000, xpReward: 400, minLevel: 5, passiveIncome: 3000 },
     { name: 'Rental Property', category: 'property', price: 200000, xpReward: 800, minLevel: 8, passiveIncome: 8000 },
+    { name: 'Duplex House', category: 'property', price: 500000, xpReward: 1200, minLevel: 9, passiveIncome: 20000 },
+    { name: 'Apartment Block', category: 'property', price: 1200000, xpReward: 2000, minLevel: 10, passiveIncome: 48000 },
+    { name: 'Office Tower', category: 'property', price: 3000000, xpReward: 3500, minLevel: 10, passiveIncome: 120000 },
+
+    // ---- Gem-priced premium stock ------------------------------------------
+    // Gems come from achievements and quiz streaks rather than the market, so
+    // these are rewards for learning that coins cannot simply buy.
+    { name: 'Golden Aura', category: 'accessory', price: 60, currency: 'gems', xpReward: 0, minLevel: 1 },
+    { name: 'Diamond Crown', category: 'accessory', price: 120, currency: 'gems', xpReward: 0, minLevel: 3 },
+    { name: 'Neon Skyline', category: 'background', price: 80, currency: 'gems', xpReward: 0, minLevel: 2 },
+    { name: 'Founder Badge', category: 'badge', price: 100, currency: 'gems', xpReward: 0, minLevel: 1 },
+    { name: 'Beachfront Villa', category: 'property', price: 350, currency: 'gems', xpReward: 500, minLevel: 7, passiveIncome: 30000 },
+    { name: 'Skyline Penthouse', category: 'property', price: 600, currency: 'gems', xpReward: 900, minLevel: 9, passiveIncome: 60000 },
 ] as const;
 // ===========================================
 // LEARNING CENTER CONTENT

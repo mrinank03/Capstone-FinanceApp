@@ -1,37 +1,57 @@
 /**
- * Bottom corner panels — left: Money + Passive Income; right: Next Payday
- * countdown (ticks to the next payout cycle, then refreshes game state).
+ * Bottom corner panels — left: Money + Passive Income; right: the in-game date
+ * and the countdown to the next day.
+ *
+ * There is deliberately no wall clock. simTime advances a whole day per tick, so
+ * an hour:minute readout would be a fiction the player instinctively tries to map
+ * onto their own clock. A date and a day counter say the only thing that is
+ * actually true: how much game time has passed.
+ *
+ * The countdown is to the next in-game **month**, not the next day. A day is ten
+ * real seconds, so a day counter would just flicker; the month is the boundary
+ * the player actually waits for, because rent, EMIs, card interest and deposit
+ * interest all land on the first.
  */
 
 import { useEffect, useState } from 'react';
-import { Coins, Zap, Banknote } from 'lucide-react';
+import { Coins, Zap, Banknote, CalendarDays } from 'lucide-react';
+import {
+    formatGameDate,
+    formatCountdown,
+    msUntilNextMonth,
+    monthProgress,
+    REAL_MINUTES_PER_MONTH,
+} from '../../game/clock';
 import { useGameStore } from '../../stores/game';
 import { formatCoins } from '../../services/api';
 
-const PAYDAY_PERIOD_S = 5 * 60; // one in-game payday cycle (5 real minutes)
-
-const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
+const panel = 'pointer-events-auto bg-slate-900 rounded-2xl border border-slate-600/40 shadow-xl';
 
 export default function StatusPanels() {
     const { gameState, refreshGameState } = useGameStore();
-    const [secondsLeft, setSecondsLeft] = useState(PAYDAY_PERIOD_S);
+    const [msLeft, setMsLeft] = useState(() => msUntilNextMonth());
+    const [progress, setProgress] = useState(() => monthProgress());
 
     useEffect(() => {
+        let previous = msUntilNextMonth();
         const tick = () => {
-            const now = Math.floor(Date.now() / 1000);
-            const left = PAYDAY_PERIOD_S - (now % PAYDAY_PERIOD_S);
-            setSecondsLeft(left);
-            if (left === PAYDAY_PERIOD_S) refreshGameState(); // cycle rolled over
+            const left = msUntilNextMonth();
+            setMsLeft(left);
+            setProgress(monthProgress());
+            // The remaining time jumping back up means the month just rolled over,
+            // which is when rent, EMIs and interest land — so pull the new balance.
+            if (left > previous) refreshGameState();
+            previous = left;
         };
-        tick();
-        const id = setInterval(tick, 1000);
+        // Twice a second: a ten-second day means balances move faster than a
+        // once-a-second poll makes look alive.
+        const id = setInterval(tick, 500);
         return () => clearInterval(id);
     }, [refreshGameState]);
 
     if (!gameState) return null;
 
-    const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-    const ss = String(secondsLeft % 60).padStart(2, '0');
+    const gameDate = formatGameDate(gameState.simTime);
     const perDay = gameState.monthlyIncome / 100 / 30;
 
     return (
@@ -55,12 +75,37 @@ export default function StatusPanels() {
                 </div>
             </div>
 
-            {/* Bottom-right: payday countdown */}
-            <div className={`absolute bottom-3 right-3 z-20 ${panel} px-4 py-2 flex items-center gap-2.5 pointer-events-none`}>
-                <Banknote className="w-6 h-6 text-emerald-400" />
-                <div>
-                    <p className="text-[9px] text-slate-400 leading-tight">Next Payday In:</p>
-                    <p className="text-white text-base font-extrabold leading-tight tabular-nums tracking-wider">{mm}:{ss}</p>
+            {/* Bottom-right: in-game date + countdown to the next day */}
+            <div className={`absolute bottom-3 right-3 z-20 ${panel} px-4 py-2 flex items-center gap-4 pointer-events-none`}>
+                <div className="flex items-center gap-2">
+                    <CalendarDays className="w-5 h-5 text-sky-300" />
+                    <div>
+                        <p className="text-[9px] text-slate-400 leading-tight">
+                            Day {gameState.simDay ?? 0}
+                        </p>
+                        <p className="text-white text-base font-extrabold leading-tight tabular-nums">
+                            {gameDate || '--/--'}
+                        </p>
+                    </div>
+                </div>
+                <div className="w-px h-7 bg-slate-600" />
+                <div className="flex items-center gap-2">
+                    <Banknote className="w-5 h-5 text-emerald-400" />
+                    <div className="min-w-[5.5rem]">
+                        <p className="text-[9px] text-slate-400 leading-tight">
+                            Month end ({REAL_MINUTES_PER_MONTH}m month)
+                        </p>
+                        <p className="text-white text-base font-extrabold leading-tight tabular-nums tracking-wider">
+                            {formatCountdown(msLeft)}
+                        </p>
+                        {/* Rent, EMIs and interest all land on the first. */}
+                        <div className="mt-1 h-1 w-full rounded-full bg-slate-700 overflow-hidden">
+                            <div
+                                className="h-full bg-emerald-400 transition-[width] duration-500"
+                                style={{ width: `${progress * 100}%` }}
+                            />
+                        </div>
+                    </div>
                 </div>
             </div>
         </>

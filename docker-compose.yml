@@ -16,7 +16,7 @@ services:
     environment:
       MONGO_INITDB_DATABASE: fincraft
     healthcheck:
-      test: echo "try { rs.status() } catch (err) { rs.initiate({_id:'rs0', members:[{_id:0, host:'mongo:27017'}]}) }" | mongosh --port 27017 --quiet
+      test: echo "try { rs.status() } catch (err) { rs.initiate({_id:'rs0', members:[{_id:0, host:'fincraft-mongo:27017'}]}) }" | mongosh --port 27017 --quiet
       interval: 10s
       timeout: 5s
       retries: 5
@@ -81,7 +81,7 @@ services:
       - NODE_ENV=development
       - DATABASE_URL=mongodb://mongo:27017/fincraft
       - REDIS_URL=redis://redis:6379
-      - SIM_MINUTES_PER_DAY=${SIM_MINUTES_PER_DAY:-1}
+      - SIM_MINUTES_PER_MONTH=${SIM_MINUTES_PER_MONTH:-5}
     depends_on:
       mongo:
         condition: service_healthy

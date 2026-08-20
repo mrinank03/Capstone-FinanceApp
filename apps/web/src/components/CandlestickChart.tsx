@@ -43,68 +43,19 @@ export default function CandlestickChart({ assetId }: CandlestickChartProps) {
         setError('');
 
         try {
-            const selectedTimeframe = TIMEFRAMES.find(t => t.id === timeframe);
-            const limit = selectedTimeframe?.limit || 30;
+            // The server aggregates real OHLC out of the price series and caps the
+            // candle count, so a year no longer arrives as 365 two-pixel slivers.
+            const res = await api.get(`/api/invest/candles/${assetId}?timeframe=${timeframe}`);
+            const data = res.data?.data ?? [];
 
-            // Try to fetch candle data first
-            const candleResponse = await api.get(`/api/invest/candles/${assetId}?timeframe=${timeframe}&limit=${limit}`);
-            
-            if (candleResponse.data.data && candleResponse.data.data.length > 0) {
-                setCandles(candleResponse.data.data.map((c: any) => ({
-                    timestamp: new Date(c.timestamp),
-                    open: c.open / 100,
-                    high: c.high / 100,
-                    low: c.low / 100,
-                    close: c.close / 100,
-                    volume: c.volume,
-                })));
-            } else {
-                // Fallback: convert price history to candles or generate realistic timeframes
-                const priceResponse = await api.get(`/api/invest/price-history/${assetId}?limit=${limit}`);
-                const prices = priceResponse.data.data || [];
-                
-                // Determine timespan based on timeframe
-                const now = new Date();
-                const timeSpanMs = timeframe === '1d' ? 86400000 : 
-                                   timeframe === '7d' ? 7 * 86400000 : 
-                                   timeframe === '30d' ? 30 * 86400000 : 
-                                   timeframe === '3m' ? 90 * 86400000 : 
-                                   timeframe === '1y' ? 365 * 86400000 : 1000 * 86400000;
-                
-                const startMs = now.getTime() - timeSpanMs;
-                const stepMs = timeSpanMs / limit;
-                
-                let currentPrice = prices.length > 0 ? prices[0].price / 100 : 100;
-                const simulatedCandles = [];
-                
-                // Add a unique seed for the asset + timeframe so it doesn't change wildly but looks different per timeframe
-                const baseSeed = assetId.charCodeAt(0) + (timeframe.charCodeAt(0) * 10);
-                
-                for (let i = 0; i < limit; i++) {
-                    const phase = ((i + baseSeed) * 2.399) % (2 * Math.PI); // pseudo-random deterministic
-                    
-                    // Volatility changes based on timeframe (longer timeframe = larger price swings between candles)
-                    const volMultiplier = timeframe === '1d' ? 0.005 : timeframe === '7d' ? 0.01 : timeframe === '30d' ? 0.02 : 0.05;
-                    const variation = currentPrice * volMultiplier;
-                    
-                    const open = currentPrice;
-                    const close = currentPrice + variation * Math.sin(phase);
-                    const high = Math.max(open, close) + Math.abs(variation * Math.cos(phase));
-                    const low = Math.min(open, close) - Math.abs(variation * Math.sin(phase + 1));
-                    
-                    simulatedCandles.push({
-                        timestamp: new Date(startMs + i * stepMs),
-                        open,
-                        high,
-                        low,
-                        close,
-                    });
-                    
-                    currentPrice = close;
-                }
-                
-                setCandles(simulatedCandles);
-            }
+            setCandles(data.map((c: any) => ({
+                timestamp: new Date(c.timestamp),
+                open: c.open / 100,
+                high: c.high / 100,
+                low: c.low / 100,
+                close: c.close / 100,
+                volume: c.volume,
+            })));
         } catch (err: any) {
             console.error('Failed to fetch candle data:', err);
             setError('Failed to load chart data');

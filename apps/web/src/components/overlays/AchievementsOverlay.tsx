@@ -1,141 +1,136 @@
 /**
- * Achievements Overlay — View player milestones and badges
+ * Achievements Overlay — the badge wall.
+ *
+ * Wired to GET /api/achievements, which evaluates the catalogue server-side and
+ * credits any gems earned as a side effect of loading. Unearned entries show
+ * their hint so the player knows what to aim for; earned ones swap it for the
+ * lesson, which is the part actually worth teaching.
  */
 
-import { Trophy, Star, TrendingUp, ShieldCheck, Target, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Trophy, Lock, Gem, Loader2 } from 'lucide-react';
+import { api } from '../../services/api';
 import { useGameStore } from '../../stores/game';
-import { formatCoins } from '../../services/api';
 
-interface Achievement {
+interface AchievementRow {
     id: string;
-    title: string;
-    description: string;
-    icon: React.ComponentType<{ className?: string }>;
-    color: string;
-    progress: number;
-    max: number;
-    isCompleted: boolean;
+    name: string;
+    hint: string;
+    lesson: string;
+    tier: 'bronze' | 'silver' | 'gold';
+    gems: number;
+    earned: boolean;
+    unlockedAt: string | null;
+    justEarned: boolean;
 }
 
+const TIER_COLOR: Record<AchievementRow['tier'], string> = {
+    bronze: '#b45309',
+    silver: '#94a3b8',
+    gold: '#f59e0b',
+};
+
 export default function AchievementsOverlay({ onClose: _onClose }: { onClose: () => void }) {
-    const { gameState } = useGameStore();
+    const { refreshGameState } = useGameStore();
+    const [rows, setRows] = useState<AchievementRow[]>([]);
+    const [earnedCount, setEarnedCount] = useState(0);
+    const [gemsAwarded, setGemsAwarded] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-    // Mock achievement logic based on game state
-    const achievements: Achievement[] = [
-        {
-            id: 'first_steps',
-            title: 'First Steps',
-            description: 'Reach Level 2 in FinCraft',
-            icon: Star,
-            color: 'from-amber-400 to-orange-500',
-            progress: gameState?.level || 1,
-            max: 2,
-            isCompleted: (gameState?.level || 1) >= 2,
-        },
-        {
-            id: 'saver',
-            title: 'Savings Pro',
-            description: 'Accumulate 15,000 coins in cash',
-            icon: ShieldCheck,
-            color: 'from-blue-400 to-indigo-500',
-            progress: Math.min((gameState?.cash || 0) / 100, 15000),
-            max: 15000,
-            isCompleted: (gameState?.cash || 0) / 100 >= 15000,
-        },
-        {
-            id: 'investor',
-            title: 'Market Player',
-            description: 'Make your first investment',
-            icon: TrendingUp,
-            color: 'from-emerald-400 to-teal-500',
-            progress: gameState?.netWorth && gameState.netWorth > gameState.cash ? 1 : 0,
-            max: 1,
-            isCompleted: gameState?.netWorth && gameState.netWorth > gameState.cash ? true : false,
-        },
-        {
-            id: 'quiz_master',
-            title: 'Quiz Master',
-            description: 'Reach a quiz streak of 3',
-            icon: Zap,
-            color: 'from-purple-400 to-fuchsia-500',
-            progress: gameState?.quizStreak || 0,
-            max: 3,
-            isCompleted: (gameState?.quizStreak || 0) >= 3,
-        },
-        {
-            id: 'net_worth',
-            title: 'Tycoon',
-            description: 'Reach a net worth of 50,000 coins',
-            icon: Target,
-            color: 'from-rose-400 to-pink-500',
-            progress: Math.min((gameState?.netWorth || 0) / 100, 50000),
-            max: 50000,
-            isCompleted: (gameState?.netWorth || 0) / 100 >= 50000,
-        },
-    ];
-
-    const completedCount = achievements.filter(a => a.isCompleted).length;
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await api.get('/api/achievements');
+                const data = res.data?.data ?? res.data;
+                if (cancelled) return;
+                setRows(data.achievements ?? []);
+                setEarnedCount(data.earnedCount ?? 0);
+                setGemsAwarded(data.gemsAwarded ?? 0);
+                // Gems may have just been credited, so pull the balance again.
+                if ((data.gemsAwarded ?? 0) > 0) refreshGameState();
+            } catch {
+                if (!cancelled) setError('Could not load achievements.');
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [refreshGameState]);
 
     return (
-        <div className="space-y-4">
-            <div className="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl p-5 text-white flex items-center justify-between">
-                <div>
-                    <h3 className="font-bold text-xl flex items-center gap-2">
-                        <Trophy className="w-6 h-6" /> Your Trophies
-                    </h3>
-                    <p className="text-amber-100 text-sm mt-1">
-                        Unlocked {completedCount} of {achievements.length} achievements
-                    </p>
+        <div className="p-5 space-y-4 text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <Trophy className="w-6 h-6 text-amber-500 dark:text-amber-400" />
+                    <h2 className="text-xl font-display font-bold">Achievements</h2>
                 </div>
-                <div className="text-4xl font-display font-black opacity-50">
-                    {Math.round((completedCount / achievements.length) * 100)}%
-                </div>
+                {!loading && (
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                        {earnedCount} / {rows.length}
+                    </span>
+                )}
             </div>
 
-            <div className="space-y-3">
-                {achievements.map((a) => (
-                    <div 
-                        key={a.id} 
-                        className={`card p-4 flex items-center gap-4 border transition-all ${
-                            a.isCompleted 
-                                ? 'border-amber-300 dark:border-amber-700 bg-amber-50/30 dark:bg-amber-900/10' 
-                                : 'border-slate-200 dark:border-slate-700 opacity-70 grayscale-[0.3]'
+            {gemsAwarded > 0 && (
+                <div className="rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-300 dark:border-cyan-400/40 p-3 flex items-center gap-2">
+                    <Gem className="w-4 h-4 text-cyan-600 dark:text-cyan-300 shrink-0" />
+                    <p className="text-sm text-cyan-700 dark:text-cyan-200">
+                        You earned <span className="font-bold">{gemsAwarded} gems</span> from new achievements.
+                    </p>
+                </div>
+            )}
+
+            {loading && (
+                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-sm py-6 justify-center">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Checking your progress…
+                </div>
+            )}
+
+            {error && !loading && <p className="text-sm text-rose-600 dark:text-rose-300 py-4 text-center">{error}</p>}
+
+            <div className="space-y-2">
+                {rows.map((a) => (
+                    <div
+                        key={a.id}
+                        className={`rounded-xl border p-3 flex items-start gap-3 transition-colors ${
+                            a.earned
+                                ? 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-500/50'
+                                : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700/40'
                         }`}
                     >
-                        <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-white shadow-lg shrink-0 ${
-                            a.isCompleted ? `bg-gradient-to-br ${a.color}` : 'bg-slate-300 dark:bg-slate-700'
-                        }`}>
-                            <a.icon className="w-7 h-7" />
+                        <div
+                            className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                            style={{
+                                background: a.earned ? `${TIER_COLOR[a.tier]}33` : 'rgba(51,65,85,0.5)',
+                                border: `1.5px solid ${a.earned ? TIER_COLOR[a.tier] : '#475569'}`,
+                            }}
+                        >
+                            {a.earned
+                                ? <Trophy className="w-4 h-4" style={{ color: TIER_COLOR[a.tier] }} />
+                                : <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500" />}
                         </div>
-                        
-                        <div className="flex-1 min-w-0">
-                            <div className="flex justify-between items-start mb-1">
-                                <h4 className={`font-bold ${a.isCompleted ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}>
-                                    {a.title}
-                                </h4>
-                                {a.isCompleted && (
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 rounded-full">
-                                        Unlocked
+
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                                <p className={`font-bold text-sm ${a.earned ? '' : 'text-slate-500 dark:text-slate-400'}`}>
+                                    {a.name}
+                                </p>
+                                {a.justEarned && (
+                                    <span className="text-[9px] font-bold bg-emerald-500 text-slate-900 dark:text-white rounded-full px-1.5 py-0.5">
+                                        NEW
                                     </span>
                                 )}
                             </div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2 truncate">
-                                {a.description}
+                            <p className={`text-[11px] mt-0.5 ${a.earned ? 'text-slate-600 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500'}`}>
+                                {a.earned ? a.lesson : a.hint}
                             </p>
-                            
-                            {/* Progress bar */}
-                            <div className="flex items-center gap-3">
-                                <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                    <div 
-                                        className={`h-full rounded-full ${a.isCompleted ? `bg-gradient-to-r ${a.color}` : 'bg-slate-400 dark:bg-slate-500'}`}
-                                        style={{ width: `${(a.progress / a.max) * 100}%` }}
-                                    />
-                                </div>
-                                <span className="text-[10px] font-medium text-slate-500 w-16 text-right tabular-nums">
-                                    {a.progress >= 1000 ? formatCoins(a.progress * 100) : a.progress} / {a.max >= 1000 ? formatCoins(a.max * 100) : a.max}
-                                </span>
-                            </div>
                         </div>
+
+                        <span className="flex items-center gap-1 text-[11px] font-semibold text-cyan-600 dark:text-cyan-300 shrink-0 tabular-nums">
+                            <Gem className="w-3 h-3" /> {a.gems}
+                        </span>
                     </div>
                 ))}
             </div>
