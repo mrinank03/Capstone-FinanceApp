@@ -103,4 +103,5 @@ export const VEHICLES: Vehicle[] = [
     { id: 'gold-sports', name: 'Gold Sports Car', description: 'Sleek and fast. Turn heads everywhere you go!',          price: 3000,  speed: '+50%', color: '#f59e0b', minLevel: 5 },
     { id: 'purple-limo', name: 'Purple Limo',     description: 'Travel in style like a true tycoon.',                   price: 5000,  speed: '+40%', color: '#8b5cf6', minLevel: 6 },
     { id: 'black-super', name: 'Black Supercar',  description: 'The ultimate status symbol. Pure speed.',               price: 10000, speed: '+75%', color: '#1e293b', minLevel: 7 },
+    { id: 'f1-car',      name: 'F1 Race Car',      description: 'Open-wheel, all business. There is nothing faster in this city.', price: 20000, speed: '+90%', color: '#dc2626', minLevel: 8 },
 ];

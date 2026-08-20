@@ -17,7 +17,8 @@ import AwaySummary from './hud/AwaySummary';
 import NarratorPanel from './narrator/NarratorPanel';
 import NarratorTriggers from './narrator/NarratorTriggers';
 import Phone from './phone/Phone';
-import CoordReadout from './hud/CoordReadout'; // TEMPORARY debug aid
+import FuelGauge from './hud/FuelGauge';
+import CameraModeHint from './hud/CameraModeHint';
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
 import { useNarratorStore } from '../stores/narrator';
@@ -102,9 +103,9 @@ export default function GameLayout() {
                     <RightRail />
                     <Phone />
                     <StatusPanels />
+                    <FuelGauge />
+                    <CameraModeHint />
                     <BottomBar />
-                    {/* TEMPORARY: pointer coordinates for layout work. F3 toggles. */}
-                    <CoordReadout />
                 </>
             )}
 

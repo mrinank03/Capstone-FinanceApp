@@ -36,6 +36,7 @@ import questRoutes from './routes/quests';
 import miniGameRoutes from './routes/minigames';
 import taxRoutes from './routes/tax';
 import newsRoutes from './routes/news';
+import fuelRoutes from './routes/fuel';
 
 // Middleware
 import { errorHandler } from './middleware/error-handler';
@@ -126,6 +127,7 @@ app.use('/api/quests', questRoutes);
 app.use('/api/minigames', miniGameRoutes);
 app.use('/api/tax', taxRoutes);
 app.use('/api/news', newsRoutes);
+app.use('/api/fuel', fuelRoutes);
 
 // ===========================================
 // ERROR HANDLING

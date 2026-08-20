@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useGLTF, Clone, Sparkles } from '@react-three/drei';
+import { useGLTF, Clone, Html, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
     gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
@@ -8,6 +8,11 @@ import {
 } from './config';
 import { modelUrl } from './assets';
 import { leftOffset, CAR_SCALE } from './traffic';
+import { playerPosition } from './playerPosition';
+import { fuelState, FUEL_MAX, refillFuel } from './fuelState';
+import { useCustomizationStore } from '../stores/customization';
+import { useGameStore } from '../stores/game';
+import { api, formatCoins } from '../services/api';
 
 // Sized against people rather than against the tile grid. A pedestrian is 1.056
 // units tall (avatar model 1.32 at the 0.8 mean NPC scale) and a real car reaches
@@ -178,6 +183,60 @@ function Statue({ position }: { position: [number, number, number] }) {
     );
 }
 
+// Golden-arches "M": two overlapping semicircular arcs. TorusGeometry's ring
+// sits in the local XY plane by default with θ=0 at +X, so `arc={Math.PI}`
+// with no extra rotation already sweeps from +X up through the top to -X —
+// exactly the "∩" shape wanted, with no rotation math to get wrong. Two of
+// them offset sideways so their inner legs overlap read as a single M.
+function GoldenArches({ position }: { position: [number, number, number] }) {
+    const gold = { color: '#ffc72c', metalness: 0.75, roughness: 0.25 };
+    return (
+        <group position={position}>
+            <mesh position={[-0.16, 0, 0]} castShadow>
+                <torusGeometry args={[0.22, 0.045, 10, 24, Math.PI]} />
+                <meshStandardMaterial {...gold} />
+            </mesh>
+            <mesh position={[0.16, 0, 0]} castShadow>
+                <torusGeometry args={[0.22, 0.045, 10, 24, Math.PI]} />
+                <meshStandardMaterial {...gold} />
+            </mesh>
+        </group>
+    );
+}
+
+/** A fast-food stand with a roadside golden-arches "M" sign. */
+function Mcdonalds({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+    return (
+        <group position={position} rotation={[0, rotation, 0]}>
+            {/* Building: red walls, yellow trim band, flat roof */}
+            <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
+                <boxGeometry args={[2.2, 1.1, 1.8]} />
+                <meshStandardMaterial color="#c81e1e" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.28, 0]} castShadow>
+                <boxGeometry args={[2.22, 0.22, 1.82]} />
+                <meshStandardMaterial color="#ffc72c" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 1.13, 0]} castShadow receiveShadow>
+                <boxGeometry args={[2.34, 0.08, 1.94]} />
+                <meshStandardMaterial color="#e2e8f0" roughness={0.8} />
+            </mesh>
+            {/* Order window */}
+            <mesh position={[0, 0.6, 0.91]}>
+                <boxGeometry args={[0.7, 0.5, 0.03]} />
+                <meshStandardMaterial color="#bfe3f5" transparent opacity={0.6} metalness={0.4} roughness={0.15} />
+            </mesh>
+
+            {/* Roadside sign: pole + golden arches on top */}
+            <mesh position={[1.5, 0.75, 0]} castShadow>
+                <cylinderGeometry args={[0.05, 0.06, 1.5, 8]} />
+                <meshStandardMaterial color="#94a3b8" roughness={0.6} />
+            </mesh>
+            <GoldenArches position={[1.5, 1.75, 0]} />
+        </group>
+    );
+}
+
 function Boat({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
     const ref = useRef<THREE.Group>(null);
     const seed = position[0] + position[2];
@@ -255,6 +314,126 @@ function ParkPlaza({ position }: { position: [number, number, number] }) {
             <circleGeometry args={[2.6, 32]} />
             <meshStandardMaterial color="#cdb892" roughness={1} />
         </mesh>
+    );
+}
+
+// --- Petrol pump: island, pump body, digital display, nozzle, canopy roof --------
+// World-unit radius the "press E" prompt appears within. Loose enough that
+// pulling up alongside the pump in a car (which is wider than a pedestrian)
+// still counts as "there".
+const REFUEL_RADIUS = 2.4;
+// Mirrors REFUEL_COST in apps/api/src/routes/fuel.ts — the server is the one
+// that actually enforces it, this is only for the prompt's own copy.
+const REFUEL_COST = 15;
+
+function GasPump({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+    const [near, setNear] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [fuelPct, setFuelPct] = useState(() => fuelState.fuel / FUEL_MAX);
+    const vehicle = useCustomizationStore((s) => s.vehicle);
+    const gameState = useGameStore((s) => s.gameState);
+    const refreshGameState = useGameStore((s) => s.refreshGameState);
+
+    // Proximity + the gauge reading both change every frame while the player
+    // is nearby, but only the *boolean* needs to trigger a re-render — the
+    // percentage just needs to be fresh by the time the prompt reads it.
+    useFrame(() => {
+        const dx = playerPosition.x - position[0];
+        const dz = playerPosition.z - position[2];
+        const isNear = dx * dx + dz * dz < REFUEL_RADIUS * REFUEL_RADIUS;
+        if (isNear !== near) setNear(isNear);
+        if (isNear) setFuelPct(fuelState.fuel / FUEL_MAX);
+    });
+
+    const canRefuel = near && !!vehicle && fuelPct < 0.999 && !busy;
+
+    useEffect(() => {
+        if (!canRefuel) return;
+        const onKey = async (e: KeyboardEvent) => {
+            if (e.key.toLowerCase() !== 'e') return;
+            if ((gameState?.cash ?? 0) < REFUEL_COST) return;
+            setBusy(true);
+            try {
+                await api.post('/api/fuel/refill');
+                refillFuel();
+                setFuelPct(1);
+                await refreshGameState();
+            } catch {
+                // Insufficient funds (raced by another spend) or a network
+                // hiccup — the prompt just stays up so the player can retry.
+            } finally {
+                setBusy(false);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [canRefuel, gameState, refreshGameState]);
+
+    const affordable = (gameState?.cash ?? 0) >= REFUEL_COST;
+
+    return (
+        <group position={position} rotation={[0, rotation, 0]}>
+            {near && vehicle && (
+                <Html position={[0, 1.9, 0]} center zIndexRange={[100, 0]} distanceFactor={6}>
+                    <div
+                        className="rounded-lg px-3 py-1.5 text-center whitespace-nowrap shadow-xl"
+                        style={{
+                            background: 'rgba(15,23,42,0.9)',
+                            border: `1px solid ${affordable ? '#4ade80' : '#f87171'}`,
+                            color: 'white',
+                            fontFamily: 'inherit',
+                            fontSize: '13px',
+                            pointerEvents: 'none',
+                        }}
+                    >
+                        {fuelPct >= 0.999
+                            ? <span className="font-bold text-emerald-400">Tank full</span>
+                            : busy
+                                ? 'Refuelling…'
+                                : affordable
+                                    ? <><span className="font-bold">E</span> to refuel — {formatCoins(REFUEL_COST)}</>
+                                    : <span className="text-red-400">Need {formatCoins(REFUEL_COST)} to refuel</span>}
+                    </div>
+                </Html>
+            )}
+            {/* Concrete island */}
+            <mesh position={[0, 0.06, 0]} receiveShadow castShadow>
+                <boxGeometry args={[0.9, 0.12, 0.6]} />
+                <meshStandardMaterial color="#9ca3af" roughness={1} />
+            </mesh>
+            {/* Pump body */}
+            <mesh position={[0, 0.55, 0]} castShadow>
+                <boxGeometry args={[0.4, 0.85, 0.28]} />
+                <meshStandardMaterial color="#dc2626" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.99, 0]} castShadow>
+                <boxGeometry args={[0.42, 0.1, 0.3]} />
+                <meshStandardMaterial color="#f8fafc" />
+            </mesh>
+            {/* Digital price display */}
+            <mesh position={[0, 0.68, 0.145]}>
+                <boxGeometry args={[0.26, 0.16, 0.02]} />
+                <meshStandardMaterial color="#111827" emissive="#22c55e" emissiveIntensity={0.6} />
+            </mesh>
+            {/* Nozzle holster + hose */}
+            <mesh position={[0.24, 0.42, 0.1]} castShadow>
+                <cylinderGeometry args={[0.03, 0.03, 0.35, 8]} />
+                <meshStandardMaterial color="#1f2937" />
+            </mesh>
+            <mesh position={[0.24, 0.24, 0.16]} rotation={[0.6, 0, 0]} castShadow>
+                <cylinderGeometry args={[0.025, 0.02, 0.16, 6]} />
+                <meshStandardMaterial color="#374151" />
+            </mesh>
+            {/* Overhead canopy */}
+            <mesh position={[0, 1.5, 0]} castShadow>
+                <cylinderGeometry args={[0.03, 0.03, 1.0, 6]} />
+                <meshStandardMaterial color="#e5e7eb" />
+            </mesh>
+            <mesh position={[0, 2.02, 0]} castShadow receiveShadow>
+                <boxGeometry args={[1.6, 0.08, 1.2]} />
+                <meshStandardMaterial color="#f1f5f9" roughness={0.7} />
+            </mesh>
+        </group>
     );
 }
 
@@ -569,6 +748,8 @@ function renderProp(p: PropConfig, i: number) {
         case 'mailbox':     return <Mailbox key={i} position={pos} />;
         case 'crates':      return <Crates key={i} position={pos} rotation={p.rotation} />;
         case 'planter':     return <Planter key={i} position={pos} />;
+        case 'gas-pump':    return <GasPump key={i} position={pos} rotation={p.rotation} />;
+        case 'mcdonalds':   return <Mcdonalds key={i} position={pos} rotation={p.rotation} />;
         default: return null;
     }
 }

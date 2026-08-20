@@ -339,7 +339,7 @@ export const BUILDING_CONFIG: BuildingConfig[] = BUILDINGS_RAW.map((b) => ({
 export type PropType =
     | 'ferriswheel' | 'lighthouse' | 'fountain' | 'statue'
     | 'boat' | 'streetlight' | 'bench' | 'park-plaza'
-    | 'stall' | 'busstop' | 'hydrant' | 'mailbox' | 'crates' | 'planter';
+    | 'stall' | 'busstop' | 'hydrant' | 'mailbox' | 'crates' | 'planter' | 'gas-pump' | 'mcdonalds';
 
 export interface PropConfig { type: PropType; col: number; row: number; rotation?: number; scale?: number; }
 
@@ -349,24 +349,19 @@ const PROPS_RAW: PropConfig[] = [
     { type: 'ferriswheel', col: 3, row: 7 },
     { type: 'bench', col: 1, row: 8, rotation: Math.PI / 4 },
 
-    // Central plaza (block 24,19): statue + fountains
-    { type: 'statue',   col: 24, row: 19 },
-    { type: 'fountain', col: 23, row: 18 },
-    { type: 'fountain', col: 25, row: 20 },
-    { type: 'bench',    col: 23, row: 20, rotation: Math.PI / 4 },
-    { type: 'bench',    col: 25, row: 18, rotation: -Math.PI / 4 },
+    // Block 24,19 — was the central plaza (statue + fountains + benches), now
+    // a fast-food stand with a roadside golden-arches sign.
+    { type: 'mcdonalds', col: 24, row: 19, rotation: Math.PI },
 
-    // Green park (block 24,25)
-    { type: 'park-plaza', col: 24, row: 25 },
-    { type: 'fountain',   col: 24, row: 25 },
-    { type: 'bench',      col: 23, row: 26, rotation: Math.PI / 3 },
+    // Block 24,25 — was a park-plaza + fountain + bench, now a petrol pump
+    { type: 'gas-pump', col: 24, row: 25 },
 
 
-    // Boats in the sea
-    { type: 'boat', col: 10, row: 2, rotation: 0.3 },
-    { type: 'boat', col: 30, row: 3, rotation: -0.6 },
-    { type: 'boat', col: 15, row: 4, rotation: 1.2 },
-    { type: 'boat', col: 35, row: 1, rotation: -0.2 },
+    // Boats used to sit out here when this band was open sea. It's the ring's
+    // guaranteed-land clearance now (see COAST_CLEARANCE in the land-mask
+    // section), so a boat here would be marooned on grass — removed rather
+    // than moved, since LAND_SET no longer puts water anywhere near these
+    // coordinates.
 
     // Street lights along avenues
     ...[7, 13, 19, 25, 31].flatMap(r => [6, 27].map(c => ({ type: 'streetlight' as const, col: c - 1, row: r }))),
@@ -479,29 +474,63 @@ export const DRIVING_CARS: DrivingCar[] = DRIVING_CARS_RAW.map((c) => ({
 }));
 
 // -----------------------------------------------------------------------------
-// Land mask — an irregular island silhouette. Starts from the full city
-// rectangle, then carves coves and rounds the corners with
-// deterministic noise. Tiles under roads, building footprints or props are
-// protected so nothing ever ends up standing in the sea.
+// Land mask — an irregular coastline a few tiles beyond the ring road.
+//
+// Replaces the dense forest that used to fill the whole margin (see the old
+// FOREST_CONFIG, removed): everything inside the ring plus COAST_CLEARANCE
+// tiles stays solid ground, so the ring's own carriageway — and its extra
+// shoulder width, see RING_ROAD_WIDTH in traffic.ts — never ends up on sand
+// or in water. Past that, land erodes to water over COAST_EROSION_DEPTH
+// tiles, jittered per-tile by deterministic noise so the shore reads as a
+// real ragged coastline rather than a perfect rounded rectangle traced at a
+// fixed distance from the ring. Roads, building footprints and props are
+// protected everywhere, not just near the ring, so nothing standing on the
+// map can ever be carved out from under itself.
 // -----------------------------------------------------------------------------
 function tileHash(col: number, row: number): number {
     const x = Math.sin(col * 91.7 + row * 47.3) * 43758.5453;
     return x - Math.floor(x);
 }
 
+/** Tiles beyond the ring guaranteed solid ground — the ring's shoulder + beach. */
+export const COAST_CLEARANCE = 3;
+/** Tiles over which that guaranteed ground eroded away to open water. */
+export const COAST_EROSION_DEPTH = 6;
+
 const LAND_SET: Set<string> = (() => {
-    /**
-     * Every tile is land.
-     *
-     * The sea is gone: outside the ring road the map is dense forest instead, so
-     * there is no coastline to carve, no beach, and no rounded corners. What
-     * makes the outer band impassable is the trees and the walkability rules
-     * rather than water.
-     */
     const land = new Set<string>();
-    for (let c = 0; c < MAP_W; c++)
-        for (let r = 0; r < MAP_H; r++)
-            land.add(`${c},${r}`);
+    const protectedTiles = new Set<string>();
+
+    for (const t of ROAD_CONFIG) protectedTiles.add(`${t.col},${t.row}`);
+    for (const b of BUILDING_CONFIG)
+        for (let dc = -1; dc <= 1; dc++)
+            for (let dr = -1; dr <= 1; dr++)
+                protectedTiles.add(`${b.col + dc},${b.row + dr}`);
+    for (const p of PROPS_CONFIG)
+        for (let dc = -1; dc <= 1; dc++)
+            for (let dr = -1; dr <= 1; dr++)
+                protectedTiles.add(`${p.col + dc},${p.row + dr}`);
+
+    const [ringLeft, ringRight] = RING_COLS;
+    const [ringTop, ringBottom] = RING_ROWS;
+
+    for (let c = 0; c < MAP_W; c++) {
+        for (let r = 0; r < MAP_H; r++) {
+            if (protectedTiles.has(`${c},${r}`)) { land.add(`${c},${r}`); continue; }
+
+            // Euclidean, not axis-aligned: combining the two clamped axis
+            // distances with hypot rounds the corners of the ring's rectangle
+            // into a natural curve instead of carving a coastline with four
+            // right angles in it.
+            const dx = Math.max(0, ringLeft - COAST_CLEARANCE - c, c - (ringRight + COAST_CLEARANCE));
+            const dz = Math.max(0, ringTop - COAST_CLEARANCE - r, r - (ringBottom + COAST_CLEARANCE));
+            const beyond = Math.hypot(dx, dz);
+            if (beyond <= 0) { land.add(`${c},${r}`); continue; }
+
+            const erosion = beyond / COAST_EROSION_DEPTH + (tileHash(c, r) - 0.5) * 0.6;
+            if (erosion < 1) land.add(`${c},${r}`);
+        }
+    }
     return land;
 })();
 
@@ -723,52 +752,47 @@ export const IDLE_SPOTS: IdleSpot[] = (() => {
     return spots;
 })();
 
-
 // -----------------------------------------------------------------------------
-// Forest — the dense woodland filling everything outside the ring road.
-//
-// This is what replaced the ocean. It is scenery rather than terrain: the player
-// cannot reach it (walkability stops at the tarmac), so it exists purely to close
-// the map off with something that reads better than an empty coast.
-//
-// Rendered instanced, not as models — see Forest.tsx. At this density a GLB per
-// tree would be well over a thousand draw calls.
+// Palm trees — scattered on the grass beyond the ring road, between the
+// guaranteed-solid clearance and the sandy fringe right at the waterline (see
+// LAND_SET above). Procedural rather than a kit model: the kit ships no palm,
+// and building one from primitives is how the removed woodland (FOREST_CONFIG)
+// did it too — see PalmTrees.tsx for the trunk + frond-fan render.
 // -----------------------------------------------------------------------------
-export interface ForestTree { x: number; z: number; scale: number; tint: number; rot: number; }
+export interface PalmSpot { x: number; z: number; rot: number; lean: number; scale: number; }
 
-export const FOREST_CONFIG: ForestTree[] = (() => {
-    const trees: ForestTree[] = [];
+export const PALM_CONFIG: PalmSpot[] = (() => {
+    const palms: PalmSpot[] = [];
     const [ringLeft, ringRight] = RING_COLS;
     const [ringTop, ringBottom] = RING_ROWS;
 
-    // Clear of the ring's outer kerb, so no trunk stands in the carriageway.
-    const CLEARANCE = 3;
+    // Same "does this tile touch water" test Terrain.tsx uses to pick sand
+    // over grass — palms belong on the grass, not planted in the sand.
+    const coastal = (c: number, r: number) =>
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !isLand(c + dc, r + dr));
 
     for (let c = 0; c < MAP_W; c++) {
         for (let r = 0; r < MAP_H; r++) {
-            const outside =
-                c < ringLeft - CLEARANCE || c > ringRight + CLEARANCE ||
-                r < ringTop - CLEARANCE || r > ringBottom + CLEARANCE;
-            if (!outside) continue;
-            if (isUnderRoad(c, r)) continue;
+            const outsideRing = c < ringLeft || c > ringRight || r < ringTop || r > ringBottom;
+            if (!outsideRing) continue;
+            if (!isLand(c, r) || isUnderRoad(c, r) || coastal(c, r)) continue;
 
-            // Two or three trunks per tile, jittered off the grid so the canopy
-            // never reads as rows of planted saplings.
-            const n = 2 + Math.floor(tileHash(c, r) * 2);
-            for (let i = 0; i < n; i++) {
-                const h1 = tileHash(c * 3 + i * 17, r * 5 + i * 29);
-                const h2 = tileHash(c * 7 + i * 31, r * 11 + i * 13);
-                const h3 = tileHash(c * 13 + i * 5, r * 3 + i * 41);
-                const [wx, wz] = gridToWorld(c, r);
-                trees.push({
-                    x: wx + (h1 - 0.5) * 0.95,
-                    z: wz + (h2 - 0.5) * 0.95,
-                    scale: 0.75 + h3 * 0.85,
-                    tint: h1,
-                    rot: h2 * Math.PI * 2,
-                });
-            }
+            // Sparse: a scattered handful, not a plantation.
+            if (tileHash(c, r) > 0.16) continue;
+
+            const [x, z] = gridToWorld(c, r);
+            const jx = (tileHash(c * 3 + 1, r * 5 + 1) - 0.5) * 0.6;
+            const jz = (tileHash(c * 7 + 2, r * 11 + 2) - 0.5) * 0.6;
+            palms.push({
+                x: x + jx,
+                z: z + jz,
+                rot: tileHash(c * 13, r * 17) * Math.PI * 2,
+                // A slight permanent lean reads as windswept; dead-straight
+                // palms look planted rather than wild.
+                lean: (tileHash(c * 19, r * 23) - 0.5) * 0.35,
+                scale: 0.85 + tileHash(c * 29, r * 31) * 0.5,
+            });
         }
     }
-    return trees;
+    return palms;
 })();
