@@ -10,8 +10,20 @@
 // =============================================================================
 
 export const TILE_SIZE = 1;
-export const MAP_W = 42; // columns (0..MAP_W-1)
-export const MAP_H = 38; // rows    (0..MAP_H-1)
+/**
+ * Blank land kept outside the city grid, in tiles.
+ *
+ * The ring road runs through it. Without a margin there is nowhere for an outer
+ * road to go — the outermost buildings already sit against the coast — so the
+ * map grew by this much on every side and the authored city coordinates are
+ * shifted into the middle of it. Everything below is written in the original
+ * city coordinates and offset once, here, rather than renumbering 33 buildings
+ * and every prop by hand.
+ */
+export const CITY_MARGIN = 9;
+
+export const MAP_W = 42 + 2 * CITY_MARGIN; // columns (0..MAP_W-1)
+export const MAP_H = 38 + 2 * CITY_MARGIN; // rows    (0..MAP_H-1)
 
 export const MAP_SIZE = MAP_W; // legacy alias
 
@@ -30,19 +42,35 @@ export function worldToGrid(x: number, z: number): [number, number] {
 // -----------------------------------------------------------------------------
 // Road network — vertical avenues + horizontal streets forming a dense grid.
 // -----------------------------------------------------------------------------
-export const AVENUE_COLS = [6, 13, 20, 27, 34]; // north-south roads
-export const STREET_ROWS = [10, 16, 22, 28, 34]; // east-west roads
+export const AVENUE_COLS = [6, 13, 20, 27, 34].map((c) => c + CITY_MARGIN); // north-south roads
+export const STREET_ROWS = [10, 16, 22, 28, 34].map((r) => r + CITY_MARGIN); // east-west roads
 export const CITY_TOP_ROW = 5;            // first land row of the city
-const BRIDGE_COL = 20;
+const BRIDGE_COL = 20 + CITY_MARGIN;
 
 export type RoadKind = 'straight-v' | 'straight-h' | 'cross' | 'bridge' | 'crossing-v' | 'crossing-h';
-export interface RoadTile { col: number; row: number; kind: RoadKind; rotation: number; }
+export interface RoadTile {
+    col: number;
+    row: number;
+    kind: RoadKind;
+    rotation: number;
+    /** Ring road: a dual carriageway, drawn wider than a city street. */
+    wide?: boolean;
+}
 
 // -----------------------------------------------------------------------------
-// Water / island zones (the northern sea + lighthouse island)
+// Island zones — retained as empty sets; see the note below.
 // -----------------------------------------------------------------------------
-export const ISLAND_COLS = [18, 19, 20, 21, 22];
-export const ISLAND_ROWS = [0, 1, 2];
+/**
+ * The lighthouse island and its bridge are gone.
+ *
+ * They sat north of the city across open water, reachable only by a bridge that
+ * was deliberately not walkable — so the whole thing was scenery you could see
+ * and never visit, and the bridge left road running out past the coast at
+ * z = -18.5. Kept as empty arrays rather than deleted so the helpers below and
+ * their callers keep working unchanged.
+ */
+export const ISLAND_COLS: number[] = [];
+export const ISLAND_ROWS: number[] = [];
 
 export function isIsland(col: number, row: number): boolean {
     return ISLAND_ROWS.includes(row) && ISLAND_COLS.includes(col);
@@ -60,13 +88,49 @@ export function isWater(col: number, row: number): boolean {
     return !isLand(col, row) && !isBridge(col, row);
 }
 
+/**
+ * Ring road — a rectangle enclosing the whole city.
+ *
+ * Sits in the margin outside the outermost avenues and streets, far enough from
+ * them that the two carriageways never merge into one wide band, and far enough
+ * from the coast that the 3-unit surface stays on land.
+ */
+export const RING_COLS = [8, MAP_W - 9];
+export const RING_ROWS = [12, MAP_H - 6];
+
+/**
+ * The ring is a dual carriageway: two lanes each way rather than one.
+ *
+ * Its surface is wider than a city street's accordingly — see RING_ROAD_WIDTH in
+ * traffic.ts — so it needs 2 tiles of clearance either side instead of 1, which
+ * is why it sits further in from the map edge than the old single-lane ring did.
+ */
+export function isRingTile(col: number, row: number): boolean {
+    const [l, r] = RING_COLS;
+    const [t, b] = RING_ROWS;
+    const onVertical = (col === l || col === r) && row >= t && row <= b;
+    const onHorizontal = (row === t || row === b) && col >= l && col <= r;
+    return onVertical || onHorizontal;
+}
+
 export const ROAD_CONFIG: RoadTile[] = (() => {
     const roads: RoadTile[] = [];
-    for (let r = ISLAND_ROWS.length; r < CITY_TOP_ROW; r++) {
-        roads.push({ col: BRIDGE_COL, row: r, kind: 'bridge', rotation: 0 });
-    }
+    // The grid stops at the ring. It used to run the full width and height of
+    // the map, which left every avenue and street poking out past the ring as a
+    // stub that petered out at the coast — most visibly at the four corners.
+    //
+    // The one exception is the bridge column, which carries on north to meet the
+    // bridge; without it the bridge would end in open grass.
+    const [gridLeft, gridRight] = RING_COLS;
+    const [gridTop, gridBottom] = RING_ROWS;
+
     for (let c = 0; c < MAP_W; c++) {
         for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
+            // Nothing runs outside the ring any more. The bridge approach used
+            // to be carved out as an exception here; with the island gone there
+            // is nothing north of the ring to approach.
+            if (c < gridLeft || c > gridRight || r < gridTop || r > gridBottom) continue;
+
             const isAve = AVENUE_COLS.includes(c);
             const isStreet = STREET_ROWS.includes(r);
             if (isAve && isStreet) {
@@ -81,6 +145,41 @@ export const ROAD_CONFIG: RoadTile[] = (() => {
             }
         }
     }
+
+    // Ring road. Laid after the grid so its junctions with the avenues and
+    // streets it crosses replace those tiles rather than doubling up on them.
+    const placed = new Set(roads.map((t) => `${t.col},${t.row}`));
+    const [ringLeft, ringRight] = RING_COLS;
+    const [ringTop, ringBottom] = RING_ROWS;
+
+    const put = (col: number, row: number, kind: RoadKind, rotation: number) => {
+        const key = `${col},${row}`;
+        if (placed.has(key)) {
+            // Already a grid road here: promote it to a junction, since the ring
+            // now meets it.
+            const existing = roads.find((t) => t.col === col && t.row === row)!;
+            existing.kind = 'cross';
+            existing.rotation = 0;
+            existing.wide = true;
+            return;
+        }
+        placed.add(key);
+        roads.push({ col, row, kind, rotation, wide: true });
+    };
+
+    for (let r = ringTop; r <= ringBottom; r++) {
+        const corner = r === ringTop || r === ringBottom;
+        const meets = STREET_ROWS.includes(r);
+        put(ringLeft, r, corner || meets ? 'cross' : 'straight-v', 0);
+        put(ringRight, r, corner || meets ? 'cross' : 'straight-v', 0);
+    }
+    for (let c = ringLeft; c <= ringRight; c++) {
+        const corner = c === ringLeft || c === ringRight;
+        const meets = AVENUE_COLS.includes(c);
+        put(c, ringTop, corner || meets ? 'cross' : 'straight-h', Math.PI / 2);
+        put(c, ringBottom, corner || meets ? 'cross' : 'straight-h', Math.PI / 2);
+    }
+
     return roads;
 })();
 
@@ -88,6 +187,55 @@ const ROAD_SET = new Set(ROAD_CONFIG.map(r => `${r.col},${r.row}`));
 export function isRoad(col: number, row: number): boolean {
     return ROAD_SET.has(`${col},${row}`);
 }
+
+/**
+ * Is this tile under tarmac?
+ *
+ * A road tile's surface is ROAD_WIDTH (3) across but only one tile long, so it
+ * spreads sideways and not lengthways: a north-south road covers the tile either
+ * side of it, an east-west road covers the tile above and below, and a junction
+ * covers all eight neighbours.
+ *
+ * This used to test all four neighbours regardless of the road's direction,
+ * which claimed a tile beyond each road's *end* as tarmac when nothing was drawn
+ * there. Since walkability is derived from this, the player could drive a full
+ * tile off the end of a road and out onto the grass.
+ */
+const TARMAC_SET: Set<string> = (() => {
+    const covered = new Set<string>();
+    for (const t of ROAD_CONFIG) {
+        covered.add(`${t.col},${t.row}`);
+        if (t.kind === 'bridge') continue;
+
+        const junction = t.kind === 'cross';
+        const alongX = t.kind === 'straight-h' || t.kind === 'crossing-h';
+
+        // A tile counts as tarmac only when it is *entirely* covered, because
+        // walkability is derived from this and a half-covered tile lets the
+        // player walk off the edge of the surface.
+        //
+        // A tile one out spans 0.5..1.5 from the road centre, so it needs a
+        // half-width of at least 1.5: both the 3-unit street and the 4-unit ring
+        // clear that, and neither reaches far enough to claim the tile after it
+        // (which would need a half-width of 2.5). So the reach is one either way,
+        // and the ring's extra width is shoulder rather than walkable lane.
+        const reach = 1;
+
+        // Spread across the direction of travel only.
+        const spreadX = junction || !alongX ? reach : 0;
+        const spreadZ = junction || alongX ? reach : 0;
+
+        for (let dc = -spreadX; dc <= spreadX; dc++)
+            for (let dr = -spreadZ; dr <= spreadZ; dr++)
+                covered.add(`${t.col + dc},${t.row + dr}`);
+    }
+    return covered;
+})();
+
+export function isUnderRoad(col: number, row: number): boolean {
+    return TARMAC_SET.has(`${col},${row}`);
+}
+
 
 // -----------------------------------------------------------------------------
 // Buildings — arranged into districts across a 6x6 grid of blocks.
@@ -104,6 +252,13 @@ export interface BuildingConfig {
     minLevel?: number;
     model: string;
     scale?: number;
+    /**
+     * Extra height, applied on top of the fitted scale.
+     *
+     * Footprint is capped by the plot, so a landmark that wants to read as
+     * bigger has to grow upward rather than outward. 1 leaves it alone.
+     */
+    heightScale?: number;
     rotation?: number;
     feature?: 'smokestacks';
     tagline?: string;   // short slogan shown on the building plaque
@@ -124,14 +279,14 @@ const B = 2.2;   // default commercial scale
 const T = 2.2;   // skyscraper scale
 const H = 2.2;   // house scale
 
-export const BUILDING_CONFIG: BuildingConfig[] = [
+const BUILDINGS_RAW: BuildingConfig[] = [
     // ---- Interactive (9) ----
     { id: 'house',        name: 'Your House',      type: 'interactive', mechanic: 'house',      col: 31, row: 7,  color: '#f43f5e', minLevel: 1, model: 'houses/building-type-a.glb',          scale: 1.6, tagline: 'Home Sweet Home',          extra: 'yard' },
     { id: 'quiz',         name: 'Quiz Hall',       type: 'interactive', mechanic: 'quiz',       col: 10, row: 7,  color: '#a855f7', minLevel: 2, model: 'buildings/building-h.glb',            scale: B,   tagline: 'Learn. Play. Win.',        signText: 'QUIZ',   extra: 'gradcap' },
     { id: 'bank',         name: 'Bank',            type: 'interactive', mechanic: 'bank',       col: 17, row: 7,  color: '#3b82f6', minLevel: 1, model: 'buildings/building-d.glb',            scale: B,   tagline: 'Save. Loan. Grow.',        signText: 'BANK',   extra: 'portico' },
     { id: 'job_center',   name: 'Job Center',      type: 'interactive', mechanic: 'job',        col: 24, row: 7,  color: '#eab308', minLevel: 1, model: 'buildings/building-g.glb',            scale: B,   tagline: 'Find Jobs. Earn Money.',   signText: 'JOBS' },
-    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T,   tagline: 'Ride in Style.',           signText: 'AUTO',   extra: 'showroom' },
-    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 1.5, tagline: 'Shop. Spend. Enjoy.',      signText: 'MALL',   extra: 'awning' },
+    { id: 'dealership',   name: 'Car Dealership',  type: 'interactive', mechanic: 'dealership', col: 3,  row: 13, color: '#14b8a6', minLevel: 3, model: 'buildings/building-j.glb',            scale: T,   tagline: 'Ride in Style.',           signText: 'AUTO' },
+    { id: 'shop',         name: 'City Mall',       type: 'interactive', mechanic: 'shop',       col: 10, row: 13, color: '#ec4899', minLevel: 4, model: 'buildings/building-e.glb',            scale: 3.0, heightScale: 2.0, tagline: 'Shop. Spend. Enjoy.',      signText: 'MALL',   extra: 'awning' },
     { id: 'stock_market', name: 'Stock Market',    type: 'interactive', mechanic: 'stocks',     col: 17, row: 13, color: '#22c55e', minLevel: 3, model: 'buildings/building-skyscraper-a.glb', scale: T,   tagline: 'Invest. Trade. Earn.',     signText: 'STOCKS', extra: 'ticker' },
     { id: 'business',     name: 'Business Center', type: 'interactive', mechanic: 'business',   col: 24, row: 13, color: '#f97316', minLevel: 6, model: 'buildings/building-skyscraper-b.glb', scale: T,   tagline: 'Start Business. Be Boss.', signText: 'BIZ' },
     { id: 'advisor',      name: 'AI Advisor',      type: 'interactive', mechanic: 'advisor',    col: 31, row: 13, color: '#06b6d4', minLevel: 5, model: 'buildings/building-skyscraper-c.glb', scale: T,   tagline: 'Smart Money Tips.',        signText: 'AI',     extra: 'antenna' },
@@ -170,6 +325,13 @@ export const BUILDING_CONFIG: BuildingConfig[] = [
     { id: 'house-11',  name: 'House',      type: 'decorative', col: 31, row: 36, color: '#94a3b8', model: 'houses/building-type-k.glb',          scale: H, extra: 'yard' },
     { id: 'house-12',  name: 'House',      type: 'decorative', col: 38, row: 36, color: '#94a3b8', model: 'houses/building-type-l.glb',          scale: H, extra: 'yard' },
 ];
+/** Authored in city coordinates; shifted into the padded map. */
+export const BUILDING_CONFIG: BuildingConfig[] = BUILDINGS_RAW.map((b) => ({
+    ...b,
+    col: b.col + CITY_MARGIN,
+    row: b.row + CITY_MARGIN,
+}));
+
 
 // -----------------------------------------------------------------------------
 // Decorative props & landmarks
@@ -181,7 +343,7 @@ export type PropType =
 
 export interface PropConfig { type: PropType; col: number; row: number; rotation?: number; scale?: number; }
 
-export const PROPS_CONFIG: PropConfig[] = [
+const PROPS_RAW: PropConfig[] = [
     // Amusement park (block 3,7)
     { type: 'park-plaza',  col: 3, row: 7 },
     { type: 'ferriswheel', col: 3, row: 7 },
@@ -199,8 +361,6 @@ export const PROPS_CONFIG: PropConfig[] = [
     { type: 'fountain',   col: 24, row: 25 },
     { type: 'bench',      col: 23, row: 26, rotation: Math.PI / 3 },
 
-    // Lighthouse on the island
-    { type: 'lighthouse', col: 20, row: 1 },
 
     // Boats in the sea
     { type: 'boat', col: 10, row: 2, rotation: 0.3 },
@@ -245,34 +405,82 @@ export const PROPS_CONFIG: PropConfig[] = [
     { type: 'planter', col: 29, row: 12 },
 ];
 
+/**
+ * Street furniture, minus anything the widened carriageway now covers.
+ *
+ * Benches and lamps were hand-placed against the old 2-unit road. At 3 units the
+ * kerbside tiles are tarmac, so those props ended up standing in traffic; they
+ * are dropped rather than nudged, because shifting them outward would push them
+ * into the yards and footpaths they were positioned against.
+ */
+export const PROPS_CONFIG: PropConfig[] = PROPS_RAW
+    .map((p) => ({ ...p, col: p.col + CITY_MARGIN, row: p.row + CITY_MARGIN }))
+    .filter((p) => !isUnderRoad(p.col, p.row));
+
+
 // Parked cars along the roadside (kit GLBs)
 export interface CarConfig { model: string; col: number; row: number; rotation: number; }
-export const CARS_CONFIG: CarConfig[] = [
-    { model: 'cars/sedan.glb',        col: 6,  row: 8,  rotation: 0 },
-    { model: 'cars/suv.glb',          col: 6,  row: 14, rotation: 0 },
-    { model: 'cars/taxi.glb',         col: 13, row: 12, rotation: 0 },
-    { model: 'cars/van.glb',          col: 20, row: 24, rotation: 0 },
-    { model: 'cars/police.glb',       col: 27, row: 9,  rotation: 0 },
-    { model: 'cars/sedan-sports.glb', col: 27, row: 26, rotation: 0 },
-    { model: 'cars/delivery.glb',     col: 12, row: 16, rotation: Math.PI / 2 },
-    { model: 'cars/suv-luxury.glb',   col: 24, row: 22, rotation: Math.PI / 2 },
-    { model: 'cars/truck.glb',        col: 4,  row: 22, rotation: Math.PI / 2 },
-    { model: 'cars/garbage-truck.glb', col: 34, row: 20, rotation: 0 },
-];
 
-// Driving cars that loop along an avenue
+/**
+ * Kept only so the asset preloader still knows which car models to fetch.
+ *
+ * These used to be parked cars standing on fixed tiles. A city where a third of
+ * the vehicles never move reads as broken rather than calm, so every one of them
+ * now drives — see DRIVING_CARS below, which starts each of these models from
+ * roughly where it used to be parked.
+ */
+export const CARS_CONFIG: CarConfig[] = [];
+
+// Driving cars.
+//
+// Every car in the city is in this list: there are no parked ones. `lane` is the
+// column (axis 'v') or row (axis 'h') the car starts hunting along, and `offset`
+// staggers where along it each one begins so they do not all set off from the
+// same edge. Neither is binding after the first junction — cars turn freely from
+// there, so the pair is a seed rather than a route.
 export interface DrivingCar { model: string; axis: 'v' | 'h'; lane: number; speed: number; offset: number; }
-export const DRIVING_CARS: DrivingCar[] = [
-    { model: 'cars/sedan.glb', axis: 'v', lane: 20, speed: 2.4, offset: 0 },
-    { model: 'cars/taxi.glb',  axis: 'v', lane: 13, speed: 2.0, offset: 14 },
-    { model: 'cars/suv.glb',   axis: 'v', lane: 27, speed: 2.2, offset: 8 },
-    { model: 'cars/van.glb',   axis: 'h', lane: 16, speed: 1.8, offset: 6 },
-    { model: 'cars/delivery.glb', axis: 'h', lane: 28, speed: 1.6, offset: 20 },
+const DRIVING_CARS_RAW: DrivingCar[] = [
+    { model: 'cars/sedan.glb',         axis: 'v', lane: 20, speed: 2.4, offset: 0 },
+    { model: 'cars/taxi.glb',          axis: 'v', lane: 13, speed: 2.0, offset: 14 },
+    { model: 'cars/suv.glb',           axis: 'v', lane: 27, speed: 2.2, offset: 8 },
+    { model: 'cars/van.glb',           axis: 'h', lane: 16, speed: 1.8, offset: 6 },
+    { model: 'cars/delivery.glb',      axis: 'h', lane: 28, speed: 1.6, offset: 20 },
+
+    // Formerly parked, now in traffic. Seeded near where each used to stand so
+    // the spread across the map is unchanged.
+    { model: 'cars/police.glb',        axis: 'v', lane: 27, speed: 2.6, offset: 9 },
+    { model: 'cars/sedan-sports.glb',  axis: 'v', lane: 27, speed: 2.8, offset: 26 },
+    { model: 'cars/suv-luxury.glb',    axis: 'h', lane: 22, speed: 2.1, offset: 24 },
+    { model: 'cars/truck.glb',         axis: 'h', lane: 22, speed: 1.4, offset: 4 },
+    { model: 'cars/garbage-truck.glb', axis: 'v', lane: 34, speed: 1.3, offset: 20 },
+    { model: 'cars/sedan.glb',         axis: 'h', lane: 8,  speed: 2.3, offset: 6 },
+    { model: 'cars/suv.glb',           axis: 'h', lane: 14, speed: 1.9, offset: 6 },
+    { model: 'cars/taxi.glb',          axis: 'v', lane: 13, speed: 2.5, offset: 12 },
+    { model: 'cars/van.glb',           axis: 'h', lane: 24, speed: 1.7, offset: 20 },
+    { model: 'cars/delivery.glb',      axis: 'v', lane: 12, speed: 2.0, offset: 16 },
+
+    // Filling the city out to 25. Speeds are deliberately spread: a column of
+    // cars all moving at one pace reads as a conveyor belt rather than traffic.
+    { model: 'cars/sedan-sports.glb',  axis: 'h', lane: 12, speed: 2.9, offset: 30 },
+    { model: 'cars/police.glb',        axis: 'h', lane: 20, speed: 2.7, offset: 12 },
+    { model: 'cars/suv.glb',           axis: 'v', lane: 6,  speed: 2.1, offset: 22 },
+    { model: 'cars/sedan.glb',         axis: 'v', lane: 31, speed: 2.5, offset: 4 },
+    { model: 'cars/taxi.glb',          axis: 'h', lane: 32, speed: 2.2, offset: 26 },
+    { model: 'cars/truck.glb',         axis: 'v', lane: 24, speed: 1.5, offset: 30 },
+    { model: 'cars/van.glb',           axis: 'v', lane: 17, speed: 1.9, offset: 18 },
+    { model: 'cars/suv-luxury.glb',    axis: 'v', lane: 9,  speed: 2.3, offset: 10 },
+    { model: 'cars/delivery.glb',      axis: 'h', lane: 10, speed: 1.7, offset: 14 },
+    { model: 'cars/garbage-truck.glb', axis: 'h', lane: 26, speed: 1.2, offset: 34 },
 ];
+export const DRIVING_CARS: DrivingCar[] = DRIVING_CARS_RAW.map((c) => ({
+    ...c,
+    lane: c.lane + CITY_MARGIN,
+    offset: c.offset + CITY_MARGIN,
+}));
 
 // -----------------------------------------------------------------------------
 // Land mask — an irregular island silhouette. Starts from the full city
-// rectangle + lighthouse island, then carves coves and rounds the corners with
+// rectangle, then carves coves and rounds the corners with
 // deterministic noise. Tiles under roads, building footprints or props are
 // protected so nothing ever ends up standing in the sea.
 // -----------------------------------------------------------------------------
@@ -282,85 +490,89 @@ function tileHash(col: number, row: number): number {
 }
 
 const LAND_SET: Set<string> = (() => {
+    /**
+     * Every tile is land.
+     *
+     * The sea is gone: outside the ring road the map is dense forest instead, so
+     * there is no coastline to carve, no beach, and no rounded corners. What
+     * makes the outer band impassable is the trees and the walkability rules
+     * rather than water.
+     */
     const land = new Set<string>();
-    const protectedTiles = new Set<string>();
-
-    for (const t of ROAD_CONFIG) protectedTiles.add(`${t.col},${t.row}`);
-    for (const b of BUILDING_CONFIG) {
-        for (let dc = -1; dc <= 1; dc++)
-            for (let dr = -1; dr <= 1; dr++)
-                protectedTiles.add(`${b.col + dc},${b.row + dr}`);
-    }
-    for (const p of PROPS_CONFIG) {
-        for (let dc = -1; dc <= 1; dc++)
-            for (let dr = -1; dr <= 1; dr++)
-                protectedTiles.add(`${p.col + dc},${p.row + dr}`);
-    }
-
-    // Base landmass: city rectangle + lighthouse island (island never carved)
     for (let c = 0; c < MAP_W; c++)
-        for (let r = CITY_TOP_ROW; r < MAP_H; r++)
+        for (let r = 0; r < MAP_H; r++)
             land.add(`${c},${r}`);
-    for (const c of ISLAND_COLS) for (const r of ISLAND_ROWS) land.add(`${c},${r}`);
-
-    const carvable = (c: number, r: number) =>
-        r >= CITY_TOP_ROW && !protectedTiles.has(`${c},${r}`);
-
-    // Round the city rectangle's corners
-    const corners: [number, number][] = [
-        [0, CITY_TOP_ROW], [MAP_W - 1, CITY_TOP_ROW], [0, MAP_H - 1], [MAP_W - 1, MAP_H - 1],
-    ];
-    for (const [cc, cr] of corners) {
-        for (let dc = -5; dc <= 5; dc++) {
-            for (let dr = -5; dr <= 5; dr++) {
-                const c = cc + dc, r = cr + dr;
-                if (Math.hypot(c - cc, r - cr) < 3.6 + tileHash(c, r) * 1.2 && carvable(c, r)) {
-                    land.delete(`${c},${r}`);
-                }
-            }
-        }
-    }
-
-    // Cove wobble along the outer ring, then a lighter second ring that only
-    // deepens already-open coast (never creates inland holes)
-    const edgeDist = (c: number, r: number) =>
-        Math.min(c, MAP_W - 1 - c, r - CITY_TOP_ROW, MAP_H - 1 - r);
-    for (let c = 0; c < MAP_W; c++) {
-        for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
-            if (edgeDist(c, r) === 0 && carvable(c, r) && tileHash(c, r) < 0.34) {
-                land.delete(`${c},${r}`);
-            }
-        }
-    }
-    for (let c = 0; c < MAP_W; c++) {
-        for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
-            if (edgeDist(c, r) === 1 && carvable(c, r) && tileHash(c * 3, r * 7) < 0.18) {
-                const openNeighbor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => {
-                    const k = `${c + dc},${r + dr}`;
-                    const outside = c + dc < 0 || c + dc >= MAP_W || r + dr < CITY_TOP_ROW || r + dr >= MAP_H;
-                    return outside || !land.has(k);
-                });
-                if (openNeighbor) land.delete(`${c},${r}`);
-            }
-        }
-    }
-
     return land;
 })();
 
 // -----------------------------------------------------------------------------
 // Walkability — the player is confined to the road / path network.
 // -----------------------------------------------------------------------------
+/**
+ * The buildable plot a tile sits in.
+ *
+ * Blocks are bounded by the road surfaces around them, not by the road tiles:
+ * the carriageway is ROAD_WIDTH across, so it eats 1.5 units either side of its
+ * centre line and the free rectangle is what is left between those edges.
+ *
+ * Returned in world units, centred on the plot rather than on the tile the
+ * building happens to be registered at — the two are rarely the same, because
+ * the avenues are 7 columns apart while buildings sit on whole tiles, so a
+ * building placed "in the middle" is usually half a tile off.
+ */
+const ROAD_HALF_WIDTH = 1.5;
+
+export interface Plot { cx: number; cz: number; w: number; d: number; }
+
+const ROAD_COLUMNS: number[] = (() => {
+    const cols = new Set<number>();
+    for (const t of ROAD_CONFIG) {
+        if (t.kind === 'straight-v' || t.kind === 'crossing-v' || t.kind === 'cross') cols.add(t.col);
+    }
+    return [...cols].sort((a, b) => a - b);
+})();
+
+const ROAD_ROWS: number[] = (() => {
+    const rows = new Set<number>();
+    for (const t of ROAD_CONFIG) {
+        if (t.kind === 'straight-h' || t.kind === 'crossing-h' || t.kind === 'cross') rows.add(t.row);
+    }
+    return [...rows].sort((a, b) => a - b);
+})();
+
+/** Edges of the gap between the nearest roads either side of `v`. */
+function span(v: number, lines: number[], worldOf: (n: number) => number): [number, number] {
+    let lo = -Infinity;
+    let hi = Infinity;
+    for (const line of lines) {
+        if (line < v) lo = Math.max(lo, worldOf(line) + ROAD_HALF_WIDTH);
+        else if (line > v) hi = Math.min(hi, worldOf(line) - ROAD_HALF_WIDTH);
+    }
+    // A plot on the outside of the grid has no road beyond it. Fall back to a
+    // block's worth of room so edge buildings are not treated as unbounded.
+    const FALLBACK = 4;
+    if (lo === -Infinity) lo = hi - FALLBACK;
+    if (hi === Infinity) hi = lo + FALLBACK;
+    return [lo, hi];
+}
+
+export function plotFor(col: number, row: number): Plot {
+    const [x0, x1] = span(col, ROAD_COLUMNS, (c) => gridToWorld(c, 0)[0]);
+    const [z0, z1] = span(row, ROAD_ROWS, (r) => gridToWorld(0, r)[1]);
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
+}
+
 export function isWalkable(col: number, row: number): boolean {
     if (col < 0 || col >= MAP_W || row < 0 || row >= MAP_H) return false;
-    // The bridge north to the lighthouse island stays in ROAD_CONFIG so Road3D
-    // still draws it — the island reads as real scenery rather than floating
-    // unconnected — but it is deliberately not walkable, so the island is
-    // look-but-don't-visit. Checked before isRoad, which would otherwise
-    // happily accept those tiles.
-    if (isBridge(col, row)) return false;
-    // Player is restricted to the road / path network only.
-    return isRoad(col, row);
+    // The player is restricted to the road network, but "the road" is the grey
+    // surface they can see, not the single tile it is registered on. The
+    // carriageway spans several units on a 1-unit grid, so the tarmac reaches a
+    // tile beyond each road tile — walking used to be pinned to the centre
+    // strip, which felt like an invisible kerb down the middle of an empty road.
+    //
+    // isUnderRoad only claims a tile it covers completely, so this can never let
+    // the player off the edge of the surface.
+    return isRoad(col, row) || isUnderRoad(col, row);
 }
 export function isWalkableWorld(x: number, z: number): boolean {
     const [c, r] = worldToGrid(x, z);
@@ -373,8 +585,7 @@ export function nearestRoadTile(col: number, row: number): [number, number] {
     let best: [number, number] = [col, row];
     let bestDist = Infinity;
     for (const t of ROAD_CONFIG) {
-        // Skip the lighthouse bridge: it is drawn but not walkable, so teleport
-        // must never strand the player on a tile they cannot walk off.
+        // Teleport must never strand the player on a tile they cannot walk off.
         if (!isWalkable(t.col, t.row)) continue;
         const d = Math.abs(t.col - col) + Math.abs(t.row - row);
         if (d < bestDist) { bestDist = d; best = [t.col, t.row]; }
@@ -418,7 +629,7 @@ export const GREENERY_CONFIG: TreeSpot[] = (() => {
     for (let c = 0; c < MAP_W; c++) {
         for (let r = CITY_TOP_ROW; r < MAP_H; r++) {
             if (occupied.has(`${c},${r}`)) continue;
-            if (isRoad(c, r) || !isLand(c, r)) continue;
+            if (isUnderRoad(c, r) || !isLand(c, r)) continue;
             if (!nearHome.has(`${c},${r}`)) continue;
             const hash = (c * 31 + r * 17) % 100;
             if (hash < 55) {
@@ -437,4 +648,127 @@ export const GREENERY_CONFIG: TreeSpot[] = (() => {
         }
     }
     return spots;
+})();
+
+
+// -----------------------------------------------------------------------------
+// Idle bystanders — people standing about on the grass near buildings.
+//
+// Generated rather than hand-placed: hand-written coordinates drift the moment
+// the map changes, and several of the original five had ended up on tiles that
+// were no longer grass. This picks tiles that are demonstrably land, not road,
+// not under a building or prop, and within a couple of tiles of a building, so
+// the crowd gathers where there is something to gather around.
+// -----------------------------------------------------------------------------
+export interface IdleSpot { col: number; row: number; rot: number; }
+
+export const IDLE_NPC_COUNT = 25;
+
+export const IDLE_SPOTS: IdleSpot[] = (() => {
+    const occupied = new Set<string>();
+    for (const t of ROAD_CONFIG) occupied.add(`${t.col},${t.row}`);
+    for (const b of BUILDING_CONFIG) {
+        for (let dc = -1; dc <= 1; dc++)
+            for (let dr = -1; dr <= 1; dr++)
+                occupied.add(`${b.col + dc},${b.row + dr}`);
+    }
+    for (const p of PROPS_CONFIG) occupied.add(`${p.col},${p.row}`);
+    for (const g of GREENERY_CONFIG) occupied.add(`${g.col},${g.row}`);
+
+    // Candidate tiles: free grass within NEAR_RADIUS of any building.
+    const NEAR_RADIUS = 3;
+    const candidates: { col: number; row: number; key: number }[] = [];
+    const seen = new Set<string>();
+
+    for (const b of BUILDING_CONFIG) {
+        for (let dc = -NEAR_RADIUS; dc <= NEAR_RADIUS; dc++) {
+            for (let dr = -NEAR_RADIUS; dr <= NEAR_RADIUS; dr++) {
+                const c = b.col + dc;
+                const r = b.row + dr;
+                const key = `${c},${r}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                if (c < 0 || r < 0 || c >= MAP_W || r >= MAP_H) continue;
+                if (occupied.has(key)) continue;
+                if (isUnderRoad(c, r) || !isLand(c, r)) continue;
+                // Deterministic ordering key, so the same tiles are chosen every
+                // load and nobody teleports between sessions.
+                candidates.push({ col: c, row: r, key: (c * 73856093) ^ (r * 19349663) });
+            }
+        }
+    }
+
+    candidates.sort((a, b) => (a.key >>> 0) - (b.key >>> 0));
+
+    // Spread them out: taking the first N of a sorted list clusters them, so
+    // skip through the candidates at a stride instead.
+    const spots: IdleSpot[] = [];
+    if (candidates.length === 0) return spots;
+
+    const stride = Math.max(1, Math.floor(candidates.length / IDLE_NPC_COUNT));
+    for (let i = 0; spots.length < IDLE_NPC_COUNT && i < candidates.length; i += stride) {
+        const t = candidates[i];
+        // Face a direction derived from position rather than at random, so the
+        // crowd is not all staring the same way.
+        spots.push({ col: t.col, row: t.row, rot: ((t.col * 7 + t.row * 13) % 63) / 10 - 3.1 });
+    }
+
+    // If stride overshot, top up from whatever is left unused.
+    for (let i = 0; spots.length < IDLE_NPC_COUNT && i < candidates.length; i++) {
+        const t = candidates[i];
+        if (spots.some((s) => s.col === t.col && s.row === t.row)) continue;
+        spots.push({ col: t.col, row: t.row, rot: ((t.col * 7 + t.row * 13) % 63) / 10 - 3.1 });
+    }
+
+    return spots;
+})();
+
+
+// -----------------------------------------------------------------------------
+// Forest — the dense woodland filling everything outside the ring road.
+//
+// This is what replaced the ocean. It is scenery rather than terrain: the player
+// cannot reach it (walkability stops at the tarmac), so it exists purely to close
+// the map off with something that reads better than an empty coast.
+//
+// Rendered instanced, not as models — see Forest.tsx. At this density a GLB per
+// tree would be well over a thousand draw calls.
+// -----------------------------------------------------------------------------
+export interface ForestTree { x: number; z: number; scale: number; tint: number; rot: number; }
+
+export const FOREST_CONFIG: ForestTree[] = (() => {
+    const trees: ForestTree[] = [];
+    const [ringLeft, ringRight] = RING_COLS;
+    const [ringTop, ringBottom] = RING_ROWS;
+
+    // Clear of the ring's outer kerb, so no trunk stands in the carriageway.
+    const CLEARANCE = 3;
+
+    for (let c = 0; c < MAP_W; c++) {
+        for (let r = 0; r < MAP_H; r++) {
+            const outside =
+                c < ringLeft - CLEARANCE || c > ringRight + CLEARANCE ||
+                r < ringTop - CLEARANCE || r > ringBottom + CLEARANCE;
+            if (!outside) continue;
+            if (isUnderRoad(c, r)) continue;
+
+            // Two or three trunks per tile, jittered off the grid so the canopy
+            // never reads as rows of planted saplings.
+            const n = 2 + Math.floor(tileHash(c, r) * 2);
+            for (let i = 0; i < n; i++) {
+                const h1 = tileHash(c * 3 + i * 17, r * 5 + i * 29);
+                const h2 = tileHash(c * 7 + i * 31, r * 11 + i * 13);
+                const h3 = tileHash(c * 13 + i * 5, r * 3 + i * 41);
+                const [wx, wz] = gridToWorld(c, r);
+                trees.push({
+                    x: wx + (h1 - 0.5) * 0.95,
+                    z: wz + (h2 - 0.5) * 0.95,
+                    scale: 0.75 + h3 * 0.85,
+                    tint: h1,
+                    rot: h2 * Math.PI * 2,
+                });
+            }
+        }
+    }
+    return trees;
 })();

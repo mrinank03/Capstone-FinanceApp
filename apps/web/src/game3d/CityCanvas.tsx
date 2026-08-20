@@ -7,12 +7,13 @@ import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
 import './assets'; // triggers GLB preloading
 import Building3D from './Building3D';
 import Terrain from './Terrain';
-import Water from './Water';
+import Forest from './Forest';
 import Road3D from './Road3D';
 import Greenery from './Greenery';
 import Props from './Props';
 import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
+import MouseCoordsProbe from './MouseCoordsProbe'; // TEMPORARY debug aid
 import BuildingMarkerTracker from './BuildingMarkerTracker';
 import { playerPosition } from './playerPosition';
 import { useCustomizationStore } from '../stores/customization';
@@ -193,8 +194,12 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
 
 
                     {/* World */}
+                    {/* TEMPORARY debug aid — see mouseCoords.ts */}
+                    <MouseCoordsProbe />
                     <Terrain />
-                    <Water />
+                    {/* Dense woodland closes off the map where the ocean used
+                        to be. */}
+                    <Forest />
 
                     {ROAD_CONFIG.map((tile, i) => <Road3D key={`road-${i}`} tile={tile} />)}
                     {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}

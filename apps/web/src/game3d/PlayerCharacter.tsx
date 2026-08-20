@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridToWorld, isWalkableWorld } from './config';
+import { PLAYER_SCALE, CAR_SCALE } from './traffic';
 import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
 import AvatarModel from './AvatarModel';
@@ -18,12 +19,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 // The player's car is the same size as the traffic. Kenney cars render 1.148
 // units long (2.55 raw * CAR_SCALE 0.45) and this car's body box is 0.9 long at
 // scale 1, so 1.275 matches them exactly. Keep in step with CAR_SCALE in Props.
-const VEHICLE_SCALE = 1.275;
+// The player's car is the same kit model as the traffic, so it uses the same
+// scale rather than a hand-tuned one that has to be kept in step by hand.
+const VEHICLE_SCALE = 1.275 * (CAR_SCALE / 0.45);
 // Same size as the crowd. Pedestrians in NPCs render between 0.536 and 0.655,
 // averaging 0.596, and the avatar was left at 1.0 — a head taller than everyone
 // else. Matching the mean puts the player in the same population; the name tag
 // is what marks them out, not their height.
-const AVATAR_SCALE = 0.596;
+// The player stands exactly as tall as a car, like everyone else — see
+// PLAYER_SCALE in traffic.ts. Their avatar is a taller model than a crowd NPC,
+// so it needs its own scale to land on the same height.
+const AVATAR_SCALE = PLAYER_SCALE;
 
 // Name-tag height. The car is much lower than the standing avatar, so the tag
 // has to drop with it or it floats untethered above the roof.

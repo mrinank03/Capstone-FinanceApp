@@ -3,7 +3,7 @@ import { Html, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { Lock } from 'lucide-react';
 import * as THREE from 'three';
-import { gridToWorld, BuildingConfig } from './config';
+import { plotFor, BuildingConfig } from './config';
 import { modelUrl } from './assets';
 import { playerPosition } from './playerPosition';
 import BuildingExtras from './BuildingExtras';
@@ -23,6 +23,12 @@ const NEAR_EXIT_RADIUS = 13;
 // "which side occludes" isn't fixed — it has to be tested against the camera's
 // actual live position every frame, not assumed from a fixed viewing angle.
 const FADE_OPACITY = 0.2;    // how transparent an occluding building becomes
+
+/** Clearance left between a building and the kerb, in world units. */
+const PLOT_MARGIN = 0.3;
+
+/** Raycast that never hits, used while a building is faded out of the way. */
+const NO_RAYCAST = () => {};
 const FADE_SPEED = 0.15;     // lerp factor per frame, so it dissolves rather than snaps
 const OCCLUSION_PADDING = 0.3; // world-unit slack around the box, so grazing hits still fade
 
@@ -35,7 +41,16 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
     const bumpRef = useRef(0);
     const { gameState } = useGameStore();
 
-    const [x, z] = gridToWorld(config.col, config.row);
+    /**
+     * Buildings sit at the centre of their plot, not at the centre of the tile
+     * they are registered on.
+     *
+     * The avenues are 7 columns apart and the streets 6 rows, so the middle of a
+     * block lands on a half-tile. Every building was therefore half a unit off
+     * centre, which pushed all 33 of them over the kerb on one side.
+     */
+    const plot = useMemo(() => plotFor(config.col, config.row), [config.col, config.row]);
+    const [x, z] = [plot.cx, plot.cz];
     const isLocked = config.minLevel ? (gameState?.level || 1) < config.minLevel : false;
 
     // A decorative house becomes the player's the moment a property claims its
@@ -43,52 +58,97 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
     const owned = usePropertyStore((s) => s.owned);
     const ownedProperty = propertyForBuilding(config.id, owned);
     const { openOverlay } = useOverlayStore();
-    const scale = config.scale ?? 1;
+    const requestedScale = config.scale ?? 1;
 
     const [hovered, setHovered] = useState(false);
     const [near, setNear] = useState(false);
     const nearRef = useRef(false);
     const opacityRef = useRef(1);
+    /** Whether this building is currently letting clicks through. */
+    const clickThroughRef = useRef(false);
 
     const { scene } = useGLTF(modelUrl(config.model));
 
-    const { model, height, size, materials } = useMemo(() => {
+    const { model, height, size, materials, meshes, scale } = useMemo(() => {
         const clone = scene.clone(true);
         // Materials are cloned per building instance, so fading one building's
         // materials never bleeds into another building sharing the same source
         // GLTF material.
         const mats: THREE.Material[] = [];
+        const ms: THREE.Mesh[] = [];
         clone.traverse((child: any) => {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
                 child.material = child.material.clone();
                 mats.push(child.material);
+                ms.push(child);
             }
         });
         const box = new THREE.Box3().setFromObject(clone);
-        const s = {
-            w: (box.max.x - box.min.x) * scale,
-            h: (box.max.y - box.min.y) * scale,
-            d: (box.max.z - box.min.z) * scale,
-        };
-        return { model: clone, height: s.h, size: s, materials: mats };
-    }, [scene, scale]);
+        const rawW = box.max.x - box.min.x;
+        const rawH = box.max.y - box.min.y;
+        const rawD = box.max.z - box.min.z;
 
-    const handleClick = (e: any) => {
+        // A quarter turn swaps which way the model faces across the plot.
+        const quarter = Math.round((config.rotation ?? 0) / (Math.PI / 2)) & 3;
+        const acrossX = quarter === 1 || quarter === 3 ? rawD : rawW;
+        const acrossZ = quarter === 1 || quarter === 3 ? rawW : rawD;
+
+        /**
+         * Shrink to fit the plot.
+         *
+         * Scales were hand-set against an older, narrower road. Widening the
+         * carriageway to 3 units left blocks 4.0 x 3.0 while the standard
+         * building was 4.4 x 4.4, so every one of them spilled onto the tarmac.
+         * Clamping here rather than editing 33 numbers means the fit survives the
+         * next time the road or the grid changes — a building can ask for any
+         * scale it likes and simply gets the largest one its plot allows.
+         */
+        const fitted = Math.min(
+            requestedScale,
+            (plot.w - PLOT_MARGIN) / acrossX,
+            (plot.d - PLOT_MARGIN) / acrossZ,
+        );
+
+        // Height is free — nothing above the plot to bump into — so a landmark
+        // that cannot get wider can still get taller.
+        const tall = config.heightScale ?? 1;
+        const s = { w: rawW * fitted, h: rawH * fitted * tall, d: rawD * fitted };
+        return {
+            model: clone,
+            height: s.h,
+            size: s,
+            materials: mats,
+            meshes: ms,
+            scale: [fitted, fitted * tall, fitted] as [number, number, number],
+        };
+    }, [scene, requestedScale, plot.w, plot.d, config.rotation, config.heightScale]);
+
+    /**
+     * Open this building.
+     *
+     * Shared by the 3D mesh and the floating plaque. The plaque is DOM rather
+     * than geometry, so its event object is a React synthetic one and this must
+     * not assume a three.js intersection — hence no reliance on anything beyond
+     * stopPropagation.
+     */
+    const openBuilding = (e?: { stopPropagation?: () => void }) => {
+        e?.stopPropagation?.();
+
         if (ownedProperty) {
-            e.stopPropagation();
             openOverlay('properties');
             bumpRef.current = 1;
             return;
         }
-        e.stopPropagation();
         if (config.type !== 'interactive' || isLocked) return;
         bumpRef.current = 1;
         window.dispatchEvent(new CustomEvent('fincraft:building_clicked', {
             detail: { buildingId: config.id, buildingType: config.type, mechanic: config.mechanic },
         }));
     };
+
+    const handleClick = (e: any) => openBuilding(e);
 
     const interactive = (config.type === 'interactive' && !isLocked) || !!ownedProperty;
 
@@ -150,6 +210,22 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             occluding = tMin <= tMax && tMax > 0 && tMin < segLen;
         }
 
+        /**
+         * A building fading out of the way must also stop catching clicks.
+         *
+         * Fading only changed material opacity, so the wall you were looking
+         * through still swallowed the raycast and the building you could plainly
+         * see behind it was unclickable. Setting `raycast` on the wrapping group
+         * would not help — the raycaster walks into children regardless of what
+         * the parent says — so each mesh is switched individually.
+         */
+        if (occluding !== clickThroughRef.current) {
+            clickThroughRef.current = occluding;
+            for (const mesh of meshes) {
+                mesh.raycast = occluding ? NO_RAYCAST : (THREE.Mesh.prototype.raycast as typeof mesh.raycast);
+            }
+        }
+
         const goal = occluding ? FADE_OPACITY : 1;
         const cur = opacityRef.current;
         if (Math.abs(cur - goal) > 0.004) {
@@ -207,10 +283,13 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             {/* Owned property plaque — same shape as the landmark plaques so it
                 reads as part of the city rather than as UI pinned over it. */}
             {ownedProperty && (
-                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[100, 0]}>
                     <div
+                        onClick={openBuilding}
                         className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"
                         style={{
+                            pointerEvents: 'auto',
+                            cursor: 'pointer',
                             background: 'rgba(6,78,59,0.92)',
                             border: '2px solid #34d399',
                             boxShadow: '0 4px 14px rgba(0,0,0,0.35), 0 0 10px #34d39955',
@@ -230,11 +309,22 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
             {config.type === 'interactive' && (
-                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[100, 0]}>
+                    {/* The nametag is a hit target in its own right, not decoration
+                        floating over one: clicking the label opens the building
+                        just as clicking the walls does. The handler sits on this
+                        inner element rather than on <Html>, because that wrapper
+                        is positioned by drei and does not reliably carry either
+                        pointer-events or the click through to the content. */}
                     {showPlaque ? (
                         <div
+                            onClick={openBuilding}
+                            onPointerOver={() => { setHovered(true); if (interactive) document.body.style.cursor = 'pointer'; }}
+                            onPointerOut={() => { setHovered(false); document.body.style.cursor = 'default'; }}
                             className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"
                             style={{
+                                pointerEvents: 'auto',
+                                cursor: isLocked ? 'not-allowed' : 'pointer',
                                 background: isLocked ? 'rgba(51,65,85,0.92)' : 'rgba(15,23,42,0.92)',
                                 border: `2px solid ${isLocked ? '#64748b' : config.color}`,
                                 boxShadow: `0 4px 14px rgba(0,0,0,0.35), 0 0 10px ${isLocked ? 'transparent' : config.color + '55'}`,
@@ -256,8 +346,13 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
                         </div>
                     ) : (
                         <div
+                            onClick={openBuilding}
+                            onPointerOver={() => { setHovered(true); if (interactive) document.body.style.cursor = 'pointer'; }}
+                            onPointerOut={() => { setHovered(false); document.body.style.cursor = 'default'; }}
                             className="rounded-full shadow-md flex items-center justify-center"
                             style={{
+                                pointerEvents: 'auto',
+                                cursor: isLocked ? 'not-allowed' : 'pointer',
                                 width: 18, height: 18,
                                 background: isLocked ? '#64748b' : config.color,
                                 border: '2px solid rgba(255,255,255,0.9)',

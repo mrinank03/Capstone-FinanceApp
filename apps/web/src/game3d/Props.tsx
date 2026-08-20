@@ -4,23 +4,10 @@ import { useGLTF, Clone, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
     gridToWorld, MAP_W, MAP_H, CITY_TOP_ROW,
-    PROPS_CONFIG, CARS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
+    PROPS_CONFIG, DRIVING_CARS, PropConfig, isRoad,
 } from './config';
 import { modelUrl } from './assets';
-import { laneFor, LANE_OFFSETS } from './traffic';
-
-// ---------------------------------------------------------------------------
-// Reusable kit-model loader (cars)
-// ---------------------------------------------------------------------------
-function KitModel({ path, position, rotation = 0, scale = 1 }: {
-    path: string; position: [number, number, number]; rotation?: number; scale?: number;
-}) {
-    const { scene } = useGLTF(modelUrl(path));
-    useMemo(() => {
-        scene.traverse((c: any) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-    }, [scene]);
-    return <Clone object={scene} position={position} rotation={[0, rotation, 0]} scale={scale} />;
-}
+import { leftOffset, CAR_SCALE } from './traffic';
 
 // Sized against people rather than against the tile grid. A pedestrian is 1.056
 // units tall (avatar model 1.32 at the 0.8 mean NPC scale) and a real car reaches
@@ -33,7 +20,9 @@ function KitModel({ path, position, rotation = 0, scale = 1 }: {
 // centre line.
 //
 // CAR_LIFT is derived from this, so ride height follows automatically.
-const CAR_SCALE = 0.45;
+// CAR_SCALE lives in traffic.ts alongside the road cross-section it is derived
+// from: car width is whatever the 0.2x / 1x / 0.4x / 1x / 0.2x lane spec allows
+// on a 2-unit road, and everything else follows from that.
 const CAR_LIFT = 0.3 * CAR_SCALE;
 
 // ---------------------------------------------------------------------------
@@ -428,9 +417,9 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
         const row = cfg.axis === 'v' ? Math.min(MAP_H - 2, CITY_TOP_ROW + cfg.offset) : cfg.lane;
         let dir: [number, number] = cfg.axis === 'v' ? [0, 1] : [1, 0];
 
-        // Nudge along until a road tile turns up whose heading faces actual road,
-        // otherwise the car never gets going.
-        let c = col, r = row;
+        // Nudge along the seed lane until a road tile turns up whose heading faces
+        // actual road.
+        let c = -1, r = -1;
         for (let i = 0; i < Math.max(MAP_W, MAP_H); i++) {
             const tc = cfg.axis === 'v' ? col : col + i;
             const tr = cfg.axis === 'v' ? row + i : row;
@@ -442,20 +431,50 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
             dir = valid.find(([dc, dr]) => dc === dir[0] && dr === dir[1]) ?? valid[0];
             break;
         }
+
+        // The lane scan can come up empty — a seed row or column that never meets
+        // a connected road tile. It used to fall back to the seed coordinates
+        // themselves, which parked the car on a rooftop or in the sea with no
+        // valid heading, and it never moved again. Sweep the whole grid instead;
+        // any drivable tile is better than a stranded one.
+        if (c < 0) {
+            outer: for (let tr = 0; tr < MAP_H; tr++) {
+                for (let tc = 0; tc < MAP_W; tc++) {
+                    if (!isRoad(tc, tr)) continue;
+                    const valid = CAR_DIRS.filter(([dc, dr]) => isRoad(tc + dc, tr + dr));
+                    if (valid.length === 0) continue;
+                    c = tc; r = tr; dir = valid[0];
+                    break outer;
+                }
+            }
+        }
+
         return { col: c, row: r, dir, t: 0 };
     })());
 
     useFrame((_, dt) => {
         const d = drive.current;
+        // No drivable tile anywhere: leave the car hidden rather than sitting
+        // motionless in the middle of the map.
+        if (d.col < 0) { if (ref.current) ref.current.visible = false; return; }
         d.t += dt * cfg.speed * 0.5; // tiles per second
 
         while (d.t >= 1) {
             const next = { col: d.col + d.dir[0], row: d.row + d.dir[1] };
 
-            // Map edge: turn now rather than stalling against it forever.
+            // Map edge or a dead end: turn rather than stalling against it.
             if (!isRoad(next.col, next.row)) {
                 const opts = CAR_DIRS.filter(([dc, dr]) => isRoad(d.col + dc, d.row + dr));
-                if (opts.length === 0) { d.t = 1; break; }
+                if (opts.length === 0) {
+                    // Nothing connected at all. This used to pin `t` at 1 and
+                    // `break`, which froze the car permanently — every frame
+                    // re-entered the same branch and bailed. Reversing always
+                    // leaves somewhere to go, because the car drove in from
+                    // behind it.
+                    d.dir = [-d.dir[0], -d.dir[1]];
+                    d.t = 0;
+                    break;
+                }
                 d.dir = opts[Math.floor(Math.random() * opts.length)];
                 continue;
             }
@@ -477,10 +496,11 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
         if (!ref.current) return;
         const [x1, z1] = gridToWorld(d.col, d.row);
         const [x2, z2] = gridToWorld(d.col + d.dir[0], d.row + d.dir[1]);
-        // Interpolate toward the next tile, keeping to this heading's side.
-        const off = LANE_OFFSETS[laneFor(d.dir)];
-        const px = x1 + (x2 - x1) * d.t - d.dir[1] * off;
-        const pz = z1 + (z2 - z1) * d.t + d.dir[0] * off;
+        // Interpolate toward the next tile, keeping left of this heading so
+        // oncoming traffic passes on the other side rather than through us.
+        const [offX, offZ] = leftOffset(d.dir);
+        const px = x1 + (x2 - x1) * d.t + offX;
+        const pz = z1 + (z2 - z1) * d.t + offZ;
         ref.current.position.set(px, CAR_LIFT, pz);
         ref.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });
@@ -558,19 +578,16 @@ export default function Props() {
         <group>
             {PROPS_CONFIG.map(renderProp)}
 
-            {/* Parked cars */}
-            {CARS_CONFIG.map((c, i) => {
-                const [x, z] = gridToWorld(c.col, c.row);
-                return <KitModel key={`car-${i}`} path={c.model} position={[x, CAR_LIFT, z]} rotation={c.rotation} scale={CAR_SCALE} />;
-            })}
-
-            {/* Driving cars */}
+            {/* Traffic. Every car in the city drives — there are no parked ones,
+                because a third of the vehicles standing still reads as broken
+                rather than calm. */}
             {DRIVING_CARS.map((c, i) => <DrivingCar key={`drive-${i}`} cfg={c} />)}
 
-            {/* Signals at every avenue x street crossing */}
-            {/* Traffic signals are intentionally not drawn. The junction logic
-                still runs in traffic.ts and cars still stop at reds — there is
-                simply no signal geometry rendered for it. */}
+            {/* No traffic signals, and no signal gate in the driving logic. Cars
+                pass through one another and through pedestrians instead: a car
+                that waits can wait forever, and a frozen junction is a far worse
+                artefact than a moment of overlap. Opposing headings sit on
+                opposite sides of the road, which hides most of it. */}
 
             {/* Sky */}
             <Clouds />

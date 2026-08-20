@@ -1,8 +1,8 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Instances, Instance } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-    MAP_W, MAP_H, gridToWorld, isLand, isRoad, CITY_TOP_ROW,
+    MAP_W, MAP_H, gridToWorld, isLand, isRoad, isUnderRoad, CITY_TOP_ROW,
     BUILDING_CONFIG, PROPS_CONFIG,
 } from './config';
 
@@ -17,19 +17,28 @@ const ROCK = '#8b939d';
 
 // Terrain tiles colour themselves through drei <Instances> (`instanceColor`),
 // which compiles to a near-identical program to the ocean's `vertexColors`
-// variant. three.js can then serve one a program cached for the other and the
-// grass renders in the ocean's blue. Pinning a distinct cache key on the
-// instanced materials keeps the two shader programs from ever being conflated.
-// See the matching note in Water.tsx.
+// variant. three.js can then serve one a program cached for the other, and the
+// grass renders in the ocean's blue.
+//
+// This used to be handled by setting `customProgramCacheKey` in an effect. That
+// is too late: effects run after the first compile, so whichever material
+// happened to compile first could still be handed the other's program, and the
+// bug came back the moment an unrelated change shifted render order.
+//
+// A `defines` entry fixes it structurally instead. Defines are part of the
+// shader source and therefore of the program key three.js computes *before*
+// looking in the cache, so these two materials can never collide however they
+// are ordered. The key is set as well, belt and braces, via a callback ref that
+// runs at commit rather than after paint.
+const TILE_DEFINES = { FINCRAFT_TILE: '1' };
+
 function InstancedTileMaterial({ roughness }: { roughness: number }) {
-    const ref = useRef<THREE.MeshStandardMaterial>(null);
-    useEffect(() => {
-        const mat = ref.current;
+    const pin = useCallback((mat: THREE.MeshStandardMaterial | null) => {
         if (!mat) return;
         mat.customProgramCacheKey = () => 'fincraft-tile-instancecolor';
         mat.needsUpdate = true;
     }, []);
-    return <meshStandardMaterial ref={ref} roughness={roughness} />;
+    return <meshStandardMaterial ref={pin} roughness={roughness} defines={TILE_DEFINES} />;
 }
 
 function tileHash(col: number, row: number): number {
@@ -69,6 +78,11 @@ export default function Terrain() {
         for (let c = 0; c < MAP_W; c++) {
             for (let r = 0; r < MAP_H; r++) {
                 if (!isLand(c, r)) continue;
+                // The carriageway is 3 units across on a 1-unit grid, so it
+                // covers its own tile and the whole of each neighbour. Grass
+                // drawn there is buried under tarmac and only ever shows up as
+                // z-fighting along the kerb.
+                if (isUnderRoad(c, r)) continue;
                 const [x, z] = gridToWorld(c, r);
                 const h = tileHash(c, r);
                 const isCoast = coastal(c, r);

@@ -17,6 +17,7 @@ import AwaySummary from './hud/AwaySummary';
 import NarratorPanel from './narrator/NarratorPanel';
 import NarratorTriggers from './narrator/NarratorTriggers';
 import Phone from './phone/Phone';
+import CoordReadout from './hud/CoordReadout'; // TEMPORARY debug aid
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
 import { useNarratorStore } from '../stores/narrator';
@@ -102,6 +103,8 @@ export default function GameLayout() {
                     <Phone />
                     <StatusPanels />
                     <BottomBar />
+                    {/* TEMPORARY: pointer coordinates for layout work. F3 toggles. */}
+                    <CoordReadout />
                 </>
             )}
 

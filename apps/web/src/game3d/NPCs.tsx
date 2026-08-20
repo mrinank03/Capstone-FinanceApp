@@ -1,8 +1,8 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ROAD_CONFIG, isRoad, gridToWorld } from './config';
-import { laneFor, LANE_OFFSETS } from './traffic';
+import { ROAD_CONFIG, isRoad, gridToWorld, IDLE_SPOTS, IdleSpot } from './config';
+import { leftOffset, PEDESTRIAN_HALF_WIDTH, NPC_SCALE } from './traffic';
 
 // Lightweight pedestrians that wander the road network tile-by-tile.
 //
@@ -11,7 +11,11 @@ import { laneFor, LANE_OFFSETS } from './traffic';
 // far worse than an occasional overlap. Opposing headings still sit on opposite
 // sides of the road, so most passing goes unnoticed.
 
-const NPC_COUNT = 16;
+// Fifteen walking the roads, twenty-five standing about on the grass. The
+// standing ones are generated in config.ts from the building layout rather than
+// hand-placed, so they cannot drift onto a road or into the sea when the map
+// changes.
+const NPC_COUNT = 15;
 
 const SHIRTS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
 const PANTS = ['#334155', '#3b5b86', '#1f2430', '#a08a5f', '#6d2f3c'];
@@ -41,7 +45,10 @@ function NPC({ index }: { index: number }) {
         // pedestrian at 0.786 units against a 0.652-tall car — the 0.83 height
         // ratio a real person has beside a real car. The previous 0.72-0.88 made
         // people tower over the traffic at a ratio of 0.62.
-        scale: 0.536 + rand(index * 4 + 7) * 0.119,
+        // Uniform, not varied: people are specified to stand exactly as tall as
+        // a car, so the old 0.536-0.655 spread would put most of the crowd off
+        // that mark. Costs some crowd variety.
+        scale: NPC_SCALE,
     }), [index]);
 
     // Mutable walk state (not React state — updated every frame)
@@ -74,7 +81,16 @@ function NPC({ index }: { index: number }) {
             // stalling against it forever.
             if (!isRoad(next.col, next.row)) {
                 const open = DIRS.filter(([dc, dr]) => isRoad(w.col + dc, w.row + dr));
-                if (open.length === 0) { w.t = 1; break; }
+                if (open.length === 0) {
+                    // Nothing connected. This used to pin `t` at 1 and break,
+                    // which froze the walker permanently — every frame re-entered
+                    // the same branch and bailed straight back out. Reversing
+                    // always leaves somewhere to go, because they walked in from
+                    // behind.
+                    w.dir = [-w.dir[0], -w.dir[1]];
+                    w.t = 0;
+                    break;
+                }
                 w.dir = open[Math.floor(Math.random() * open.length)];
                 continue;
             }
@@ -100,9 +116,9 @@ function NPC({ index }: { index: number }) {
         const [x2, z2] = gridToWorld(w.col + w.dir[0], w.row + w.dir[1]);
         // Offset perpendicular to travel, so the two directions walk on opposite
         // sides of the road.
-        const off = LANE_OFFSETS[laneFor(w.dir)];
-        const px = x1 + (x2 - x1) * w.t - w.dir[1] * off;
-        const pz = z1 + (z2 - z1) * w.t + w.dir[0] * off;
+        const [offX, offZ] = leftOffset(w.dir, PEDESTRIAN_HALF_WIDTH);
+        const px = x1 + (x2 - x1) * w.t + offX;
+        const pz = z1 + (z2 - z1) * w.t + offZ;
         groupRef.current.position.set(px, Math.abs(Math.sin((w.t + index) * Math.PI * 4)) * 0.04, pz);
         groupRef.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     });
@@ -164,16 +180,9 @@ function NPCBody({ look }: { look: { shirt: string; pants: string; skin: string;
     );
 }
 
-// Idle bystanders chatting near landmarks
-const IDLE_SPOTS: { col: number; row: number; rot: number }[] = [
-    { col: 24, row: 18, rot: 2.2 },   // plaza
-    { col: 23, row: 20, rot: -0.7 },  // plaza
-    { col: 8,  row: 13, rot: 1.2 },   // near mall
-    { col: 17, row: 9,  rot: -2.4 },  // near bank
-    { col: 25, row: 9,  rot: 0.4 },   // near job center
-];
-
-function IdleNPC({ spot, index }: { spot: typeof IDLE_SPOTS[number]; index: number }) {
+// Idle bystanders standing about on the grass near buildings. Positions come
+// from IDLE_SPOTS in config.ts, which derives them from the building layout.
+function IdleNPC({ spot, index }: { spot: IdleSpot; index: number }) {
     const ref = useRef<THREE.Group>(null);
     const look = useMemo(() => ({
         shirt: SHIRTS[Math.floor(rand(index * 8 + 61) * SHIRTS.length)],
@@ -189,7 +198,7 @@ function IdleNPC({ spot, index }: { spot: typeof IDLE_SPOTS[number]; index: numb
         }
     });
     return (
-        <group ref={ref} position={[x, 0, z]} scale={0.78}>
+        <group ref={ref} position={[x, 0, z]} scale={NPC_SCALE}>
             <NPCBody look={look} />
         </group>
     );
