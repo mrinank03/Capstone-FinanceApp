@@ -74,7 +74,7 @@ export default function BottomBar() {
         {mapOpen && <MiniMap onClose={() => setMapOpen(false)} />}
         <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
             <div className="flex justify-center p-3">
-                <div className="pointer-events-auto bg-slate-900/90 backdrop-blur-md rounded-2xl px-2 py-1.5 flex items-center gap-0.5 border border-slate-600/40 shadow-2xl">
+                <div className="pointer-events-auto bg-slate-900 rounded-2xl px-2 py-1.5 flex items-center gap-0.5 border border-slate-600/40 shadow-2xl">
                     {ITEMS.map(item => {
                         const required = lockedAt(item);
                         const locked = required > financeLevel;

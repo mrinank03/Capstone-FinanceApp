@@ -248,7 +248,7 @@ export default function PlayerCharacter({
                 center
                 style={{ pointerEvents: 'none' }}
                 zIndexRange={[0, 0]}
-                occlude={false}
+                occlude
             >
                 <div
                     className="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap"

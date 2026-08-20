@@ -28,6 +28,7 @@ const LoanOverlay = lazy(() => import('./LoanOverlay'));
 const TaxOverlay = lazy(() => import('./TaxOverlay'));
 const SIPOverlay = lazy(() => import('./SIPOverlay'));
 const SideQuestOverlay = lazy(() => import('./SideQuestOverlay'));
+const ObjectivesOverlay = lazy(() => import('./ObjectivesOverlay'));
 
 const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<{ onClose: () => void }>>> = {
     job_center: JobCenterOverlay,
@@ -48,6 +49,7 @@ const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<
     tax: TaxOverlay,
     sip: SIPOverlay,
     side_quest: SideQuestOverlay,
+    objectives: ObjectivesOverlay,
 };
 
 const OVERLAY_TITLES: Record<string, string> = {
@@ -69,6 +71,7 @@ const OVERLAY_TITLES: Record<string, string> = {
     tax: '🧾 Tax Office',
     sip: '🔁 SIP',
     side_quest: '🎯 Side Quests',
+    objectives: '📝 Objectives',
 };
 
 export default function OverlayContainer() {

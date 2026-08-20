@@ -79,19 +79,23 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
         }
     };
 
-    useEffect(() => { void load(); }, []);
+    useEffect(() => {
+        void load();
+        const interval = setInterval(() => void load(), 10000);
+        return () => clearInterval(interval);
+    }, []);
 
     // Quote every deposit against the amount typed, so the maturity figure is on
     // screen before the money is locked away rather than after.
     useEffect(() => {
-        const coins = (parseInt(fdAmount, 10) || 0) * 100;
+        const coins = Math.floor((parseFloat(fdAmount) || 0) * 100);
         api.get(`/api/invest/fd/products?amount=${coins}`)
             .then((r) => setProducts(r.data.data))
             .catch(() => setProducts([]));
     }, [fdAmount]);
 
     const move = async (direction: 'deposit' | 'withdraw') => {
-        const coins = (parseInt(transferAmount, 10) || 0) * 100;
+        const coins = Math.floor((parseFloat(transferAmount) || 0) * 100);
         if (coins <= 0) { setError('Enter an amount.'); return; }
         setBusy(true);
         setError('');
@@ -108,7 +112,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
     };
 
     const openDeposit = async () => {
-        const coins = (parseInt(fdAmount, 10) || 0) * 100;
+        const coins = Math.floor((parseFloat(fdAmount) || 0) * 100);
         if (!selectedProduct || coins <= 0) { setError('Pick a term and an amount.'); return; }
         setBusy(true);
         setError('');

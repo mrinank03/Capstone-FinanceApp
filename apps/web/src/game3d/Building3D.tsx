@@ -207,7 +207,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             {/* Owned property plaque — same shape as the landmark plaques so it
                 reads as part of the city rather than as UI pinned over it. */}
             {ownedProperty && (
-                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }} occlude>
                     <div
                         className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"
                         style={{
@@ -230,7 +230,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
             {config.type === 'interactive' && (
-                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }} occlude>
                     {showPlaque ? (
                         <div
                             className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"

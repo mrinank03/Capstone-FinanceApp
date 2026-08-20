@@ -160,7 +160,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
     if (!mounted) return null;
 
     return (
-        <div className="w-full h-full bg-sky-200">
+        <div className="relative z-0 w-full h-full bg-sky-200">
             <Canvas
                 shadows
                 dpr={[1, 2]}

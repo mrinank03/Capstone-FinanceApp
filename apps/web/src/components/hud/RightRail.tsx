@@ -47,7 +47,7 @@ export default function RightRail() {
                 </button>
 
                 {navOpen && (
-                    <div className="absolute right-20 top-1/2 -translate-y-1/2 w-60 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-2">
+                    <div className="absolute right-20 top-1/2 -translate-y-1/2 w-60 rounded-2xl bg-slate-900 border border-slate-600/50 shadow-2xl p-2">
                         <div className="flex items-center justify-between px-2 pb-1">
                             <span className="text-xs font-bold text-slate-300">Show markers</span>
                             <button onClick={() => setNavOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">

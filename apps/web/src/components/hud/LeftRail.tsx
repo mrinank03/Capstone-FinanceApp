@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     ClipboardList, Briefcase, GraduationCap, Compass, Target, Landmark, Repeat,
-    Settings, LogOut, Lock,
+    Settings, LogOut, Lock, ListTodo,
 } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
 import { useProgressionStore, overlayMinLevel } from '../../stores/progression';
@@ -25,6 +25,7 @@ interface RailItem {
 }
 
 const ITEMS: RailItem[] = [
+    { id: 'objectives',label: 'Objectives',   icon: ListTodo,      overlayId: 'objectives' },
     { id: 'tasks',     label: 'Tasks',        icon: ClipboardList, overlayId: 'job_center' },
     // Holdings opens the portfolio (stocks + fixed deposits), not the house.
     { id: 'holdings',  label: 'Holdings',     icon: Briefcase,     overlayId: 'portfolio' },
@@ -66,8 +67,8 @@ export default function LeftRail() {
                             activeOverlay === item.overlayId
                                 ? 'bg-primary-500/40 border-primary-400/60 text-white'
                                 : locked
-                                ? 'bg-slate-900/70 border-slate-700/50 text-slate-500 hover:text-slate-300'
-                                : 'bg-slate-900/85 border-slate-600/40 text-slate-300 hover:text-white hover:bg-slate-800/95 hover:scale-105'
+                                ? 'bg-slate-900 border-slate-700/50 text-slate-500 hover:text-slate-300'
+                                : 'bg-slate-900 border-slate-600/40 text-slate-300 hover:text-white hover:bg-slate-800 hover:scale-105'
                         }`}
                     >
                         <item.icon className="w-5 h-5" />
@@ -90,7 +91,7 @@ export default function LeftRail() {
                     className={`w-14 py-2 rounded-xl border shadow-lg flex flex-col items-center gap-0.5 transition-all cursor-pointer backdrop-blur-md ${
                         settingsOpen
                             ? 'bg-slate-700/90 border-slate-500/60 text-white'
-                            : 'bg-slate-900/85 border-slate-600/40 text-slate-300 hover:text-white hover:bg-slate-800/95'
+                            : 'bg-slate-900 border-slate-600/40 text-slate-300 hover:text-white hover:bg-slate-800'
                     }`}
                 >
                     <Settings className="w-5 h-5" />
@@ -98,7 +99,7 @@ export default function LeftRail() {
                 </button>
 
                 {settingsOpen && (
-                    <div className="absolute left-16 top-0 w-44 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-1.5 space-y-1">
+                    <div className="absolute left-16 top-0 w-44 rounded-xl bg-slate-900 border border-slate-600/50 shadow-2xl p-1.5 space-y-1">
                         <button
                             onClick={handleLogout}
                             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer"

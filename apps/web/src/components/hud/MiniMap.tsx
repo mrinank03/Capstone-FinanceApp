@@ -101,7 +101,7 @@ export default function MiniMap({ onClose }: { onClose: () => void }) {
             {/* Click-away backdrop */}
             <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={onClose} />
 
-            <div className="relative rounded-2xl bg-slate-900/95 border border-slate-600/50 shadow-2xl p-4">
+            <div className="relative rounded-2xl bg-slate-900 border border-slate-600/50 shadow-2xl p-4">
                 <div className="flex items-center justify-between mb-3">
                     <h3 className="flex items-center gap-1.5 text-sm font-bold text-white">
                         <Navigation className="w-4 h-4 text-sky-300" /> City Map

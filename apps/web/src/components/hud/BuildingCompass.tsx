@@ -61,7 +61,7 @@ export default function BuildingCompass() {
     }, []);
 
     return (
-        <div className="absolute top-16 left-0 right-0 h-16 z-20 pointer-events-none">
+        <div className="absolute top-16 left-0 right-0 h-16 z-10 pointer-events-none">
             {shown.map((b) => {
                 const locked = (b.minLevel ?? 1) > level;
                 return (

@@ -25,7 +25,7 @@ import {
 import { useGameStore } from '../../stores/game';
 import { formatCoins } from '../../services/api';
 
-const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
+const panel = 'pointer-events-auto bg-slate-900 rounded-2xl border border-slate-600/40 shadow-xl';
 
 export default function StatusPanels() {
     const { gameState, refreshGameState } = useGameStore();

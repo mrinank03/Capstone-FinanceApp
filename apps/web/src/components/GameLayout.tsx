@@ -11,7 +11,7 @@ import RightRail from './hud/RightRail';
 import BuildingCompass from './hud/BuildingCompass';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
-import ObjectiveTracker from './hud/ObjectiveTracker';
+
 import LevelUpBanner from './hud/LevelUpBanner';
 import AwaySummary from './hud/AwaySummary';
 import NarratorPanel from './narrator/NarratorPanel';
@@ -95,7 +95,7 @@ export default function GameLayout() {
             {gameReady && (
                 <>
                     <GameHUD />
-                    <ObjectiveTracker />
+
                     <BuildingCompass />
                     <LeftRail />
                     <RightRail />

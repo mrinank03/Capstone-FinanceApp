@@ -13,7 +13,7 @@ import { useCustomizationStore } from '../../stores/customization';
 import { GAME_EVENTS, dispatchGameEvent, type GameStateUpdateDetail } from '../../game3d/events';
 import CoinCounter from './CoinCounter';
 
-const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
+const panel = 'pointer-events-auto bg-slate-900 rounded-2xl border border-slate-600/40 shadow-xl';
 
 // Little Roblox-ish face on the player's shirt colour
 function AvatarFace({ color }: { color: string }) {
