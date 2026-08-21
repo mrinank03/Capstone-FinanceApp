@@ -92,9 +92,9 @@ export const DIALOGUES: Dialogue[] = [
         level: 0,
         title: 'Welcome to the city',
         lines: [
-            { speaker: 'fin', text: "There you are. You have a house, a job and a bank account — more than most games hand you on the first day, and about to be more interesting than it sounds." },
-            { speaker: 'fin', text: "I am Fin, and I am going to be around whenever you need me. I will not lecture you. You will make your own decisions and we will find out together what they cost." },
-            { speaker: 'fin', text: "Start with your house — it is marked on your compass. Take your time; the city is not going anywhere." },
+            { speaker: 'fin', text: "Welcome to the city! A house with your name on it, a job, and a bank account that is not empty. Most people start with less." },
+            { speaker: 'fin', text: "I am Fin — owl, mentor, permanent resident of your shoulder. I will never lecture you. You make the calls, I tell you what they did." },
+            { speaker: 'fin', text: "First stop: your house. It is pinned on your compass. Go have a look around — the city can wait." },
         ],
     },
     {
@@ -103,9 +103,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'What you earn',
         completesObjective: 'l0_learn_income',
         lines: [
-            { speaker: 'fin', text: "Here is your monthly income — what your employer pays you before anyone else takes a share." },
-            { speaker: 'fin', text: "Nobody actually receives their whole salary, and that catches everyone out the first time. Tax comes off, then your fixed expenses go out whether you thought about them or not." },
-            { speaker: 'fin', text: "So the number worth watching is not what you earn. It is what is still there afterwards." },
+            { speaker: 'fin', text: "This is your monthly income: what the job pays you before anybody else takes a slice." },
+            { speaker: 'fin', text: "Nobody keeps the whole slice. Tax comes off the top, then the bills walk out on their own — whether you planned for them or not." },
+            { speaker: 'fin', text: "So do not watch what you earn. Watch what is still standing at the end of the month. That is your real score." },
         ],
     },
     {
@@ -114,9 +114,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'Money that leaves anyway',
         completesObjective: 'l0_review_expenses',
         lines: [
-            { speaker: 'fin', text: "Rent, food, transport, utilities. Same amount, every month, whatever else is going on in your life." },
-            { speaker: 'fin', text: "We call them fixed because you do not get to skip one when money is tight — which is exactly what makes them worth knowing before your income ever dips." },
-            { speaker: 'fin', text: "Income, minus tax, minus those, is your surplus. Everything we do together from here is about what you choose to do with it." },
+            { speaker: 'fin', text: "Rent. Food. Transport. Utilities. Same numbers, every single month, whatever else is going on in your life." },
+            { speaker: 'fin', text: "They are called fixed because you cannot skip one when money is tight. That is the trap. Learn them now, before a bad month introduces you." },
+            { speaker: 'fin', text: "Income, minus tax, minus those, is your surplus. Everything we do from here is about what that surplus becomes." },
         ],
     },
     {
@@ -125,9 +125,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'The part that disappears',
         completesObjective: 'l0_review_tax',
         lines: [
-            { speaker: 'fin', text: "Some of your salary goes to tax before it ever reaches you. You did not miss anything — it simply never arrives." },
-            { speaker: 'fin', text: "I am not going to walk you through the arithmetic today. For now the number is enough, and knowing it is not something you can opt out of." },
-            { speaker: 'fin', text: "We will open that box properly at Level 4, once you have something worth taxing. It is more interesting than it sounds, I promise." },
+            { speaker: 'fin', text: "Part of your pay goes to tax before it ever lands. You did not lose it. It simply never showed up." },
+            { speaker: 'fin', text: "No maths today. Today you need the number, and one fact: nobody gets to opt out of this one." },
+            { speaker: 'fin', text: "We crack that box open at Level 4, once you have something worth taxing. It is better than it sounds. Promise." },
         ],
     },
 
@@ -262,8 +262,8 @@ export const DIALOGUES: Dialogue[] = [
         level: 4,
         title: 'Opening the box',
         lines: [
-            { speaker: 'fin', text: "Back at Level 0 I told you tax was coming out of your salary and that we would get to how it works. We are getting to it." },
-            { speaker: 'fin', text: "Most of what people believe about tax bands is wrong, and the wrong version is convincing enough that it talks them out of pay rises. Let us make sure it never does that to you." },
+            { speaker: 'fin', text: "Remember Level 0, when I said tax would make sense later? Later just walked in." },
+            { speaker: 'fin', text: "Half this city believes something about tax bands that is flat wrong — and convincing enough to talk people out of a raise. Not you. Not today." },
             { speaker: 'rex', text: "And once you understand it, I can show you how to make a property earn rather than just sit there. That income is taxed too, mind." },
         ],
     },
@@ -273,9 +273,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'How tax is actually calculated',
         completesObjective: 'l4_understand_slabs',
         lines: [
-            { speaker: 'fin', text: "Here is the thing almost everyone gets wrong. Moving into a higher tax band does not tax all of your income at the higher rate." },
-            { speaker: 'fin', text: "Your income is sliced into bands. The first slice is taxed at its rate, the next slice at its rate, and so on. Only the money inside a band pays that band's rate." },
-            { speaker: 'fin', text: "So a raise never leaves you worse off. Your effective rate — total tax divided by total income — is always lower than your top band." },
+            { speaker: 'fin', text: "Here is the myth: step into a higher band and your whole income gets taxed at that rate. Not even close." },
+            { speaker: 'fin', text: "Your income gets sliced into bands. Each slice pays its own rate. Only the money sitting inside a band pays that band's rate." },
+            { speaker: 'fin', text: "So a raise can never leave you poorer. Your effective rate — total tax over total income — always lands below your top band." },
         ],
     },
     {
@@ -284,7 +284,7 @@ export const DIALOGUES: Dialogue[] = [
         title: 'Rent is income',
         lines: [
             { speaker: 'rex', text: "A property you do not live in can earn instead of sitting there. Put it on rent and a tenant pays you every month." },
-            { speaker: 'fin', text: "And because it is income, it is taxed like income. Rent raises your taxable total — the money is real, but it is not all yours." },
+            { speaker: 'fin', text: "And rent counts as income, so it is taxed like income. The money is real — it is just not all yours." },
         ],
     },
 
@@ -297,7 +297,7 @@ export const DIALOGUES: Dialogue[] = [
             { speaker: 'rex', text: "You own two properties now, and the game treats them completely differently — because they are completely different things." },
             { speaker: 'rex', text: "Your primary home is where you live. It cannot be let out, it earns you nothing month to month, and what it saves you is the rent you are no longer paying." },
             { speaker: 'rex', text: "The other one is an asset. Put a tenant in it and it pays you every month, whether or not you are thinking about it." },
-            { speaker: 'fin', text: "And that income is taxed like any other income. A property that earns is a property the tax office notices." },
+            { speaker: 'fin', text: "That income is taxed like any other. A property that earns is a property the tax office keeps an eye on." },
             { speaker: 'rex', text: "An empty second property is the worst of both: you paid for it, you are servicing a loan on it, and it is doing nothing. Let it out or sell it." },
         ],
     },
@@ -334,8 +334,8 @@ export const DIALOGUES: Dialogue[] = [
         title: 'Capital gains tax',
         completesObjective: 'l5_capital_gains',
         lines: [
-            { speaker: 'fin', text: "While an investment is going up, you owe nothing. A gain on paper is not a gain." },
-            { speaker: 'fin', text: "The moment you sell, the profit becomes real and becomes taxable. That is capital gains tax." },
+            { speaker: 'fin', text: "While it is climbing, you owe nothing. A gain on paper is just a very nice number." },
+            { speaker: 'fin', text: "Sell, and that profit turns real — and taxable. That is capital gains tax, and it only bites on the way out." },
             { speaker: 'milo', text: "Which is worth remembering before you sell something purely because it moved. The tax comes out of your reason for selling." },
         ],
     },
@@ -379,8 +379,8 @@ export const DIALOGUES: Dialogue[] = [
         level: 7,
         title: 'The whole picture',
         lines: [
-            { speaker: 'fin', text: "Look at what you are holding: cash, a deposit, property, funds, commodities, an equity and some debt. You understand every one of them on its own, and that took real work." },
-            { speaker: 'fin', text: "Here is the last part. A portfolio is not a list of good decisions — it is how those decisions behave together, which is a different thing entirely." },
+            { speaker: 'fin', text: "Look at what you are holding: cash, a deposit, property, funds, commodities, an equity, some debt. You earned every one of those unlocks." },
+            { speaker: 'fin', text: "Last lesson. A portfolio is not a list of good calls — it is how those calls behave together. Completely different game." },
         ],
     },
     {
@@ -388,9 +388,9 @@ export const DIALOGUES: Dialogue[] = [
         level: 7,
         title: 'Asset allocation',
         lines: [
-            { speaker: 'fin', text: "Allocation is what share of your money sits in each kind of asset. It drives your results far more than which particular fund you chose." },
+            { speaker: 'fin', text: "Allocation is how your money is split across kinds of assets. It shapes your results far more than picking the perfect fund ever will." },
             { speaker: 'milo', text: "And it drifts on its own. Whatever performed best quietly grows into an outsized share, so your portfolio gets riskier without you ever deciding to take more risk." },
-            { speaker: 'fin', text: "Rebalancing is trimming what has grown and topping up what has not. It feels backwards, which is precisely why most people do not do it." },
+            { speaker: 'fin', text: "Rebalancing is trimming the winner and topping up the laggard. It feels wrong every time. That is exactly why most people skip it." },
         ],
     },
     {
@@ -402,7 +402,7 @@ export const DIALOGUES: Dialogue[] = [
             { speaker: 'milo', text: "Crypto is unlocked at the last level for a reason. It is not a reward for finishing — it is the asset that needs the most understanding before you touch it." },
             { speaker: 'milo', text: "It swings several times harder than equities. Drops of well over half its value have happened repeatedly and can happen again." },
             { speaker: 'milo', text: "It is not backed by profits, rent, or interest. Its price is what the next buyer will pay, and nothing underneath is obliged to hold it up." },
-            { speaker: 'fin', text: "If you buy it, buy an amount you could lose entirely without it changing your plans. In this game and outside it." },
+            { speaker: 'fin', text: "If you buy it, buy an amount you could lose completely without your plan changing. In here, and out there." },
         ],
     },
 ];
