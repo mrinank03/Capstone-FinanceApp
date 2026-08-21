@@ -13,26 +13,12 @@ import { authenticate, requireConsent } from '../middleware/auth';
 
 const router = Router();
 
-// Simple cache for feedback (in production, use Redis)
-const feedbackCache = new Map<string, { data: any; expiresAt: number }>();
-
 /**
  * GET /api/feedback
  * Get latest feedback for current user
  */
 router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
-
-    // Check cache first
-    const cacheKey = `feedback_${userId}`;
-    const cached = feedbackCache.get(cacheKey);
-
-    if (cached && cached.expiresAt > Date.now()) {
-        return res.json({
-            success: true,
-            data: cached.data,
-        });
-    }
 
     // Build context and generate feedback
     const context = await buildSanitizedContext(userId, req.user!.ageBracket);
@@ -73,12 +59,6 @@ router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
         generatedBy: feedbackGenerator.getName(),
         cachedAt: new Date().toISOString(),
     };
-
-    // Cache for 1 hour
-    feedbackCache.set(cacheKey, {
-        data: response,
-        expiresAt: Date.now() + 3600000,
-    });
 
     res.json({
         success: true,
