@@ -64,6 +64,9 @@ describe('GeminiProvider', () => {
         expect(capturedModelParams.generationConfig.responseMimeType).toBe('application/json');
         expect(capturedModelParams.generationConfig.responseSchema).toEqual(spec.schema);
         expect(capturedModelParams.generationConfig.maxOutputTokens).toBe(spec.maxOutputTokens);
+        // 2.5 spends thinking tokens out of maxOutputTokens, which truncates
+        // the JSON and surfaces as parse_error. Off.
+        expect(capturedModelParams.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
     });
 
     it('returns the text and the reported usage', async () => {

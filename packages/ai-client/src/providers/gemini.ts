@@ -90,7 +90,18 @@ export class GeminiProvider implements Provider {
                 responseSchema: spec.schema as never,
                 maxOutputTokens: spec.maxOutputTokens,
                 temperature: 0.7,
-            },
+                // gemini-2.5-* think before they answer, and the thinking is
+                // spent out of maxOutputTokens. Observed live: a 1200-token
+                // ceiling produced 38 tokens of visible output and a JSON
+                // object cut off mid-string, which reached the chain as
+                // parse_error -- the exact failure class this rework exists to
+                // remove. Thinking buys nothing on a schema-constrained
+                // generation this small, so it is switched off.
+                //
+                // Cast because @google/generative-ai 0.21 predates the field.
+                // It is passed through to the v1beta request untouched.
+                thinkingConfig: { thinkingBudget: 0 },
+            } as never,
         });
 
         let response;

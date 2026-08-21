@@ -52,6 +52,8 @@ interface Attempt {
     tokens: number;
     outcome: string;
     cacheHit: boolean;
+    /** Present only on a failed attempt. The chain swallows the error itself. */
+    detail?: string;
 }
 
 interface RunSpec<T> {
@@ -252,7 +254,18 @@ export class FallbackChain implements FeedbackGenerator, QuizGenerator, LearnGen
                     await this.budget.recordRateLimit(provider, error.retryAfterMs);
                 }
 
-                this.log({ provider: provider.name, capability: runSpec.capability, latencyMs: this.clock.now() - startedAt, tokens: 0, outcome, cacheHit: false });
+                // The error is swallowed here -- the next tier answers -- so the
+                // log line is the only trace of why a provider dropped out. An
+                // outcome alone cannot tell 'model overloaded' from 'bad schema'.
+                this.log({
+                    provider: provider.name,
+                    capability: runSpec.capability,
+                    latencyMs: this.clock.now() - startedAt,
+                    tokens: 0,
+                    outcome,
+                    cacheHit: false,
+                    detail: error instanceof Error ? error.message : String(error),
+                });
                 // Fall through to the next provider. Never retry this one.
             }
         }
@@ -284,7 +297,8 @@ export class FallbackChain implements FeedbackGenerator, QuizGenerator, LearnGen
         console.info(
             `[ai-client] ${attempt.capability} via ${attempt.provider} ` +
             `outcome=${attempt.outcome} cache=${attempt.cacheHit} ` +
-            `tokens=${attempt.tokens} latency=${attempt.latencyMs}ms`
+            `tokens=${attempt.tokens} latency=${attempt.latencyMs}ms` +
+            (attempt.detail ? ` detail=${attempt.detail.slice(0, 200)}` : '')
         );
     }
 }
