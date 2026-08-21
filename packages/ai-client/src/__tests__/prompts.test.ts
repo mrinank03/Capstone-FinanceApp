@@ -101,7 +101,27 @@ describe('quizPrompt', () => {
         const young = quizPrompt('8-11', 3, ['saving'], BUDGETS.quiz);
         const adult = quizPrompt('18+', 3, ['saving'], BUDGETS.quiz);
         expect(young.user).not.toBe(adult.user);
-        expect(young.user).toContain('allowance');
+        expect(young.user).toContain('part-time work');
+        expect(adult.user).toContain('credit cards');
+    });
+
+    it('never frames a question for a child, at any bracket', () => {
+        // The app is for 14 and up. The shared persona pitched the youngest
+        // bracket at a nine-year-old; the quiz deliberately does not use it.
+        for (const bracket of ['8-11', '12-14', '15-17', '18+'] as const) {
+            const spec = quizPrompt(bracket, 3, ['saving'], BUDGETS.quiz);
+            const text = (spec.system + spec.user).toLowerCase();
+            expect(text).not.toMatch(/9-year-old|13-year-old|\btoy\b/);
+            expect(text).toContain('never write down to the player');
+        }
+    });
+
+    it('asks for dollars and forbids in-game currency words', () => {
+        // The ledger runs on coins; a question that reasons in coins teaches
+        // nothing the player can use outside the game.
+        const spec = quizPrompt('15-17', 3, ['saving'], BUDGETS.quiz);
+        expect(spec.system).toContain('Amounts in dollars');
+        expect(spec.system).toMatch(/Never coins, gems, points or credits/);
     });
 
     it('fits its declared ceilings', () => {
