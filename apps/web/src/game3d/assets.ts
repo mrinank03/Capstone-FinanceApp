@@ -29,7 +29,11 @@ const ALL_MODEL_PATHS: string[] = Array.from(new Set([
     ...DRIVING_CARS.map(c => c.model),
     ...Object.values(ROAD_MODELS),
     // Not driven by config.ts — this is the player's own equippable F1 car
-    // (see VEHICLE_DEFS in PlayerCharacter.tsx), not a traffic vehicle.
+    // (see VEHICLE_DEFS in PlayerCharacter.tsx), not a traffic vehicle. The
+    // rest of the Indian-market cars added alongside it all reuse a kit
+    // model DRIVING_CARS already preloads (sedan/sedan-sports/suv/suv-luxury/
+    // van) except the Alto, which is a procedural body (AltoBody in
+    // PlayerCharacter.tsx) rather than a GLB, so nothing to preload for it.
     'cars/race.glb',
 ]));
 

@@ -97,11 +97,17 @@ export interface Vehicle {
 }
 
 export const VEHICLES: Vehicle[] = [
+    { id: 'alto',        name: 'Maruti Alto',      description: 'India’s favourite first car. Cheap, tiny, gets the job done.',  price: 400,   speed: '+15%', color: '#dc2626', minLevel: 1 },
+    { id: 'dzire',       name: 'Maruti Dzire',     description: 'The compact sedan every cab in the country seems to be.',            price: 900,   speed: '+22%', color: '#94a3b8', minLevel: 2 },
     { id: 'red-sedan',   name: 'Red Sedan',       description: 'A reliable everyday car. Gets you around town faster.', price: 500,   speed: '+25%', color: '#ef4444', minLevel: 3 },
+    { id: 'honda-city',  name: 'Honda City',       description: 'The sedan that made "segment leader" a personality trait.',          price: 1800,  speed: '+30%', color: '#1e293b', minLevel: 3 },
     { id: 'blue-suv',    name: 'Blue SUV',        description: 'Sturdy and spacious. Perfect for the city explorer.',   price: 1200,  speed: '+35%', color: '#3b82f6', minLevel: 4 },
     { id: 'green-truck', name: 'Green Truck',     description: 'Built tough for the working entrepreneur.',             price: 2000,  speed: '+30%', color: '#22c55e', minLevel: 4 },
     { id: 'gold-sports', name: 'Gold Sports Car', description: 'Sleek and fast. Turn heads everywhere you go!',          price: 3000,  speed: '+50%', color: '#f59e0b', minLevel: 5 },
+    { id: 'seltos',      name: 'Kia Seltos',       description: 'The compact SUV every college parking lot has three of.',            price: 4200,  speed: '+45%', color: '#f97316', minLevel: 5 },
     { id: 'purple-limo', name: 'Purple Limo',     description: 'Travel in style like a true tycoon.',                   price: 5000,  speed: '+40%', color: '#8b5cf6', minLevel: 6 },
+    { id: 'thar-roxx',   name: 'Mahindra Thar Roxx', description: 'Built for the trail, mostly used for the school run.',             price: 6500,  speed: '+40%', color: '#15803d', minLevel: 6 },
     { id: 'black-super', name: 'Black Supercar',  description: 'The ultimate status symbol. Pure speed.',               price: 10000, speed: '+75%', color: '#1e293b', minLevel: 7 },
+    { id: 'fortuner',    name: 'Toyota Fortuner',  description: 'The full-size SUV that means someone in the family did well.',       price: 11000, speed: '+55%', color: '#78716c', minLevel: 7 },
     { id: 'f1-car',      name: 'F1 Race Car',      description: 'Open-wheel, all business. There is nothing faster in this city.', price: 20000, speed: '+90%', color: '#dc2626', minLevel: 8 },
 ];

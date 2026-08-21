@@ -9,6 +9,7 @@ import Building3D from './Building3D';
 import Terrain from './Terrain';
 import Water from './Water';
 import PalmTrees from './PalmTrees';
+import BeachPeople from './BeachPeople';
 import Road3D from './Road3D';
 import Greenery from './Greenery';
 import Props from './Props';
@@ -52,25 +53,36 @@ const MIN_DOLLY = 0.5;      // wheel pulls the rig in/out along CAM_OFFSET
 const MAX_DOLLY = 2.8;
 
 // -----------------------------------------------------------------------------
-// GTA5-style chase camera — mode '2' (see cameraMode.ts; '1' is the fixed rig
-// above). Unlike the fixed rig, this one rotates: its yaw tracks
-// playerPosition.rot (the player/vehicle's own facing, written by
-// PlayerCharacter every frame) instead of holding a locked world angle, so it
-// swings around and settles in behind the car as it turns — GTA5's actual
-// default camera, not a free-look orbit. It's also deliberately closer and
-// lower than the fixed rig (CHASE_DISTANCE vs CAM_OFFSET's ~9.8 units out)
-// for the "standing right behind the car" feel.
+// Two chase rigs on top of the fixed one (see cameraMode.ts):
 //
-// The yaw is smoothed (shortest-path lerp) rather than snapped straight to
-// the target: the player's own facing already updates instantly on input, so
-// a camera that matched it 1:1 would whip around exactly as fast — smoothing
-// only the camera is what gives it the trailing, slightly-behind-the-action
-// feel a chase cam is supposed to have.
+//   '2' chase     — rotates to stay behind the player/vehicle's own facing
+//                   (playerPosition.rot, written by PlayerCharacter every
+//                   frame), no manual look. Settles in behind the car as it
+//                   turns; never fought or overridden by the mouse.
+//   '3' chaseFree — the same auto-follow, plus GTA5-style pointer-locked
+//                   mouse-look (mouseYawOffset/mousePitchOffset) layered on
+//                   top and decaying back to 0 every frame (RECENTER_RATE),
+//                   so it auto-recentres behind the car once you stop
+//                   nudging the mouse rather than either fighting your input
+//                   or staying wherever you left it forever.
 //
-// PlayerCharacter needs no other changes for this: WASD is already resolved
+// Both share CHASE_DISTANCE/CHASE_HEIGHT and the same closer, lower framing
+// than the fixed rig (CAM_OFFSET's ~9.8 units out) for the "standing right
+// behind the car" feel; chaseFree's offsets are simply always 0 in mode
+// 'chase', which collapses its maths to exactly the no-mouse version.
+//
+// The combined yaw is smoothed (shortest-path lerp) rather than snapped
+// straight to its target in both modes: the player's own facing can change
+// instantly on input, and smoothing only the camera is what gives it a
+// trailing, slightly-behind-the-action feel instead of whipping around at
+// the same rate the car turns.
+//
+// PlayerCharacter needs no changes for either: on-foot WASD is resolved
 // against whatever direction the live camera is facing (see the comment on
-// CAM_OFFSET above), so a camera that has swung around to the car's new
-// heading keeps "forward" meaning forward.
+// CAM_OFFSET above), so a camera that has swung around — by auto-follow or
+// free-look — keeps "forward" meaning forward; driving is heading-relative
+// throttle/steer (see PlayerCharacter.tsx), which neither chase rig ever
+// touches, same as GTA5's camera never fighting the car's actual controls.
 //
 // Not implemented: collision pull-in when a wall gets between the camera and
 // the player. A per-frame raycast against the whole scene is the standard
@@ -82,9 +94,19 @@ const MAX_DOLLY = 2.8;
 const CHASE_DISTANCE_DEFAULT = 4.4;
 const CHASE_DISTANCE_MIN = 2.2;
 const CHASE_DISTANCE_MAX = 8;
-const CHASE_HEIGHT = 1.35;      // look-at height, a little above CAM_OFFSET's chest aim
-const CHASE_PITCH = 0.28;       // fixed radians above horizontal — no free-look pitch
-const CHASE_YAW_SMOOTH = 0.1;   // per-frame lerp fraction; lower = lazier trailing
+const CHASE_HEIGHT = 1.35;        // look-at height, a little above CAM_OFFSET's chest aim
+const CHASE_PITCH_DEFAULT = 0.28; // radians above horizontal the camera settles to
+const CHASE_PITCH_MIN = -0.3;     // free-look ceiling looking down at the roof
+const CHASE_PITCH_MAX = 1.0;      // free-look floor looking up
+const CHASE_YAW_SMOOTH = 0.1;     // per-frame lerp fraction; lower = lazier trailing
+const MOUSE_SENSITIVITY = 0.0028;
+// How fast the free-look offset decays back toward centred-behind-the-car
+// with no mouse input, in roughly "fraction lost per second". If free-look
+// ever reads as inverted, this is a one-line fix: negate MOUSE_SENSITIVITY
+// (both axes at once) or flip just one of the two movementX/movementY lines
+// below for a single-axis flip — impossible to be fully sure of the sign
+// blind, so tuned to be easy to correct rather than assumed correct.
+const RECENTER_RATE = 0.9;
 
 function FollowCamera() {
     const camera = useThree((s) => s.camera);
@@ -92,25 +114,29 @@ function FollowCamera() {
     const dolly = useRef(1);
     const chaseDistance = useRef(CHASE_DISTANCE_DEFAULT);
     // Starts at 0 — directly behind the player on +Z — matching the fixed
-    // rig's own facing so the first switch into chase mode isn't a jump cut.
+    // rig's own facing so the first switch into a chase mode isn't a jump cut.
     const chaseYaw = useRef(0);
+    // Free-look offsets — only ever nonzero in 'chaseFree'; mode 'chase'
+    // never writes to them, so they naturally decay to 0 and stay there.
+    const mouseYawOffset = useRef(0);
+    const mousePitchOffset = useRef(0);
 
     // Wheel dollies the fixed rig, or adjusts chase distance — same input,
     // whichever mode is live reads it.
     useEffect(() => {
         const onWheel = (e: WheelEvent) => {
             e.preventDefault();
-            if (cameraModeState.mode === 'chase') {
-                chaseDistance.current = THREE.MathUtils.clamp(
-                    chaseDistance.current * (e.deltaY > 0 ? 1.08 : 0.92),
-                    CHASE_DISTANCE_MIN,
-                    CHASE_DISTANCE_MAX,
-                );
-            } else {
+            if (cameraModeState.mode === 'fixed') {
                 dolly.current = THREE.MathUtils.clamp(
                     dolly.current * (e.deltaY > 0 ? 1.08 : 0.92),
                     MIN_DOLLY,
                     MAX_DOLLY,
+                );
+            } else {
+                chaseDistance.current = THREE.MathUtils.clamp(
+                    chaseDistance.current * (e.deltaY > 0 ? 1.08 : 0.92),
+                    CHASE_DISTANCE_MIN,
+                    CHASE_DISTANCE_MAX,
                 );
             }
         };
@@ -118,8 +144,11 @@ function FollowCamera() {
         return () => domElement.removeEventListener('wheel', onWheel);
     }, [domElement]);
 
-    // '1' / '2' switch rigs. Guarded against typing into an overlay's inputs,
-    // since '1'/'2' are also just digits.
+    // '1' / '2' / '3' switch rigs. Pointer lock drives 'chaseFree''s GTA5-
+    // style mouse-look (not a click-and-drag orbit): requested on entering
+    // it, dropped on leaving it — 'chase' never touches pointer lock at all,
+    // since it has nothing to read the mouse for. Guarded against typing
+    // into an overlay's inputs, since these are also just digits.
     useEffect(() => {
         const isTyping = () => {
             const el = document.activeElement;
@@ -127,32 +156,76 @@ function FollowCamera() {
         };
         const onKeyDown = (e: KeyboardEvent) => {
             if (isTyping()) return;
-            if (e.key === '1') cameraModeState.mode = 'fixed';
-            else if (e.key === '2') cameraModeState.mode = 'chase';
+            if (e.key === '1') {
+                cameraModeState.mode = 'fixed';
+                if (document.pointerLockElement === domElement) document.exitPointerLock();
+            } else if (e.key === '2') {
+                cameraModeState.mode = 'chase';
+                if (document.pointerLockElement === domElement) document.exitPointerLock();
+            } else if (e.key === '3') {
+                cameraModeState.mode = 'chaseFree';
+                domElement.requestPointerLock();
+            }
+        };
+        // Losing pointer lock while still in chaseFree (Escape, alt-tab, the
+        // browser's own UI) would otherwise leave free-look dead with no way
+        // back short of pressing 3 again — falling back to the plain chase
+        // rig is the least surprising thing to happen instead, since it's
+        // the same camera minus the mouse.
+        const onPointerLockChange = () => {
+            if (document.pointerLockElement !== domElement && cameraModeState.mode === 'chaseFree') {
+                cameraModeState.mode = 'chase';
+            }
+        };
+        const onMouseMove = (e: MouseEvent) => {
+            if (document.pointerLockElement !== domElement) return;
+            mouseYawOffset.current -= e.movementX * MOUSE_SENSITIVITY;
+            mousePitchOffset.current = THREE.MathUtils.clamp(
+                mousePitchOffset.current - e.movementY * MOUSE_SENSITIVITY,
+                CHASE_PITCH_MIN - CHASE_PITCH_DEFAULT,
+                CHASE_PITCH_MAX - CHASE_PITCH_DEFAULT,
+            );
         };
         window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, []);
+        document.addEventListener('pointerlockchange', onPointerLockChange);
+        document.addEventListener('mousemove', onMouseMove);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('pointerlockchange', onPointerLockChange);
+            document.removeEventListener('mousemove', onMouseMove);
+        };
+    }, [domElement]);
 
     // Snap to the player every frame. The player's own position is already
     // smoothed, so no extra easing is needed here — that keeps the framing rock
     // steady instead of floaty.
-    useFrame(() => {
-        if (cameraModeState.mode === 'chase') {
+    useFrame((_, delta) => {
+        const mode = cameraModeState.mode;
+        if (mode === 'chase' || mode === 'chaseFree') {
+            const dt = Math.min(delta, 0.1);
+
+            // Free-look offsets ease back toward 0 (centred behind the car)
+            // whether or not the mouse moved this frame — see RECENTER_RATE.
+            // In plain 'chase' these are already 0 (nothing ever sets them
+            // outside chaseFree's mousemove handler), so this is a no-op.
+            mouseYawOffset.current -= mouseYawOffset.current * RECENTER_RATE * dt;
+            mousePitchOffset.current -= mousePitchOffset.current * RECENTER_RATE * dt;
+
             // Shortest-path angle lerp: wrap the raw difference into (-PI, PI]
             // before scaling it down, so swinging from just-under-PI to
             // just-over-PI takes the short way round instead of spinning
             // almost a full turn the long way.
-            const target = playerPosition.rot;
+            const target = playerPosition.rot + mouseYawOffset.current;
             const diff = THREE.MathUtils.euclideanModulo(target - chaseYaw.current + Math.PI, Math.PI * 2) - Math.PI;
             chaseYaw.current += diff * CHASE_YAW_SMOOTH;
 
+            const pitch = CHASE_PITCH_DEFAULT + mousePitchOffset.current;
             const d = chaseDistance.current;
             // Behind the player relative to their facing: subtract the
             // forward vector (sin yaw, cos yaw) rather than add it.
             camera.position.set(
                 playerPosition.x - d * Math.sin(chaseYaw.current),
-                CHASE_HEIGHT + d * Math.sin(CHASE_PITCH),
+                CHASE_HEIGHT + d * Math.sin(pitch),
                 playerPosition.z - d * Math.cos(chaseYaw.current),
             );
             camera.lookAt(playerPosition.x, CHASE_HEIGHT, playerPosition.z);
@@ -285,6 +358,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                         water instead of the forest that used to sit there. */}
                     <Water />
                     <PalmTrees />
+                    <BeachPeople />
 
                     {ROAD_CONFIG.map((tile, i) => <Road3D key={`road-${i}`} tile={tile} />)}
                     {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}
