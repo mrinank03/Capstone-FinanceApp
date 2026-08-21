@@ -92,9 +92,9 @@ export const DIALOGUES: Dialogue[] = [
         level: 0,
         title: 'Welcome to the city',
         lines: [
-            { speaker: 'fin', text: "You have a house, a job, and a bank account. That is more than most games give you, and it is about to be more complicated than it sounds." },
-            { speaker: 'fin', text: "I am Fin. I will not lecture you. You are going to make decisions, and then you are going to find out what they cost." },
-            { speaker: 'fin', text: "Start by finding your house. It is marked on your compass." },
+            { speaker: 'fin', text: "There you are. You have a house, a job and a bank account — more than most games hand you on the first day, and about to be more interesting than it sounds." },
+            { speaker: 'fin', text: "I am Fin, and I am going to be around whenever you need me. I will not lecture you. You will make your own decisions and we will find out together what they cost." },
+            { speaker: 'fin', text: "Start with your house — it is marked on your compass. Take your time; the city is not going anywhere." },
         ],
     },
     {
@@ -103,9 +103,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'What you earn',
         completesObjective: 'l0_learn_income',
         lines: [
-            { speaker: 'fin', text: "This is your monthly income — what your employer pays you before anything is taken out." },
-            { speaker: 'fin', text: "Nobody actually receives their full salary. Tax comes out, and then your fixed expenses go out whether you think about them or not." },
-            { speaker: 'fin', text: "The number that matters is not what you earn. It is what is left." },
+            { speaker: 'fin', text: "Here is your monthly income — what your employer pays you before anyone else takes a share." },
+            { speaker: 'fin', text: "Nobody actually receives their whole salary, and that catches everyone out the first time. Tax comes off, then your fixed expenses go out whether you thought about them or not." },
+            { speaker: 'fin', text: "So the number worth watching is not what you earn. It is what is still there afterwards." },
         ],
     },
     {
@@ -114,9 +114,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'Money that leaves anyway',
         completesObjective: 'l0_review_expenses',
         lines: [
-            { speaker: 'fin', text: "Rent, food, transport, utilities. These go out every single month, in the same amount, whatever else is happening." },
-            { speaker: 'fin', text: "They are called fixed expenses because you cannot decide not to pay them this month. That is exactly what makes them dangerous when your income drops." },
-            { speaker: 'fin', text: "Income minus tax minus fixed expenses is your surplus. Everything you will learn from here is about what to do with that surplus." },
+            { speaker: 'fin', text: "Rent, food, transport, utilities. Same amount, every month, whatever else is going on in your life." },
+            { speaker: 'fin', text: "We call them fixed because you do not get to skip one when money is tight — which is exactly what makes them worth knowing before your income ever dips." },
+            { speaker: 'fin', text: "Income, minus tax, minus those, is your surplus. Everything we do together from here is about what you choose to do with it." },
         ],
     },
     {
@@ -125,9 +125,9 @@ export const DIALOGUES: Dialogue[] = [
         title: 'The part that disappears',
         completesObjective: 'l0_review_tax',
         lines: [
-            { speaker: 'fin', text: "Some of your salary goes to tax before you ever see it." },
-            { speaker: 'fin', text: "I am not going to explain how it is calculated yet. Right now all you need is the number, and the fact that it is not optional." },
-            { speaker: 'fin', text: "We will open the box at Level 4, once you have something worth taxing." },
+            { speaker: 'fin', text: "Some of your salary goes to tax before it ever reaches you. You did not miss anything — it simply never arrives." },
+            { speaker: 'fin', text: "I am not going to walk you through the arithmetic today. For now the number is enough, and knowing it is not something you can opt out of." },
+            { speaker: 'fin', text: "We will open that box properly at Level 4, once you have something worth taxing. It is more interesting than it sounds, I promise." },
         ],
     },
 
@@ -262,8 +262,8 @@ export const DIALOGUES: Dialogue[] = [
         level: 4,
         title: 'Opening the box',
         lines: [
-            { speaker: 'fin', text: "Back at Level 0 I told you tax was coming out of your salary and that you would learn how it worked later. It is later." },
-            { speaker: 'fin', text: "You are about to find out that almost everything people believe about tax bands is wrong, and that the wrong version makes people turn down raises." },
+            { speaker: 'fin', text: "Back at Level 0 I told you tax was coming out of your salary and that we would get to how it works. We are getting to it." },
+            { speaker: 'fin', text: "Most of what people believe about tax bands is wrong, and the wrong version is convincing enough that it talks them out of pay rises. Let us make sure it never does that to you." },
             { speaker: 'rex', text: "And once you understand it, I can show you how to make a property earn rather than just sit there. That income is taxed too, mind." },
         ],
     },
@@ -379,8 +379,8 @@ export const DIALOGUES: Dialogue[] = [
         level: 7,
         title: 'The whole picture',
         lines: [
-            { speaker: 'fin', text: "You now hold cash, a deposit, property, funds, commodities, an equity and some debt. Individually you understand all of them." },
-            { speaker: 'fin', text: "A portfolio is not a list of good decisions. It is how those decisions behave together." },
+            { speaker: 'fin', text: "Look at what you are holding: cash, a deposit, property, funds, commodities, an equity and some debt. You understand every one of them on its own, and that took real work." },
+            { speaker: 'fin', text: "Here is the last part. A portfolio is not a list of good decisions — it is how those decisions behave together, which is a different thing entirely." },
         ],
     },
     {
