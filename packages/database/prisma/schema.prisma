@@ -663,3 +663,21 @@ model LlmBudget {
   // without a call. Never used to schedule a retry -- there are no retries.
   cooldownUntil DateTime?
 }
+
+// One generated response, keyed by a hash of the capability plus the normalised
+// inputs. Persisted rather than held in a Map because the process restarts far
+// more often than Gemini's twenty-a-day quota refills.
+//
+// expiresAt is checked on read rather than enforced by a TTL index: a stale row
+// costs a document, and expiring one early costs an irreplaceable request.
+model LlmCache {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  key        String   @unique
+  capability String
+  payload    Json
+  provider   String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+}
