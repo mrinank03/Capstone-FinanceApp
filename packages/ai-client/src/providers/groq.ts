@@ -56,17 +56,29 @@ export class GroqProvider implements Provider {
                 { role: 'system', content: spec.system },
                 { role: 'user', content: spec.user },
             ],
-            max_tokens: spec.maxOutputTokens,
+            // max_tokens is deprecated on this API in favour of
+            // max_completion_tokens.
+            max_completion_tokens: spec.maxOutputTokens,
             temperature: 0.7,
+            // gpt-oss reasons before it answers and defaults to 'medium'. Those
+            // reasoning tokens are billed as completion tokens, so they come out
+            // of both the 8000/min slice and this request's own output ceiling --
+            // a long think can leave too little room to finish the JSON. These
+            // are short, schema-shaped generations; they do not need the think.
+            reasoning_effort: 'low',
+            // Reasoning must be parsed or hidden for JSON mode. Hidden keeps
+            // message.content pure JSON instead of prose wrapped around it,
+            // which is the failure extractJson exists to survive.
+            reasoning_format: 'hidden',
             response_format: {
                 type: 'json_schema',
                 json_schema: {
                     name: spec.capability,
-                    // strict mode additionally demands additionalProperties:false
-                    // on every object, which Gemini's responseSchema rejects, and
-                    // one schema has to serve both providers. The validators in
+                    // strict mode is deliberately not requested. It demands every
+                    // property in `required` and additionalProperties:false on
+                    // every object, which Gemini's responseSchema rejects, and one
+                    // schema has to serve both providers. The validators in
                     // policy.ts are what actually guarantee the shape.
-                    strict: false,
                     schema: spec.schema,
                 },
             },

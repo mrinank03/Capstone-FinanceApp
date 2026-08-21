@@ -175,7 +175,10 @@ describe('GroqProvider', () => {
         expect(sent.model).toBe('openai/gpt-oss-120b');
         expect(sent.messages[0]).toEqual({ role: 'system', content: spec.system });
         expect(sent.messages[1]).toEqual({ role: 'user', content: spec.user });
-        expect(sent.max_tokens).toBe(spec.maxOutputTokens);
+        expect(sent.max_completion_tokens).toBe(spec.maxOutputTokens);
+        expect(sent.max_tokens).toBeUndefined();
+        expect(sent.reasoning_effort).toBe('low');
+        expect(sent.reasoning_format).toBe('hidden');
         expect(sent.response_format.type).toBe('json_schema');
         expect(sent.response_format.json_schema.schema).toEqual(spec.schema);
     });
