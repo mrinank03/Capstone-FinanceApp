@@ -92,9 +92,32 @@ npm run dev &
 DEV_PID=$!
 set +m
 
+# Printed once at startup and once on the way out. The dev servers stream logs
+# forever, so the banner scrolls out of reach within seconds and there is no
+# 'end' to scroll to while it runs -- reprinting on exit puts the address back
+# on screen at the one moment the scrollback stops moving.
+READY=0
+banner() {
+    cat <<EOF
+
+============================================
+  FinCraft is up
+
+  Game:    http://localhost:$WEB_PORT
+  API:     http://localhost:$API_PORT/health
+
+  Ctrl+C to stop
+============================================
+
+EOF
+}
+
 stop() {
     trap - INT TERM EXIT
     kill -TERM -"$DEV_PID" 2>/dev/null || kill -TERM "$DEV_PID" 2>/dev/null || true
+    printf '\033]0;\007'
+    [ "$READY" = "1" ] && banner
+    return 0
 }
 trap stop INT TERM EXIT
 
@@ -117,17 +140,25 @@ if command -v mongosh >/dev/null; then
     fi
 fi
 
-cat <<EOF
+# Wait for Vite too, not just the API. Vite prints its own startup block, and
+# the banner is worth nothing if it lands above that and scrolls away.
+for _ in $(seq 1 60); do
+    curl -sf -o /dev/null "http://localhost:$WEB_PORT" 2>/dev/null && break
+    kill -0 $DEV_PID 2>/dev/null || die "The dev server exited during startup"
+    sleep 1
+done
+sleep 1
 
-============================================
-  FinCraft is up
+READY=1
+banner
 
-  Game:    http://localhost:$WEB_PORT
-  API:     http://localhost:$API_PORT/health
+# The title bar holds the address for as long as the window is open, which is
+# the one place the log stream cannot scroll it away.
+printf '\033]0;FinCraft - localhost:%s\007' "$WEB_PORT"
 
-  Ctrl+C to stop
-============================================
-
-EOF
+# And open it, so the address is rarely needed at all. NO_OPEN=1 skips this.
+if [ "${NO_OPEN:-}" != "1" ] && command -v open >/dev/null; then
+    open "http://localhost:$WEB_PORT"
+fi
 
 wait $DEV_PID
