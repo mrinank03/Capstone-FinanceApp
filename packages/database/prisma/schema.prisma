@@ -634,3 +634,32 @@ model MiniGameScore {
 
   @@index([userId, gameId])
 }
+
+// ===========================================
+// LLM PROVIDER BUDGETS
+// ===========================================
+
+// One row per provider. Free-tier limits are the binding constraint on this
+// feature -- Gemini allows twenty requests a day -- so the chain checks the
+// budget before every attempt and skips an exhausted provider without a
+// network call. Discovering a limit by receiving a 429 would cost one of the
+// twenty to learn something already known.
+//
+// Persisted rather than held in memory because a tsx hot-reload in development
+// resets the process several times an hour, and a forgotten counter means the
+// day's quota is spent by lunchtime.
+model LlmBudget {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  provider      String    @unique
+
+  windowRpm     Int       @default(0)
+  windowTpm     Int       @default(0)
+  dayCount      Int       @default(0)
+
+  minuteResetAt DateTime
+  dayResetAt    DateTime
+
+  // Set when a provider returns 429. Until it passes, the provider is skipped
+  // without a call. Never used to schedule a retry -- there are no retries.
+  cooldownUntil DateTime?
+}
