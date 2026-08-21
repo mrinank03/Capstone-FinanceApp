@@ -49,11 +49,12 @@ Playable end to end, Level 0 through Level 7.
 - An in-game phone with eight apps that unlock as you progress
 - Time passes while you are away — slowly, capped — with a summary when you return
 - Gems, coins, quizzes, behaviour-based achievements
-- AI feedback on your decisions, with a sensible fallback when no API key is set
+- AI feedback, quizzes and lessons through a provider chain — Gemini, then Groq, then a
+  rule-based tier that never fails, so content appears with no API key at all
 
 **Not there yet:**
-- There are no automated tests. `npm run test` passes because there's nothing to run —
-  don't read a green result as a working build.
+- Tests cover one workspace. `packages/ai-client` has 131 of them; every other workspace's
+  `test` script is empty, so a green repo-wide run says less than it looks like.
 - No daily-login reward. The rail slot that used to say "coming soon" now opens side quests.
 - `npm run lint` doesn't actually run. Every workspace calls `eslint src/`, but ESLint
   isn't installed and there's no config, so it exits 127 rather than reporting anything.
@@ -87,7 +88,9 @@ Open http://localhost:5173 and you're in.
 
 ### While developing
 
-`./start.sh` is the nicer loop. It runs only the database and cache in Docker and everything else on your machine with hot reload:
+`./start.sh` is the nicer loop. It uses whatever MongoDB is already running, falls back to Docker
+only if nothing is listening, checks the replica set, seeds an empty database, and runs the three
+apps on your machine with hot reload:
 
 ```bash
 ./start.sh
@@ -97,11 +100,16 @@ A few things worth knowing:
 
 - **This project uses npm, not pnpm**, despite what you might expect from a monorepo.
 - The `.env` file lives at the repo root — one file for everything, not one per app.
-- `GEMINI_API_KEY` is optional. Without it the AI feedback falls back to rule-based responses.
+- `GEMINI_API_KEY` and `GROQ_API_KEY` are both optional. A missing key just means that tier is
+  skipped; the chain falls through to rule-based content, and the game plays exactly the same.
 
 ### When it breaks
 
-Most problems are the API failing to reach MongoDB. Usually that's a local Mongo already holding port 27017 — check with `lsof -i :27017` and stop it.
+Most problems are the API failing to reach MongoDB. Check what owns the port with `lsof -i :27017`.
+A local `mongod` there is fine and `start.sh` will use it — but it must be running as a replica set,
+because the ledger writes inside transactions. What you should not do is start the Docker Mongo on
+top of a local one: the container has empty volumes, and the app then comes up against an empty
+database that looks like lost data.
 
 Failing that, a hard reset fixes almost everything, at the cost of your data:
 
@@ -127,7 +135,7 @@ packages/
   shared/     types, and the catalogues: levels, narrators, quizzes, side quests,
               tax slabs, loan and FD products, property listings, achievements
   simulation/ the maths — market movement, interest, EMI, tax, capital gains, SIP
-  ai-client/  Gemini, with a rule-based fallback
+  ai-client/  the LLM chain: prompts, providers, policy, budgets, cache, rule-based tier
 ```
 
 The catalogues are code rather than database rows on purpose. A level objective is a rule
