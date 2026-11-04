@@ -15,6 +15,7 @@ import Greenery from './Greenery';
 import Props from './Props';
 import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
+import JobWorld from './JobWorld';
 import BuildingMarkerTracker from './BuildingMarkerTracker';
 import { playerPosition } from './playerPosition';
 import { cameraModeState } from './cameraMode';
@@ -366,6 +367,8 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
 
                     {/* Feeds the HUD compass; renders nothing itself */}
                     <BuildingMarkerTracker />
+                    {/* Side-job beacon, the dog, and the arrive-here checks */}
+                    <JobWorld />
                     <Props />
                     <NPCs />
 

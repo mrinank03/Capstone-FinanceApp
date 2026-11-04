@@ -8,5 +8,6 @@ export * from './narrators';
 export * from './levelquiz';
 export * from './sidequests';
 export * from './minigames';
+export * from './jobs';
 export * from './phone';
 export * from './finance';

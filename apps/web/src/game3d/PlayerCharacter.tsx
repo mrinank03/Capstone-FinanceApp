@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF, Clone } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridToWorld, isWalkableWorld, isDrivableWorld } from './config';
+import { jobWorld } from '../stores/activeJob';
 import { PLAYER_SCALE, CAR_SCALE } from './traffic';
 import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
@@ -391,7 +392,8 @@ export default function PlayerCharacter({
                     .addScaledVector(rightVec.current, rightInput)
                     .normalize();
 
-                const step = WALK_SPEED * dt;
+                // A dog on the lead (side job) slows the player to its pace.
+                const step = WALK_SPEED * jobWorld.walkSpeedFactor * dt;
                 const dx = moveVec.current.x * step;
                 const dz = moveVec.current.z * step;
 

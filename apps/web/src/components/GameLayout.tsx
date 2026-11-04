@@ -9,6 +9,7 @@ import BottomBar from './hud/BottomBar';
 import LeftRail from './hud/LeftRail';
 import RightRail from './hud/RightRail';
 import BuildingCompass from './hud/BuildingCompass';
+import ActiveJobHUD from './hud/ActiveJobHUD';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
 import ObjectiveTracker from './hud/ObjectiveTracker';
@@ -102,6 +103,7 @@ export default function GameLayout() {
                     <LeftRail />
                     <RightRail />
                     <Phone />
+                    <ActiveJobHUD />
                     <StatusPanels />
                     <FuelGauge />
                     <CameraModeHint />

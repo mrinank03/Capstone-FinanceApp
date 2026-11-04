@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, Smartphone, X, Lock } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
 import PhoneAppView from './PhoneApps';
+import { CLOSE_PHONE_EVENT } from '../../stores/activeJob';
 
 export interface PhoneAppDef {
     id: string;
@@ -28,6 +29,7 @@ export interface PhoneAppDef {
 export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'finances', name: 'Finances', icon: '💰', color: '#22c55e', description: 'Income, expenses, cash and net worth', minLevel: 0 },
     { id: 'quests', name: 'Quests', icon: '🎯', color: '#f97316', description: 'Your objectives and side quests', minLevel: 0 },
+    { id: 'jobs', name: 'Gigs', icon: '💼', color: '#eab308', description: 'Side jobs from employers around the city', minLevel: 0 },
     { id: 'banking', name: 'Banking', icon: '🏦', color: '#3b82f6', description: 'Savings, deposits, loans and cards', minLevel: 1 },
     { id: 'news', name: 'News', icon: '📰', color: '#64748b', description: 'What is moving the market and the city', minLevel: 1 },
     { id: 'realestate', name: 'Property', icon: '🏘️', color: '#a855f7', description: 'What you own and what it earns', minLevel: 3 },
@@ -41,6 +43,13 @@ export default function Phone() {
     const [appId, setAppId] = useState<string | null>(null);
     const progression = useProgressionStore((s) => s.progression);
     const level = progression?.financeLevel ?? 0;
+
+    // A side job that moves into the city (the Café, the dog walk) closes the phone.
+    useEffect(() => {
+        const close = () => { setOpen(false); setAppId(null); };
+        window.addEventListener(CLOSE_PHONE_EVENT, close);
+        return () => window.removeEventListener(CLOSE_PHONE_EVENT, close);
+    }, []);
 
     useEffect(() => {
         if (!open) return;

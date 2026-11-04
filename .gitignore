@@ -7,7 +7,10 @@ node_modules/
 .claude
 context.md
 CLAUDE.md
-docs/
+# docs/ holds personal notes, except the shared jobs-refactor context,
+# which collaborators need. `docs/*` (not `docs/`) so the exception can apply.
+docs/*
+!docs/jobs-refactor/
 
 # Build outputs
 dist/

@@ -170,7 +170,7 @@ export const LEVELS: LevelDefinition[] = [
         ],
         unlocks: [],
         unlocksOverlays: ['house', 'job_center', 'bank', 'quiz'],
-        unlocksPhoneApps: ['finances', 'quests'],
+        unlocksPhoneApps: ['finances', 'quests', 'jobs'],
         reward: { coins: 20000, gems: 5, xp: 50 },
     },
 

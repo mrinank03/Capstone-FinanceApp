@@ -39,6 +39,14 @@ export const PHONE_APPS: PhoneApp[] = [
         minLevel: 0,
     },
     {
+        id: 'jobs',
+        name: 'Gigs',
+        icon: '💼',
+        color: '#eab308',
+        description: 'Side jobs from employers around the city',
+        minLevel: 0,
+    },
+    {
         id: 'banking',
         name: 'Banking',
         icon: '🏦',

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BUILDING_CONFIG, plotFor } from './config';
 import { playerPosition } from './playerPosition';
 import { buildingMarkers, BuildingMarker } from './buildingMarkers';
+import { jobWorld } from '../stores/activeJob';
 
 const INTERACTIVE = BUILDING_CONFIG.filter((b) => b.type === 'interactive');
 
@@ -63,6 +64,21 @@ export default function BuildingMarkerTracker() {
                 distance: Math.hypot(dx, dz),
             });
         }
+
+        // Active side-job destinations, for the on-screen job pins. Projected
+        // at head height so a pin sits on its beacon, not on the road.
+        const screens: typeof jobWorld.screens = {};
+        for (const job of jobWorld.targets) {
+            _v.set(job.x, 2.5, job.z);
+            _v.project(camera);
+            const behind = _v.z > 1;
+            // Behind the camera three.js mirrors x/y; flip back and push it well
+            // off-screen so the pin slides to the nearest edge.
+            const x = behind ? -_v.x * 1e3 : _v.x;
+            const y = behind ? -Math.abs(_v.y) * 1e3 - 1e3 : _v.y;
+            screens[job.id] = { x, y, onScreen: !behind && Math.abs(x) <= 1 && Math.abs(y) <= 1 };
+        }
+        jobWorld.screens = screens;
 
         buildingMarkers.list = out;
     });
