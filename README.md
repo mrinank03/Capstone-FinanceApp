@@ -1,309 +1,182 @@
-# Capstone Project
+# FinCraft 🎮💰
 
-Comprehensive fintech-learning platform combining an API, web client, background worker, and supporting packages. This README explains the project's purpose, features, architecture, local development setup, Docker usage, database seeding, testing, and contributor guidance so a new developer or reviewer can get started quickly.
+A finance game for kids. Instead of reading lessons about money, you walk around a small 3D city, take a job, open a bank account, borrow, buy property, invest, and find out what happens.
 
-**Contents**
-- **Overview**: high-level description and goals
-- **Features**: what the app provides
-- **Architecture & folders**: services and important files
-- **Prerequisites**: required tools and versions
-- **Local setup**: step-by-step to run locally
-- **Docker**: how to run via Docker Compose
-- **Database**: Prisma schema & seeding
-- **Environment Variables**: list and purpose
-- **Development workflows**: linting, testing, and build
-- **Troubleshooting & FAQ**
-- **Contributing** and **Contact**
+The idea is that the lessons land better when they cost you something. Break a fixed deposit early and watch the interest you were counting on disappear. Stretch a loan tenure to afford the monthly payment, then look at the total. Sell in a panic and feel it. Achievements reward the patient decisions rather than the number of hours played.
+
+The game is organised around **eight levels, 0 to 7**, each introducing one area of personal finance and gated behind objectives you have to actually do plus a quiz. Nothing is unlocked before the level that teaches it, so you are never shown every financial system at once.
+
+Built as a capstone project.
 
 ---
 
-**Overview**
+## The levels
 
-This repository contains a full-stack learning and simulation platform focused on teaching investing and finance concepts through interactive modules, simulations, quizzes, and a shop. It includes:
+| Level | Name | Who teaches it | What it answers |
+|---|---|---|---|
+| 0 | Financial Foundations | Fin | What is left after I get paid? |
+| 1 | Savings & Banking Basics | Benny | What does a savings account do for me? |
+| 2 | Fixed Deposits | Benny | Why would I lock away my own money? |
+| 3 | Loans, Credit & EMIs | Benny, Rex | What does borrowed money really cost? |
+| 4 | Taxes & Rental Income | Fin, Rex | Where did the rest of my salary go? |
+| 5 | Investing Basics | Milo | What kinds of things can I invest in? |
+| 6 | Equities, Debt & SIP | Milo | How do they behave, and how do I invest steadily? |
+| 7 | Portfolio Management | Fin, Milo | How do I combine all of it? |
 
-- `apps/api`: TypeScript backend exposing REST endpoints used by the web client and workers.
-- `apps/web`: React + Vite front-end single-page app used by end users.
-- `apps/worker`: background job processor for async tasks (e.g., simulation, notifications).
-- `packages/*`: shared utilities, AI client, simulation engines, and database helpers.
-- `packages/database`: Prisma schema and seed scripts for the database.
-
-Intended users: students, parents, educators, and reviewers looking to evaluate or run the project locally or in Docker.
-
-**Primary goals**
-- Provide interactive learning on finance and investing.
-- Simulate market behavior and portfolio performance.
-- Offer quizzes, feedback, and gamified leveling and rewards.
-
----
-
-**Features**
-
-- User authentication and authorization (see `apps/api/src/routes/auth.ts`).
-- Learning modules and content pages (front-end routes in `apps/web/src/pages`).
-- Simulated market events and random generators (`packages/simulation/src`).
-- Portfolio creation, simulated trading, and visualization (`apps/web/src/components/StockChart.tsx`, `CandlestickChart.tsx`).
-- Quizzes with scoring and progress tracking (`apps/api/src/routes/quiz.ts`, `apps/web/src/pages/Quiz.tsx`).
-- Feedback & shop systems for rewards (`apps/api/src/routes/feedback.ts`, `apps/api/src/routes/shop.ts`).
-- Background worker tasks for running simulations and ledger updates (`apps/worker/src/index.ts`).
-- Shared types and utility functions in `packages/shared`.
+Four narrators carry the teaching — **Fin** for the whole picture and tax, **Benny** for
+banking and borrowing, **Milo** for investing, **Rex** for property. They explain what just
+happened rather than lecturing up front.
 
 ---
 
-**Architecture & Important Files**
+## Where the project is right now
 
-- API server: [apps/api](apps/api) — entry point `src/server.ts`; middleware in `src/middleware` (auth, error handling, request logging); routes under `src/routes`.
-- Web client: [apps/web](apps/web) — React app with Vite; main entry `src/main.tsx`; pages in `src/pages`; components in `src/components`.
-- Worker: [apps/worker](apps/worker) — independent Node process for scheduled/async work.
-- Packages:
-  - `packages/database`: Prisma schema at `prisma/schema.prisma` and seed script `prisma/seed.ts`.
-  - `packages/simulation`: market models, GBM, RNG, levels.
-  - `packages/ai-client`: AI utilities (Gemini client or rule-based fallback).
-  - `packages/shared`: shared types, constants, and utilities.
-- Root files: `docker-compose.yml`, `mongo-init.js`, `start.bat`, `setup-database.bat`.
+Playable end to end, Level 0 through Level 7.
 
----
+**Working:**
+- The 3D city — roads, traffic lights, traffic, pedestrians, buildings you can walk into
+- Level progression: objectives, narration, a mandatory quiz per level, and unlocks
+- Savings with daily interest, and fixed deposits with a real early-withdrawal penalty
+- Loans with EMI and amortisation — the bank refuses a payment you cannot service
+- Property: buy with a down payment and a loan, let it out for rent, sell it. It appears
+  in the city as a building you own
+- Progressive income tax with the per-band working shown, and a slider that demonstrates a
+  raise never leaves you worse off
+- Capital gains tax when you actually sell
+- Index funds, mutual funds, commodities, equities, debt and crypto, each gated by level
+- A SIP calculator, and SIP plans the worker debits every in-game month
+- Ten side quests, forty quiz questions, twenty-four narration scripts
+- An in-game phone with eight apps that unlock as you progress
+- Time passes while you are away — slowly, capped — with a summary when you return
+- Gems, coins, quizzes, behaviour-based achievements
+- AI feedback, quizzes and lessons through a provider chain — Gemini, then Groq, then a
+  rule-based tier that never fails, so content appears with no API key at all
 
-**Prerequisites**
-
-- Node.js >= 18 (recommended LTS)
-- pnpm or npm (pnpm recommended for monorepo speed)
-- Docker & Docker Compose (for containerized development)
-- MongoDB (if running without Docker) and a PostgreSQL database used by Prisma (if configured)
-- Git
-
----
-
-**Local development (recommended using pnpm workspace)**
-
-1. Install dependencies at the repo root:
-
-```powershell
-pnpm install
-```
-
-2. Configure environment variables. Create `.env` files in each app that needs them (example list further below).
-
-3. Set up the database and seed data (see Database section).
-
-4. Run the API and Web concurrently (example using Turbo or pnpm workspace scripts):
-
-```powershell
-pnpm --filter ./apps/api dev
-pnpm --filter ./apps/web dev
-# In a separate terminal
-pnpm --filter ./apps/worker dev
-```
-
-Notes: replace `pnpm` with `npm` if you prefer: `npm run dev` inside each package.
+**Not there yet:**
+- Tests cover one workspace. `packages/ai-client` has 131 of them; every other workspace's
+  `test` script is empty, so a green repo-wide run says less than it looks like.
+- No daily-login reward. The rail slot that used to say "coming soon" now opens side quests.
+- `npm run lint` doesn't actually run. Every workspace calls `eslint src/`, but ESLint
+  isn't installed and there's no config, so it exits 127 rather than reporting anything.
 
 ---
 
-**Docker (quick start)**
+## Getting it running
 
-Use Docker Compose to start services together (API, web, worker, DB):
+You'll need Node 18+ and Docker.
 
-```powershell
-docker-compose up --build
-```
-
-There are convenience scripts at the repo root: `start.bat` (Windows) to orchestrate common starts, and `setup-database.bat` to initialize local DBs.
-
----
-
-**Database (Prisma & seeding)**
-
-- Prisma schema: `packages/database/prisma/schema.prisma` — defines core models used by the API.
-- Seed script: `packages/database/prisma/seed.ts` to insert initial users, demo portfolios, and baseline content.
-
-To seed locally (example):
-
-```powershell
-cd packages/database
-pnpm install
-pnpm prisma migrate deploy   # or prisma migrate dev for local migrations
-pnpm ts-node prisma/seed.ts
-```
-
-If using Docker Compose, initial DB setup may be automated via `mongo-init.js` or container entrypoints included in `docker-compose.yml`.
-
----
-
-**Environment variables**
-
-Create `.env` files for `apps/api`, `apps/web`, and `apps/worker`. Important variables include:
-
-- `DATABASE_URL` — connection string for Prisma-backed database (Postgres/SQLite depending on setup).
-- `MONGO_URL` — MongoDB connection string used by certain services.
-- `PORT` — server port for the API.
-- `JWT_SECRET` — secret for signing JWTs.
-- `NODE_ENV` — `development` or `production`.
-- `AI_API_KEY` — optional key for AI integrations in `packages/ai-client`.
-
-Examples and additional env vars are referenced in the apps' `package.json` scripts and `src` code; check `apps/api/src/server.ts` and front-end `vite.config.ts` for usages.
-
----
-
-**Development workflows**
-
-- Linting: run ESLint across workspace (if configured):
-
-```powershell
-pnpm lint
-```
-
-- Type checking and builds:
-
-```powershell
-pnpm --filter ./apps/api build
-pnpm --filter ./apps/web build
-```
-
-- Running tests: (if tests are present)
-
-```powershell
-pnpm test
-```
-
----
-
-**Troubleshooting**
-
-- API 500s: check `apps/api` logs and `packages/database` migrations.
-- Frontend CORS errors: ensure `apps/api` `CORS` origin includes the dev server URL (usually `http://localhost:5173`).
-- Docker resource limits: increase Docker Desktop resources if containers fail to start.
-- Missing environment variables: confirm `.env` files are present and loaded. The apps may use `dotenv` or platform-specific loaders.
-
----
-
-**Where to look in the code**
-
-- Authentication and middleware: [apps/api/src/middleware](apps/api/src/middleware)
-- API routes: [apps/api/src/routes](apps/api/src/routes)
-- Front-end pages: [apps/web/src/pages](apps/web/src/pages)
-- Shared types: [packages/shared/src/types.ts](packages/shared/src/types.ts)
-- Simulation logic: [packages/simulation/src](packages/simulation/src)
-
----
-
-**Contributing**
-
-- Fork the repo and open a pull request for changes.
-- Follow the repo's coding style and run linters and tests before submitting.
-- For major changes, open an issue to discuss design and compatibility.
-
----
-
-**Contact & Support**
-
-If you need help running the project or have questions, open an issue in the repository or contact the maintainer listed in `package.json` at the package root.
-
----
-
-If you'd like, I can also:
-
-- Add example `.env` templates for `apps/api`, `apps/web`, and `apps/worker`.
-- Add quick-start scripts to `package.json` to run the whole stack locally.
-- Generate a smaller README summary tailored for end users.
-
-The updated README is in the repository root: [README.md](README.md)
-# FinCraft - Gamified Finance for Kids 🎮💰
-
-A **server-authoritative**, deterministic, single-user simulation that teaches kids basic personal finance through earning, spending, investing (FD + stocks), random life events, quizzes, and AI-powered feedback.
-
-## 🚀 Quick Start (The Reliable Way)
-
-### Prerequisites
-- Node.js 18+
-- Docker & Docker Compose
-
-### 1. Initial Setup
 ```bash
-# Clone and install dependencies
 git clone https://github.com/mrinank03/Capstone-FinanceApp.git
 cd Capstone-FinanceApp
 npm install
-
-# Configure Environment
 cp .env.example .env
-# (Optional) Edit .env to add GEMINI_API_KEY for AI features
 ```
 
-### 2. Start the App
-This command builds the services and starts them in the background.
+Then start everything:
+
 ```bash
 docker-compose up -d
 ```
-*Wait about 15-30 seconds for the containers to fully initialize.*
 
-### 3. Seed Initial Data
-You **must** run this command to populate the database with stocks, items, and events.
+Give it 15–30 seconds, then seed the database. **This step isn't optional** — without it there are no stocks, items, or events to interact with:
+
 ```bash
 curl -X POST http://localhost:3001/api/sim/seed
 ```
 
-### 4. Access the App
-- **Frontend**: [http://localhost:5173](http://localhost:5173)
-- **API**: [http://localhost:3001](http://localhost:3001)
+Open http://localhost:5173 and you're in.
 
----
+### While developing
 
-## 🛠️ Management Commands
+`./start.sh` is the nicer loop. It uses whatever MongoDB is already running, falls back to Docker
+only if nothing is listening, checks the replica set, seeds an empty database, and runs the three
+apps on your machine with hot reload:
 
-### Stop the App (Keep Data)
 ```bash
-docker-compose down
+./start.sh
 ```
 
-### Hard Reset (Fixes Issues)
-**⚠️ Deletes all data and starts fresh.**
+A few things worth knowing:
+
+- **This project uses npm, not pnpm**, despite what you might expect from a monorepo.
+- The `.env` file lives at the repo root — one file for everything, not one per app.
+- `GEMINI_API_KEY` and `GROQ_API_KEY` are both optional. A missing key just means that tier is
+  skipped; the chain falls through to rule-based content, and the game plays exactly the same.
+
+### When it breaks
+
+Most problems are the API failing to reach MongoDB. Check what owns the port with `lsof -i :27017`.
+A local `mongod` there is fine and `start.sh` will use it — but it must be running as a replica set,
+because the ledger writes inside transactions. What you should not do is start the Docker Mongo on
+top of a local one: the container has empty volumes, and the app then comes up against an empty
+database that looks like lost data.
+
+Failing that, a hard reset fixes almost everything, at the cost of your data:
+
 ```bash
-# 1. Stop and remove volumes
 docker-compose down -v
-
-# 2. Start again
 docker-compose up -d
-
-# 3. Seed data (wait for API to be ready first)
 curl -X POST http://localhost:3001/api/sim/seed
 ```
 
-### View Logs
-```bash
-docker-compose logs -f
-```
+`docker-compose logs -f` shows you what's actually happening.
 
 ---
 
-## 🔧 Troubleshooting
+## What's inside
 
-### "Connection Refused" or "Server selection timeout"
-This usually means the API cannot connect to MongoDB.
-1. **Check for local Mongo**: Run `lsof -i :27017` to see if a local MongoDB process is running. If so, stop it (e.g., `brew services stop mongodb-community`).
-2. **Hard Reset**: Run the Hard Reset commands above.
-
-### "Prisma Client" errors during build
-The Dockerfiles in this project are configured to build the database package locally within the container. If you edit `packages/database`, you may need to rebuild:
-```bash
-docker-compose up -d --build
 ```
+apps/
+  api/       the REST API
+  web/       the React front end, including the 3D city
+  worker/    background process that ticks the simulation forward
+packages/
+  database/   Prisma schema and client (MongoDB)
+  shared/     types, and the catalogues: levels, narrators, quizzes, side quests,
+              tax slabs, loan and FD products, property listings, achievements
+  simulation/ the maths — market movement, interest, EMI, tax, capital gains, SIP
+  ai-client/  the LLM chain: prompts, providers, policy, budgets, cache, rule-based tier
+```
+
+The catalogues are code rather than database rows on purpose. A level objective is a rule
+evaluated against your game state, not a row someone edits — so there is nothing to seed
+and nothing to keep in sync. Only your *progress* is stored.
+
+The front end is React and Vite, with the city built in React Three Fiber. State is Zustand. The API is Express.
+
+### Time
+
+While you are playing, **one in-game day passes every real minute**. While you are away it
+runs at a tenth of that and stops after 30 in-game days, so you can leave and come back
+without finding your financial life unrecognisable. You get a summary of what happened.
+
+There is no wall clock in the HUD on purpose — simulated time runs years ahead of the real
+calendar within one session, so an hour:minute readout would just be a fiction. You get a
+date and a day counter instead.
+
+**One thing to be careful with:** the length of an in-game day is set in three places — the
+front-end clock (`apps/web/src/game/clock.ts`), the `SIM_MINUTES_PER_DAY` environment
+variable, and the worker. They all have to agree. If you change one and not the others, the
+countdown the player sees drifts away from the moment income actually lands, and it's a
+confusing bug to track down.
+
+### Two different "levels"
+
+`level` is the XP number on the HUD bar, 1–10, and it rises just by playing. `financeLevel`
+is your position in the taught progression, 0–7, and it is what every feature gate keys off.
+They are not the same thing, and mixing them up is what would let someone reach the crypto
+desk without ever meeting Milo.
 
 ---
 
-## 📁 Project Structure
+## Working on it
 
-```
-├── apps/
-│   ├── api/          # Express REST API
-│   ├── web/          # React + Vite frontend
-│   └── worker/       # Background tick engine
-├── packages/
-│   ├── database/     # Prisma schema & client
-│   ├── shared/       # Types, constants, utils
-│   ├── simulation/   # RNG, GBM, interest, events
-│   └── ai-client/    # Gemini + rule-based feedback
-├── docker-compose.yml
-└── package.json
-```
+Everyone works on their own branch (`raghav-codez`, `mrink-codes`, `parth-codes`) and opens a PR into `main`.
 
-## 📄 License
+For commits, the existing history is a good guide: a short lowercase summary with a prefix like `feat:` or `fix(game3d):`, and a body that explains *why* the change was needed and what was wrong before. It's worth reading back through — past commits explain a lot of the decisions in the codebase.
+
+Run `npm run build` before opening a PR. `npm run lint` is currently a no-op that exits
+with an error — see the note above.
+
+## License
 MIT

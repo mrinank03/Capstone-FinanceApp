@@ -1,11 +1,13 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Instances, Instance } from '@react-three/drei';
 import * as THREE from 'three';
-import { MAP_W, MAP_H, gridToWorld, isLand } from './config';
+import { MAP_W, MAP_H, RING_COLS, RING_ROWS, COAST_CLEARANCE, COAST_EROSION_DEPTH, gridToWorld, isLand } from './config';
 
-// Ocean with a depth gradient (light near the island, deep blue far out) and
-// an animated foam ring hugging the coastline.
+// Ocean beyond the coastline carved in config.ts's LAND_SET — a depth gradient
+// (light near the beach, deep blue further out) plus an animated foam ring
+// hugging the shore. Replaces the forest that used to close the map off past
+// the ring road.
 
 const SHALLOW = new THREE.Color('#4da3d6');
 const DEEP = new THREE.Color('#16456e');
@@ -14,23 +16,21 @@ export default function Water() {
     const matRef = useRef<THREE.MeshStandardMaterial>(null);
     const foamMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
-    // The ocean is the only material in the scene using `vertexColors`, while the
-    // terrain draws through drei <Instances>, which colours via `instanceColor`.
-    // Those are two different shader defines (USE_COLOR vs USE_INSTANCING_COLOR)
-    // but they produce otherwise identical programs, so three.js's program cache
-    // can hand the terrain a program compiled for the ocean — at which point the
-    // grass samples the ocean's blue. Which one wins depends on the order things
-    // are first rendered, so it only shows up once you walk somewhere that brings
-    // the two into view in a new order. Forcing a distinct cache key keeps the
-    // two programs separate and pins the grass to its own colours.
-    useEffect(() => {
-        const mat = matRef.current;
-        if (!mat) return;
-        mat.customProgramCacheKey = () => 'fincraft-ocean-vertexcolor';
-        mat.needsUpdate = true;
-    }, []);
+    // The plane's centre doesn't line up with world (0,0): the ring sits off
+    // the map's own centroid (its clearance to the top of the map differs
+    // from its clearance to the bottom), so centring the shading on world
+    // origin would leave the gradient visibly off from the actual coastline.
+    // Centring it on the ring instead keeps "shallow near shore" true on every
+    // side regardless of that asymmetry.
+    const [ringLeft, ringRight] = RING_COLS;
+    const [ringTop, ringBottom] = RING_ROWS;
+    const [centerX, centerZ] = gridToWorld((ringLeft + ringRight) / 2, (ringTop + ringBottom) / 2);
+    // Roughly where the shore sits, in local (plane-centred) units — the
+    // shallow-to-deep gradient starts here rather than at the map edge.
+    const halfX = (ringRight - ringLeft) / 2 + COAST_CLEARANCE + COAST_EROSION_DEPTH * 0.6;
+    const halfZ = (ringBottom - ringTop) / 2 + COAST_CLEARANCE + COAST_EROSION_DEPTH * 0.6;
 
-    // Vertex-coloured plane: colour blends to deep blue away from the island
+    // Vertex-coloured plane: colour blends to deep blue away from the coast
     const geometry = useMemo(() => {
         const geo = new THREE.PlaneGeometry(400, 400, 56, 56);
         const pos = geo.attributes.position;
@@ -39,17 +39,20 @@ export default function Water() {
         for (let i = 0; i < pos.count; i++) {
             const x = pos.getX(i);
             const y = pos.getY(i); // plane local Y == world Z after rotation
-            // Elliptical distance from the island footprint (~21 x 19 half-extents)
-            const e = Math.hypot(x / 24, y / 22);
+            const e = Math.hypot(x / halfX, y / halfZ);
             const t = Math.min(1, Math.max(0, (e - 0.95) * 1.4));
             c.copy(SHALLOW).lerp(DEEP, t);
             colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
         }
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         return geo;
+        // halfX/halfZ are derived from constants that never change at runtime.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Foam quads: water tiles touching land (checked on a 1-tile margin ring too)
+    // Foam quads: water tiles touching land (checked on a 1-tile margin ring
+    // beyond the map bounds too, so the coast doesn't lose its foam right at
+    // the map's own edge).
     const foamTiles = useMemo(() => {
         const tiles: { x: number; z: number; s: number }[] = [];
         for (let c = -1; c <= MAP_W; c++) {
@@ -77,7 +80,7 @@ export default function Water() {
 
     return (
         <group>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 2]} geometry={geometry} receiveShadow>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centerX, -0.08, centerZ]} geometry={geometry} receiveShadow>
                 <meshStandardMaterial
                     ref={matRef}
                     vertexColors

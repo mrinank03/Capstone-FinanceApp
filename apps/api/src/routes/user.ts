@@ -49,7 +49,83 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
                 hearts: user.gameState.hearts,
                 quizStreak: user.gameState.quizStreak,
                 activeDays: user.gameState.activeDays,
+                financeLevel: user.gameState.financeLevel,
+                savings: user.gameState.savings,
+                interestEarned: user.gameState.interestEarned,
+                creditCardBalance: user.gameState.creditCardBalance,
+                monthlyExpenses: user.gameState.monthlyExpenses,
+                simDay: user.gameState.simDay,
             } : null,
+        },
+    });
+}));
+
+/**
+ * POST /api/user/heartbeat
+ *
+ * Marks the player as present. The worker uses lastSeenAt to decide whether a
+ * player is online — online time runs at one in-game day per real minute, away
+ * time at a tenth of that — so without this the simulation would treat an
+ * active session as an absence.
+ */
+router.post('/heartbeat', authenticate, asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+
+    const state = await prisma.gameState.findUnique({ where: { userId } });
+    if (!state) throw createError('Game state not found', 404, 'STATE_NOT_FOUND');
+
+    await prisma.gameState.update({
+        where: { userId },
+        data: { lastSeenAt: new Date() },
+    });
+
+    res.json({ success: true, data: { simTime: state.simTime, simDay: state.simDay } });
+}));
+
+/**
+ * GET /api/user/away
+ *
+ * What happened while the player was gone. Assembled from the ledger rather than
+ * from a stored summary, so it cannot disagree with the transactions the player
+ * can go and read.
+ */
+router.get('/away', authenticate, asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+
+    const state = await prisma.gameState.findUnique({ where: { userId } });
+    if (!state) throw createError('Game state not found', 404, 'STATE_NOT_FOUND');
+
+    const since = state.lastSeenAt;
+    const awayMs = Date.now() - since.getTime();
+
+    // Under a couple of minutes is a page reload, not an absence.
+    if (awayMs < 2 * 60 * 1000) {
+        return res.json({ success: true, data: { wasAway: false } });
+    }
+
+    const transactions = await prisma.transaction.findMany({
+        where: { userId, timestamp: { gt: since } },
+        orderBy: { timestamp: 'asc' },
+    });
+
+    const byType = new Map<string, { total: number; count: number }>();
+    for (const tx of transactions) {
+        const entry = byType.get(tx.type) ?? { total: 0, count: 0 };
+        entry.total += tx.amount;
+        entry.count += 1;
+        byType.set(tx.type, entry);
+    }
+
+    res.json({
+        success: true,
+        data: {
+            wasAway: true,
+            awayMinutes: Math.round(awayMs / 60000),
+            since,
+            netChange: transactions.reduce((sum, tx) => sum + tx.amount, 0),
+            lines: [...byType.entries()]
+                .map(([type, v]) => ({ type, total: v.total, count: v.count }))
+                .sort((a, b) => Math.abs(b.total) - Math.abs(a.total)),
         },
     });
 }));

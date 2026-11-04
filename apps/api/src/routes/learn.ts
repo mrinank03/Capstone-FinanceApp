@@ -12,10 +12,6 @@ import { authenticate, requireConsent } from '../middleware/auth';
 
 const router = Router();
 
-// Simple in-memory cache keyed by userId + category + level
-// (in production, use Redis)
-const learnCache = new Map<string, { topics: any[]; expiresAt: number }>();
-
 const querySchema = z.object({
     category: z.enum(['all', 'basics', 'trading', 'investing', 'market', 'risk']).default('all'),
     count: z.coerce.number().min(1).max(8).default(4),
@@ -48,57 +44,13 @@ router.get('/topics', authenticate, requireConsent, asyncHandler(async (req, res
     }
 
     const level = gameState.level;
-    const cacheKey = `learn_${userId}_${level}_${category}_${count}`;
-
-    // Return cached result if still valid (cache for 30 min)
-    const cached = learnCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-        return res.json({
-            success: true,
-            data: {
-                topics: cached.topics,
-                level,
-                ageBracket,
-                generatedBy: 'gemini-cached',
-            },
-        });
-    }
-
-    // Attempt AI generation
     const generator = createLearnGenerator();
-    let topics: any[] = [];
-
-    if (generator) {
-        try {
-            topics = await generator.generateLearnTopics(
-                level,
-                ageBracket as any,
-                category,
-                count
-            );
-        } catch (error) {
-            console.error('Learn topic generation error:', error);
-        }
-    }
-
-    if (topics.length === 0) {
-        return res.json({
-            success: true,
-            data: {
-                topics: [],
-                level,
-                ageBracket,
-                generatedBy: 'none',
-                message: 'AI generation unavailable. Static topics are shown below.',
-            },
-        });
-    }
-
-    // Cache for 30 minutes
-    learnCache.set(cacheKey, {
-        topics,
-        expiresAt: Date.now() + 30 * 60 * 1000,
-    });
+    const topics = await generator.generateLearnTopics(
+        level,
+        ageBracket as any,
+        category,
+        count
+    );
 
     return res.json({
         success: true,
@@ -106,7 +58,10 @@ router.get('/topics', authenticate, requireConsent, asyncHandler(async (req, res
             topics,
             level,
             ageBracket,
-            generatedBy: 'gemini',
+            // The chain always returns something, so there is no empty branch.
+            // getName() is the provider that actually produced these -- which
+            // may be 'rule-based', and saying so is the point.
+            generatedBy: generator.getName(),
         },
     });
 }));

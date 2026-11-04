@@ -8,6 +8,7 @@ import './assets'; // triggers GLB preloading
 import Building3D from './Building3D';
 import Terrain from './Terrain';
 import Water from './Water';
+import PalmTrees from './PalmTrees';
 import Road3D from './Road3D';
 import Greenery from './Greenery';
 import Props from './Props';
@@ -15,6 +16,7 @@ import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
 import BuildingMarkerTracker from './BuildingMarkerTracker';
 import { playerPosition } from './playerPosition';
+import { cameraModeState } from './cameraMode';
 import { useCustomizationStore } from '../stores/customization';
 
 // -----------------------------------------------------------------------------
@@ -49,36 +51,120 @@ const LOOK_AT_HEIGHT = 1.0; // aim at the character's chest, not their feet
 const MIN_DOLLY = 0.5;      // wheel pulls the rig in/out along CAM_OFFSET
 const MAX_DOLLY = 2.8;
 
+// -----------------------------------------------------------------------------
+// GTA5-style chase camera — mode '2' (see cameraMode.ts; '1' is the fixed rig
+// above). Unlike the fixed rig, this one rotates: its yaw tracks
+// playerPosition.rot (the player/vehicle's own facing, written by
+// PlayerCharacter every frame) instead of holding a locked world angle, so it
+// swings around and settles in behind the car as it turns — GTA5's actual
+// default camera, not a free-look orbit. It's also deliberately closer and
+// lower than the fixed rig (CHASE_DISTANCE vs CAM_OFFSET's ~9.8 units out)
+// for the "standing right behind the car" feel.
+//
+// The yaw is smoothed (shortest-path lerp) rather than snapped straight to
+// the target: the player's own facing already updates instantly on input, so
+// a camera that matched it 1:1 would whip around exactly as fast — smoothing
+// only the camera is what gives it the trailing, slightly-behind-the-action
+// feel a chase cam is supposed to have.
+//
+// PlayerCharacter needs no other changes for this: WASD is already resolved
+// against whatever direction the live camera is facing (see the comment on
+// CAM_OFFSET above), so a camera that has swung around to the car's new
+// heading keeps "forward" meaning forward.
+//
+// Not implemented: collision pull-in when a wall gets between the camera and
+// the player. A per-frame raycast against the whole scene is the standard
+// fix, but this scene is large enough (every road tile, every building, every
+// prop) that doing it blind — without being able to see the result and tune
+// which objects it should even test against — risked trading a rare clipping
+// glitch for a real per-frame cost. Worth adding once someone can eyeball it.
+// -----------------------------------------------------------------------------
+const CHASE_DISTANCE_DEFAULT = 4.4;
+const CHASE_DISTANCE_MIN = 2.2;
+const CHASE_DISTANCE_MAX = 8;
+const CHASE_HEIGHT = 1.35;      // look-at height, a little above CAM_OFFSET's chest aim
+const CHASE_PITCH = 0.28;       // fixed radians above horizontal — no free-look pitch
+const CHASE_YAW_SMOOTH = 0.1;   // per-frame lerp fraction; lower = lazier trailing
+
 function FollowCamera() {
     const camera = useThree((s) => s.camera);
     const domElement = useThree((s) => s.gl.domElement);
     const dolly = useRef(1);
+    const chaseDistance = useRef(CHASE_DISTANCE_DEFAULT);
+    // Starts at 0 — directly behind the player on +Z — matching the fixed
+    // rig's own facing so the first switch into chase mode isn't a jump cut.
+    const chaseYaw = useRef(0);
 
-    // Wheel dollies the camera along its offset; rotation and panning stay locked.
+    // Wheel dollies the fixed rig, or adjusts chase distance — same input,
+    // whichever mode is live reads it.
     useEffect(() => {
         const onWheel = (e: WheelEvent) => {
             e.preventDefault();
-            dolly.current = THREE.MathUtils.clamp(
-                dolly.current * (e.deltaY > 0 ? 1.08 : 0.92),
-                MIN_DOLLY,
-                MAX_DOLLY,
-            );
+            if (cameraModeState.mode === 'chase') {
+                chaseDistance.current = THREE.MathUtils.clamp(
+                    chaseDistance.current * (e.deltaY > 0 ? 1.08 : 0.92),
+                    CHASE_DISTANCE_MIN,
+                    CHASE_DISTANCE_MAX,
+                );
+            } else {
+                dolly.current = THREE.MathUtils.clamp(
+                    dolly.current * (e.deltaY > 0 ? 1.08 : 0.92),
+                    MIN_DOLLY,
+                    MAX_DOLLY,
+                );
+            }
         };
         domElement.addEventListener('wheel', onWheel, { passive: false });
         return () => domElement.removeEventListener('wheel', onWheel);
     }, [domElement]);
 
+    // '1' / '2' switch rigs. Guarded against typing into an overlay's inputs,
+    // since '1'/'2' are also just digits.
+    useEffect(() => {
+        const isTyping = () => {
+            const el = document.activeElement;
+            return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (isTyping()) return;
+            if (e.key === '1') cameraModeState.mode = 'fixed';
+            else if (e.key === '2') cameraModeState.mode = 'chase';
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
     // Snap to the player every frame. The player's own position is already
     // smoothed, so no extra easing is needed here — that keeps the framing rock
     // steady instead of floaty.
     useFrame(() => {
-        const d = dolly.current;
-        camera.position.set(
-            playerPosition.x + CAM_OFFSET.x * d,
-            CAM_OFFSET.y * d,
-            playerPosition.z + CAM_OFFSET.z * d,
-        );
-        camera.lookAt(playerPosition.x, LOOK_AT_HEIGHT, playerPosition.z);
+        if (cameraModeState.mode === 'chase') {
+            // Shortest-path angle lerp: wrap the raw difference into (-PI, PI]
+            // before scaling it down, so swinging from just-under-PI to
+            // just-over-PI takes the short way round instead of spinning
+            // almost a full turn the long way.
+            const target = playerPosition.rot;
+            const diff = THREE.MathUtils.euclideanModulo(target - chaseYaw.current + Math.PI, Math.PI * 2) - Math.PI;
+            chaseYaw.current += diff * CHASE_YAW_SMOOTH;
+
+            const d = chaseDistance.current;
+            // Behind the player relative to their facing: subtract the
+            // forward vector (sin yaw, cos yaw) rather than add it.
+            camera.position.set(
+                playerPosition.x - d * Math.sin(chaseYaw.current),
+                CHASE_HEIGHT + d * Math.sin(CHASE_PITCH),
+                playerPosition.z - d * Math.cos(chaseYaw.current),
+            );
+            camera.lookAt(playerPosition.x, CHASE_HEIGHT, playerPosition.z);
+        } else {
+            const d = dolly.current;
+            camera.position.set(
+                playerPosition.x + CAM_OFFSET.x * d,
+                CAM_OFFSET.y * d,
+                playerPosition.z + CAM_OFFSET.z * d,
+            );
+            camera.lookAt(playerPosition.x, LOOK_AT_HEIGHT, playerPosition.z);
+        }
     });
 
     return null;
@@ -194,7 +280,11 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
 
                     {/* World */}
                     <Terrain />
+                    {/* Ocean beyond the coastline carved in config.ts's
+                        LAND_SET — closes the map off with a beach and open
+                        water instead of the forest that used to sit there. */}
                     <Water />
+                    <PalmTrees />
 
                     {ROAD_CONFIG.map((tile, i) => <Road3D key={`road-${i}`} tile={tile} />)}
                     {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}

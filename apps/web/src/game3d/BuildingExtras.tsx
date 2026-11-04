@@ -1,12 +1,11 @@
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text, useGLTF, Clone } from '@react-three/drei';
-import * as THREE from 'three';
 import { BuildingConfig } from './config';
 import { modelUrl } from './assets';
 
 // Per-building identity: storefront 3D signs + procedural landmarks
-// (bank portico, stock ticker + golden bull, mall awning, car showroom,
+// (bank portico, stock ticker + golden bull, mall awning,
 // AI antenna, quiz graduation cap, house yard). All positioned relative to
 // the measured building size so they adapt to any model.
 
@@ -150,34 +149,6 @@ function Awning({ size, color }: { size: BuildingSize; color: string }) {
     );
 }
 
-// --- Dealership: glass showroom with a display car -----------------------------
-function Showroom({ size }: { size: BuildingSize }) {
-    const { scene } = useGLTF(modelUrl('cars/sedan-sports.glb'));
-    useMemo(() => { scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; }); }, [scene]);
-    const spinRef = useRef<THREE.Group>(null);
-    useFrame((_, dt) => { if (spinRef.current) spinRef.current.rotation.y += dt * 0.5; });
-    return (
-        <group position={[size.w / 2 + 0.55, 0, size.d * 0.15]}>
-            {/* Rotating car on plinth */}
-            <mesh position={[0, 0.06, 0]} castShadow receiveShadow>
-                <cylinderGeometry args={[0.5, 0.55, 0.12, 18]} />
-                <meshStandardMaterial color="#e2e8f0" roughness={0.5} />
-            </mesh>
-            <group ref={spinRef} position={[0, 0.24, 0]}>
-                <Clone object={scene} scale={0.32} />
-            </group>
-            {/* Glass case */}
-            <mesh position={[0, 0.55, 0]}>
-                <boxGeometry args={[1.15, 1.0, 1.15]} />
-                <meshStandardMaterial color="#bae6fd" transparent opacity={0.18} metalness={0.4} roughness={0.05} />
-            </mesh>
-            <mesh position={[0, 1.08, 0]} castShadow>
-                <boxGeometry args={[1.2, 0.06, 1.2]} />
-                <meshStandardMaterial color="#14b8a6" roughness={0.6} />
-            </mesh>
-        </group>
-    );
-}
 
 // --- AI advisor: rooftop antenna + blinking beacon ------------------------------
 function Antenna({ size }: { size: BuildingSize }) {
@@ -265,7 +236,6 @@ export default function BuildingExtras({ config, size }: { config: BuildingConfi
             {config.extra === 'portico' && <Portico size={size} />}
             {config.extra === 'ticker' && <Ticker size={size} />}
             {config.extra === 'awning' && <Awning size={size} color={config.color} />}
-            {config.extra === 'showroom' && <Showroom size={size} />}
             {config.extra === 'antenna' && <Antenna size={size} />}
             {config.extra === 'gradcap' && <GradCap size={size} />}
             {config.extra === 'yard' && <Yard size={size} />}

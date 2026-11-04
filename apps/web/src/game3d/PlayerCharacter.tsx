@@ -1,10 +1,13 @@
 import { useRef, useMemo, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { Html, useGLTF, Clone } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridToWorld, isWalkableWorld } from './config';
+import { PLAYER_SCALE, CAR_SCALE } from './traffic';
 import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
+import { fuelState, depleteFuel, EMPTY_SPEED_FACTOR } from './fuelState';
+import { modelUrl } from './assets';
 import AvatarModel from './AvatarModel';
 
 // Movement is in world units per second (frame-rate independent) and is resolved
@@ -13,31 +16,57 @@ import AvatarModel from './AvatarModel';
 const WALK_SPEED = 9.4;
 const DRIVE_SPEED = 15.6;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
+// Radians/second the vehicle's heading is allowed to change by. On foot the
+// avatar snaps straight to its new heading every frame — a pedestrian
+// pivoting on a dime reads fine — but the same instant snap on a car reads
+// as spinning in place rather than steering, so driving caps how fast the
+// heading can turn instead, giving the car an effective turning radius.
+const VEHICLE_TURN_RATE = 2.4;
+// How fast the car speeds up / slows down, in world-units/second^2. Driving
+// used to just set position directly at a flat DRIVE_SPEED in whatever
+// direction the camera implied — no ramp-up, no coasting, and A/D moved the
+// car sideways relative to its own nose instead of steering it, which is why
+// it read as an ice-rink drift rather than a car. Now W/S is throttle along
+// the car's *own* heading and A/D is steering; VEHICLE_FRICTION is how fast
+// it coasts back to a stop with no throttle held, rather than snapping to 0.
+const VEHICLE_ACCEL = 26;
+const VEHICLE_FRICTION = 18;
+const VEHICLE_REVERSE_FACTOR = 0.4; // reverse tops out well below forward speed
 const UP = new THREE.Vector3(0, 1, 0);
 
 // The player's car is the same size as the traffic. Kenney cars render 1.148
 // units long (2.55 raw * CAR_SCALE 0.45) and this car's body box is 0.9 long at
 // scale 1, so 1.275 matches them exactly. Keep in step with CAR_SCALE in Props.
-const VEHICLE_SCALE = 1.275;
+// The player's car is the same kit model as the traffic, so it uses the same
+// scale rather than a hand-tuned one that has to be kept in step by hand.
+const VEHICLE_SCALE = 1.275 * (CAR_SCALE / 0.45);
 // Same size as the crowd. Pedestrians in NPCs render between 0.536 and 0.655,
 // averaging 0.596, and the avatar was left at 1.0 — a head taller than everyone
 // else. Matching the mean puts the player in the same population; the name tag
 // is what marks them out, not their height.
-const AVATAR_SCALE = 0.596;
+// The player stands exactly as tall as a car, like everyone else — see
+// PLAYER_SCALE in traffic.ts. Their avatar is a taller model than a crowd NPC,
+// so it needs its own scale to land on the same height.
+const AVATAR_SCALE = PLAYER_SCALE;
 
 // Name-tag height. The car is much lower than the standing avatar, so the tag
 // has to drop with it or it floats untethered above the roof.
 const NAMETAG_HEIGHT_ON_FOOT = 1.05; // just above the 0.787-tall avatar
 const NAMETAG_HEIGHT_DRIVING = 0.95; // just above the 0.65-tall car
 
-// Vehicle colours (id -> paint). Geometry is procedural below.
-const VEHICLE_DEFS: Record<string, { color: string; name: string }> = {
+// Vehicle colours (id -> paint). Geometry is procedural below, except where
+// `model` names a kit GLB instead — the F1 car is a real open-wheel shape
+// that the boxy procedural body can't fake, so it uses the Car Kit's own
+// race.glb (same kit every other vehicle in the city, traffic included,
+// already comes from) rather than another hand-built primitive stack.
+const VEHICLE_DEFS: Record<string, { color: string; name: string; model?: string }> = {
     'red-sedan':    { color: '#ef4444', name: 'Red Sedan' },
     'blue-suv':     { color: '#3b82f6', name: 'Blue SUV' },
     'gold-sports':  { color: '#f59e0b', name: 'Gold Sports Car' },
     'green-truck':  { color: '#22c55e', name: 'Green Truck' },
     'purple-limo':  { color: '#8b5cf6', name: 'Purple Limo' },
     'black-super':  { color: '#1e293b', name: 'Black Supercar' },
+    'f1-car':       { color: '#dc2626', name: 'F1 Race Car', model: 'cars/race.glb' },
 };
 
 // Procedural 3D car. When a vehicle is equipped the player *becomes* the car —
@@ -83,6 +112,23 @@ function Vehicle3D({ color }: { color: string }) {
     );
 }
 
+// GLB-backed vehicle — currently only the F1 car (see VEHICLE_DEFS' `model`).
+// CAR_SCALE rather than VEHICLE_SCALE: that constant was hand-tuned to match
+// the *procedural* box body above against the traffic; a real kit model needs
+// the same scale every other kit car in the city already uses (traffic
+// included, see Props.tsx's DrivingCar) so it doesn't show up oddly sized
+// next to them. No extra rotation either, for the same reason the traffic
+// cars don't need any — the kit's own models are already authored facing the
+// convention the outer group's yaw expects; that need only existed for the
+// hand-built box above.
+function GltfVehicle({ model }: { model: string }) {
+    const { scene } = useGLTF(modelUrl(model));
+    useMemo(() => {
+        scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; });
+    }, [scene]);
+    return <Clone object={scene} scale={CAR_SCALE} />;
+}
+
 interface PlayerCharacterProps {
     startCol?: number;
     startRow?: number;
@@ -107,6 +153,9 @@ export default function PlayerCharacter({
     const targetPos = useRef(new THREE.Vector3(startX, 0, startZ));
     const currentPos = useRef(targetPos.current.clone());
     const isMoving = useRef(false);
+    // Signed world-units/second along the vehicle's own heading. Only used
+    // while driving — see the equippedVehicle branch in the frame loop below.
+    const vehicleSpeed = useRef(0);
 
     const camera = useThree((s) => s.camera);
     const keys = useRef<Set<string>>(new Set());
@@ -151,55 +200,118 @@ export default function PlayerCharacter({
     useFrame((_, delta) => {
         if (!groupRef.current) return;
 
-        // WASD is read in screen space. The basis is rebuilt from the camera
-        // each frame, so W walks "up the screen" for whatever angle CAM_OFFSET
-        // currently puts the fixed camera at — no hardcoded isometric maths.
         const k = keys.current;
-        const fwdInput =
-            (k.has('w') || k.has('arrowup') ? 1 : 0) -
-            (k.has('s') || k.has('arrowdown') ? 1 : 0);
-        const rightInput =
-            (k.has('d') || k.has('arrowright') ? 1 : 0) -
-            (k.has('a') || k.has('arrowleft') ? 1 : 0);
+        const dt = Math.min(delta, MAX_STEP_DELTA);
 
-        if (fwdInput !== 0 || rightInput !== 0) {
-            camera.getWorldDirection(forwardVec.current);
-            forwardVec.current.y = 0;
-            forwardVec.current.normalize();
-            rightVec.current.crossVectors(forwardVec.current, UP).normalize();
+        if (equippedVehicle) {
+            // Real car controls: W/S is throttle along the car's *own*
+            // heading (not the camera), A/D steers. This is deliberately not
+            // the on-foot scheme below — a car doesn't strafe.
+            const throttleInput = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+            const steerInput = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
 
-            // Normalised so diagonals aren't faster than the cardinals
-            moveVec.current
-                .copy(forwardVec.current)
-                .multiplyScalar(fwdInput)
-                .addScaledVector(rightVec.current, rightInput)
-                .normalize();
+            // Running on empty slows the car rather than stopping it dead —
+            // stalling outright could strand the player somewhere they can
+            // never crawl back to the pump from.
+            const maxForward = fuelState.fuel > 0 ? DRIVE_SPEED : DRIVE_SPEED * EMPTY_SPEED_FACTOR;
+            const maxReverse = maxForward * VEHICLE_REVERSE_FACTOR;
 
-            const step =
-                (equippedVehicle ? DRIVE_SPEED : WALK_SPEED) *
-                Math.min(delta, MAX_STEP_DELTA);
-            const dx = moveVec.current.x * step;
-            const dz = moveVec.current.z * step;
+            if (throttleInput !== 0) {
+                vehicleSpeed.current = THREE.MathUtils.clamp(
+                    vehicleSpeed.current + throttleInput * VEHICLE_ACCEL * dt,
+                    -maxReverse, maxForward,
+                );
+            } else {
+                // Friction: coast back toward a stop instead of snapping to 0.
+                const decay = VEHICLE_FRICTION * dt;
+                vehicleSpeed.current = vehicleSpeed.current > 0
+                    ? Math.max(0, vehicleSpeed.current - decay)
+                    : Math.min(0, vehicleSpeed.current + decay);
+            }
+
+            // Steering scales down near a standstill, so the car doesn't spin
+            // on the spot like a tank turret while parked.
+            if (steerInput !== 0) {
+                const steerScale = THREE.MathUtils.clamp(Math.abs(vehicleSpeed.current) / 2, 0, 1);
+                groupRef.current.rotation.y += steerInput * VEHICLE_TURN_RATE * steerScale * dt;
+            }
+
+            const heading = groupRef.current.rotation.y;
+            const dx = Math.sin(heading) * vehicleSpeed.current * dt;
+            const dz = Math.cos(heading) * vehicleSpeed.current * dt;
+
+            if (Math.abs(vehicleSpeed.current) > 0.001) depleteFuel(Math.abs(vehicleSpeed.current) * dt);
 
             const t = targetPos.current;
-
-            // Escape hatch. Collision only ever allows a step ONTO a walkable
-            // tile, so standing on a non-walkable one rejects every direction and
-            // traps the player for good — which is what happened when oversized
-            // building meshes swallowed their neighbouring road tiles. If we ever
-            // find ourselves off the network, ignore collision and let the move
-            // through; it walks us back out instead of locking up.
+            // Escape hatch — see the on-foot branch below for why.
             if (!isWalkableWorld(t.x, t.z)) {
                 t.x += dx;
                 t.z += dz;
             } else {
-                // Per-axis collision so the player slides along the road network
-                if (isWalkableWorld(t.x + dx, t.z)) t.x += dx;
-                if (isWalkableWorld(t.x, t.z + dz)) t.z += dz;
+                // A blocked axis scrubs speed rather than just refusing the
+                // move, so driving into a kerb reads as hitting something
+                // instead of the car silently stopping mid-throttle.
+                if (isWalkableWorld(t.x + dx, t.z)) t.x += dx; else vehicleSpeed.current *= 0.3;
+                if (isWalkableWorld(t.x, t.z + dz)) t.z += dz; else vehicleSpeed.current *= 0.3;
             }
-            isMoving.current = true;
+            isMoving.current = Math.abs(vehicleSpeed.current) > 0.01;
         } else {
-            isMoving.current = false;
+            // On foot: WASD is read in screen space. The basis is rebuilt from
+            // the camera each frame, so W walks "up the screen" for whatever
+            // angle the fixed camera currently sits at — no hardcoded
+            // isometric maths. A pedestrian genuinely can strafe, so this
+            // stays a free 2D move rather than the car's throttle+steer.
+            const fwdInput =
+                (k.has('w') || k.has('arrowup') ? 1 : 0) -
+                (k.has('s') || k.has('arrowdown') ? 1 : 0);
+            const rightInput =
+                (k.has('d') || k.has('arrowright') ? 1 : 0) -
+                (k.has('a') || k.has('arrowleft') ? 1 : 0);
+
+            if (fwdInput !== 0 || rightInput !== 0) {
+                camera.getWorldDirection(forwardVec.current);
+                forwardVec.current.y = 0;
+                forwardVec.current.normalize();
+                rightVec.current.crossVectors(forwardVec.current, UP).normalize();
+
+                // Normalised so diagonals aren't faster than the cardinals
+                moveVec.current
+                    .copy(forwardVec.current)
+                    .multiplyScalar(fwdInput)
+                    .addScaledVector(rightVec.current, rightInput)
+                    .normalize();
+
+                const step = WALK_SPEED * dt;
+                const dx = moveVec.current.x * step;
+                const dz = moveVec.current.z * step;
+
+                const t = targetPos.current;
+
+                // Escape hatch. Collision only ever allows a step ONTO a walkable
+                // tile, so standing on a non-walkable one rejects every direction and
+                // traps the player for good — which is what happened when oversized
+                // building meshes swallowed their neighbouring road tiles. If we ever
+                // find ourselves off the network, ignore collision and let the move
+                // through; it walks us back out instead of locking up.
+                if (!isWalkableWorld(t.x, t.z)) {
+                    t.x += dx;
+                    t.z += dz;
+                } else {
+                    // Per-axis collision so the player slides along the road network
+                    if (isWalkableWorld(t.x + dx, t.z)) t.x += dx;
+                    if (isWalkableWorld(t.x, t.z + dz)) t.z += dz;
+                }
+                isMoving.current = true;
+
+                // Rotation snaps straight to the new heading — a pedestrian
+                // pivoting on a dime looks fine, unlike the car above.
+                const dir = targetPos.current.clone().sub(currentPos.current);
+                if (dir.length() > 0.01) {
+                    groupRef.current.rotation.y = Math.atan2(dir.x, dir.z);
+                }
+            } else {
+                isMoving.current = false;
+            }
         }
 
         currentPos.current.lerp(targetPos.current, 0.12);
@@ -218,10 +330,10 @@ export default function PlayerCharacter({
             groupRef.current.position.y *= 0.9;
         }
 
-        const dir = targetPos.current.clone().sub(currentPos.current);
-        if (dir.length() > 0.01) {
-            groupRef.current.rotation.y = Math.atan2(dir.x, dir.z);
-        }
+        // Broadcast facing for the chase camera (CityCanvas), same reasoning
+        // as the position above — read every frame, so a plain field beats a
+        // React/zustand round trip.
+        playerPosition.rot = groupRef.current.rotation.y;
     });
 
     return (
@@ -229,7 +341,9 @@ export default function PlayerCharacter({
             {/* Driving replaces the character rather than adding to them, so the
                 avatar is unmounted while a vehicle is equipped. */}
             {equippedVehicle
-                ? <Vehicle3D color={equippedVehicle.color} />
+                ? (equippedVehicle.model
+                    ? <GltfVehicle model={equippedVehicle.model} />
+                    : <Vehicle3D color={equippedVehicle.color} />)
                 : (
                     <group scale={AVATAR_SCALE}>
                         <AvatarModel

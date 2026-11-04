@@ -28,6 +28,9 @@ const ALL_MODEL_PATHS: string[] = Array.from(new Set([
     ...CARS_CONFIG.map(c => c.model),
     ...DRIVING_CARS.map(c => c.model),
     ...Object.values(ROAD_MODELS),
+    // Not driven by config.ts — this is the player's own equippable F1 car
+    // (see VEHICLE_DEFS in PlayerCharacter.tsx), not a traffic vehicle.
+    'cars/race.glb',
 ]));
 
 // Kick off preloading immediately (module side-effect).

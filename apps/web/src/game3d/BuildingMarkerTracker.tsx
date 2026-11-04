@@ -4,7 +4,7 @@
 
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BUILDING_CONFIG, gridToWorld } from './config';
+import { BUILDING_CONFIG, plotFor } from './config';
 import { playerPosition } from './playerPosition';
 import { buildingMarkers, BuildingMarker } from './buildingMarkers';
 
@@ -12,7 +12,10 @@ const INTERACTIVE = BUILDING_CONFIG.filter((b) => b.type === 'interactive');
 
 // Precompute world positions — buildings never move.
 const TARGETS = INTERACTIVE.map((b) => {
-    const [x, z] = gridToWorld(b.col, b.row);
+    // Buildings stand at the centre of their plot rather than of their tile, so
+    // the marker has to use the same anchor or the compass points half a unit
+    // off every landmark.
+    const { cx: x, cz: z } = plotFor(b.col, b.row);
     return {
         id: b.id,
         name: b.name,

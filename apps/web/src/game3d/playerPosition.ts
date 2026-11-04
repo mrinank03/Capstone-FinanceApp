@@ -1,5 +1,7 @@
-// Lightweight module singleton holding the player's current world position.
-// PlayerCharacter writes it every frame; Building3D reads it (in its own frame
-// loop) to decide whether to expand its label as the player walks near.
+// Lightweight module singleton holding the player's current world position and
+// facing. PlayerCharacter writes it every frame; Building3D reads the position
+// (in its own frame loop) to decide whether to expand its label as the player
+// walks near, and CityCanvas's chase camera reads `rot` to stay behind
+// whichever way the player/vehicle is currently facing.
 // Plain mutable object — intentionally NOT React state to avoid per-frame renders.
-export const playerPosition = { x: 0, z: 0 };
+export const playerPosition = { x: 0, z: 0, rot: 0 };

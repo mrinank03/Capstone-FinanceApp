@@ -19,6 +19,7 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
+        "@fincraft/database": "*",
         "@fincraft/shared": "*",
         "@google/generative-ai": "^0.21.0",
         "vite": "7.3.1"

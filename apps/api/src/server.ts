@@ -27,6 +27,16 @@ import eventsRoutes from './routes/events';
 import simRoutes from './routes/simulation';
 import learnRoutes from './routes/learn';
 import achievementRoutes from './routes/achievements';
+import progressionRoutes from './routes/progression';
+import bankRoutes from './routes/bank';
+import loanRoutes from './routes/loans';
+import propertyRoutes from './routes/property';
+import sipRoutes from './routes/sip';
+import questRoutes from './routes/quests';
+import miniGameRoutes from './routes/minigames';
+import taxRoutes from './routes/tax';
+import newsRoutes from './routes/news';
+import fuelRoutes from './routes/fuel';
 
 // Middleware
 import { errorHandler } from './middleware/error-handler';
@@ -108,6 +118,16 @@ app.use('/api/events', eventsRoutes);
 app.use('/api/sim', simRoutes);
 app.use('/api/learn', learnRoutes);
 app.use('/api/achievements', achievementRoutes);
+app.use('/api/progression', progressionRoutes);
+app.use('/api/bank', bankRoutes);
+app.use('/api/loans', loanRoutes);
+app.use('/api/property', propertyRoutes);
+app.use('/api/sip', sipRoutes);
+app.use('/api/quests', questRoutes);
+app.use('/api/minigames', miniGameRoutes);
+app.use('/api/tax', taxRoutes);
+app.use('/api/news', newsRoutes);
+app.use('/api/fuel', fuelRoutes);
 
 // ===========================================
 // ERROR HANDLING

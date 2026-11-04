@@ -2,7 +2,13 @@
 node_modules/
 .pnp
 .pnp.js
+
+# Local config and personal working notes
 .claude
+context.md
+CLAUDE.md
+docs/
+
 # Build outputs
 dist/
 build/
@@ -15,10 +21,20 @@ coverage/
 # Turbo
 .turbo/
 
-# Environment files
+# Environment files and secrets. Everything .env-shaped is ignored; the
+# committed template is the one exception, and it must never hold a real value.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+id_rsa*
+id_ed25519*
+*credentials*.json
+*service-account*.json
+secrets/
 
 # IDE
 .vscode/
@@ -39,6 +55,10 @@ npm-debug.log*
 *.pid
 *.seed
 *.pid.lock
+
+# Local probe and throwaway scripts
+.smoke-*
+*.scratch.*
 
 # Prisma
 packages/database/prisma/*.db

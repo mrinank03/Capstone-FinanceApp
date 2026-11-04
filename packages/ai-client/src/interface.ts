@@ -8,7 +8,7 @@ import type { SanitizedContext, StructuredFeedback, AgeBracket } from '@fincraft
 
 /**
  * Interface for feedback generation
- * Implementations: GeminiClient, RuleBasedClient
+ * Implementations: FallbackChain over GeminiProvider, GroqProvider, RuleBasedClient
  */
 export interface FeedbackGenerator {
     /**
