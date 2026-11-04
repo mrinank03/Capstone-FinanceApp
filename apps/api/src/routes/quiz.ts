@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@fincraft/database';
 import { GAME_CONFIG } from '@fincraft/shared';
-import { createQuizGenerator } from '@fincraft/ai-client';
+import { createQuizGenerator, ResponseCache, PrismaCacheStore, cacheKey, TTL } from '@fincraft/ai-client';
 import { calculateActionXP } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
@@ -22,8 +22,20 @@ const answerSchema = z.object({
     })),
 });
 
-// Store generated questions temporarily (in production, use Redis)
-const questionCache = new Map<string, { questions: any[]; expiresAt: number }>();
+/**
+ * The active quiz, per user.
+ *
+ * This is not a response cache -- it is the answer key. POST /answer grades
+ * against it, and correctIndex is never sent to the client, so it cannot be
+ * recomputed from the request. It lived in a Map, which meant a tsx reload
+ * mid-quiz made POST /answer fail with 'No active quiz'.
+ *
+ * It shares the LlmCache table rather than adding a model: same shape, same
+ * expiry, one place that holds a JSON blob with a TTL.
+ */
+const activeQuiz = new ResponseCache(new PrismaCacheStore());
+
+const activeQuizKey = (userId: string) => cacheKey('activequiz', { userId });
 
 /**
  * GET /api/quiz/generate
@@ -53,12 +65,12 @@ router.get('/generate', authenticate, requireConsent, asyncHandler(async (req, r
 
     if (gameState.lastQuizAt && gameState.lastQuizAt >= today) {
         // Return cached questions if available
-        const cached = questionCache.get(userId);
-        if (cached && cached.expiresAt > Date.now()) {
+        const cached = await activeQuiz.get<any[]>(activeQuizKey(userId));
+        if (cached) {
             return res.json({
                 success: true,
                 data: {
-                    questions: cached.questions.map(q => ({
+                    questions: cached.payload.map(q => ({
                         id: q.id,
                         question: q.question,
                         options: q.options,
@@ -71,31 +83,15 @@ router.get('/generate', authenticate, requireConsent, asyncHandler(async (req, r
         }
     }
 
-    // Generate new questions
+    // The chain always returns questions -- rule-based is tier 3 and cannot
+    // fail -- so there is no null-check and no static fallback here any more.
     const quizGenerator = createQuizGenerator();
-    let questions: any[] = [];
+    const questions = await quizGenerator.generateQuestions(
+        ageBracket as any,
+        GAME_CONFIG.QUIZ_QUESTIONS_PER_DAY
+    );
 
-    if (quizGenerator) {
-        try {
-            questions = await quizGenerator.generateQuestions(
-                ageBracket as any,
-                GAME_CONFIG.QUIZ_QUESTIONS_PER_DAY
-            );
-        } catch (error) {
-            console.error('Quiz generation error:', error);
-        }
-    }
-
-    // Fallback to static questions if generation fails
-    if (questions.length === 0) {
-        questions = getStaticQuestions(ageBracket);
-    }
-
-    // Cache questions
-    questionCache.set(userId, {
-        questions,
-        expiresAt: Date.now() + 3600000, // 1 hour
-    });
+    await activeQuiz.set(activeQuizKey(userId), 'quiz', questions, quizGenerator.getName(), TTL.quiz);
 
     res.json({
         success: true,
@@ -120,11 +116,11 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
     const userId = req.user!.id;
     const data = answerSchema.parse(req.body);
 
-    // Get cached questions
-    const cached = questionCache.get(userId);
+    const cached = await activeQuiz.get<any[]>(activeQuizKey(userId));
     if (!cached) {
         throw createError('No active quiz. Generate questions first.', 400, 'NO_QUIZ');
     }
+    const activeQuestions = cached.payload;
 
     // Get game state
     const gameState = await prisma.gameState.findUnique({
@@ -146,7 +142,7 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
     let wrongCount = 0;
 
     for (const answer of data.answers) {
-        const question = cached.questions.find(q => q.id === answer.questionId);
+        const question = activeQuestions.find(q => q.id === answer.questionId);
         if (!question) continue;
 
         const isCorrect = answer.selectedOption === question.correctIndex;
@@ -203,7 +199,7 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
     await prisma.quizAttempt.create({
         data: {
             userId,
-            questions: cached.questions,
+            questions: activeQuestions,
             answers: data.answers,
             correctAnswers: correctCount,
             totalQuestions: data.answers.length,
@@ -222,8 +218,8 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
         });
     }
 
-    // Clear cache
-    questionCache.delete(userId);
+    // Expire the active quiz by overwriting it with an already-past TTL.
+    await activeQuiz.set(activeQuizKey(userId), 'quiz', [], 'expired', -1);
 
     res.json({
         success: true,
@@ -289,70 +285,5 @@ router.get('/status', authenticate, asyncHandler(async (req, res) => {
     });
 }));
 
-/**
- * Get static fallback questions
- */
-function getStaticQuestions(ageBracket: string): any[] {
-    const questions = [
-        {
-            id: `static_${crypto.randomUUID()}`,
-            question: 'What is saving money?',
-            options: [
-                'Spending all your money at once',
-                'Keeping money for later use',
-                'Giving money away',
-                'Losing money'
-            ],
-            correctIndex: 1,
-            explanation: 'Saving means keeping money aside for future use, like emergencies or goals.',
-            category: 'saving',
-            difficulty: 'easy',
-        },
-        {
-            id: `static_${crypto.randomUUID()}`,
-            question: 'What is a budget?',
-            options: [
-                'A type of wallet',
-                'A plan for spending and saving money',
-                'A game about money',
-                'A type of coin'
-            ],
-            correctIndex: 1,
-            explanation: 'A budget is a plan that helps you track and manage your money wisely.',
-            category: 'budgeting',
-            difficulty: 'easy',
-        },
-        {
-            id: `static_${crypto.randomUUID()}`,
-            question: 'Why is it good to save money?',
-            options: [
-                'To buy things later',
-                'For emergencies',
-                'To reach goals',
-                'All of the above'
-            ],
-            correctIndex: 3,
-            explanation: 'Saving helps with future purchases, emergencies, and reaching your financial goals.',
-            category: 'saving',
-            difficulty: 'easy',
-        },
-        {
-            id: `static_${crypto.randomUUID()}`,
-            question: 'Which is the smartest way to spend your money?',
-            options: [
-                'Buy whatever looks cool immediately',
-                'Think about needs vs wants before buying',
-                'Always buy the most expensive option',
-                'Never save, just spend everything'
-            ],
-            correctIndex: 1,
-            explanation: 'Thinking about needs vs wants helps you make smart spending decisions and avoid wasting money.',
-            category: 'spending',
-            difficulty: 'medium',
-        },
-    ];
-
-    return questions;
-}
 
 export default router;

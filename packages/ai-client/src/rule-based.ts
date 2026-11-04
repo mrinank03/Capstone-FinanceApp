@@ -5,14 +5,30 @@
  * This is the fallback when Gemini fails and ensures consistent behavior.
  */
 
-import type { SanitizedContext, StructuredFeedback } from '@fincraft/shared';
+import type { SanitizedContext, StructuredFeedback, AgeBracket } from '@fincraft/shared';
 import { clamp, GAME_CONFIG } from '@fincraft/shared';
-import type { FeedbackGenerator } from './interface';
+import type {
+    FeedbackGenerator,
+    QuizGenerator,
+    LearnGenerator,
+    GeneratedQuizQuestion,
+    GeneratedLearnTopic,
+} from './interface';
+import type { Clock } from './types';
+import { systemClock } from './types';
+import { STATIC_QUIZ_BANK } from './static/quiz-bank';
+import { STATIC_LEARN_TOPICS } from './static/learn-topics';
 
 /**
  * Rule-based feedback generator
  */
-export class RuleBasedClient implements FeedbackGenerator {
+export class RuleBasedClient implements FeedbackGenerator, QuizGenerator, LearnGenerator {
+    /**
+     * The clock is injected so the daily rotation is testable. Tier 3 has no
+     * other source of variety -- and it must never be random, because the quiz
+     * route grades against the exact set it handed out.
+     */
+    constructor(private readonly clock: Clock = systemClock) {}
     getName(): string {
         return 'rule-based';
     }
@@ -267,6 +283,60 @@ export class RuleBasedClient implements FeedbackGenerator {
         // Random from tips based on context hash
         const index = Math.abs(hashString(context.userHash)) % tips.length;
         return tips[index];
+    }
+    /**
+     * Tier 3 quiz. Never throws, never returns fewer than one question.
+     *
+     * The set rotates once per real day so a daily quiz is not the same four
+     * questions forever, but it is deterministic within a day: the route hands
+     * out the questions and grades against them, so a second call inside one
+     * session must produce the same set.
+     */
+    async generateQuestions(
+        ageBracket: AgeBracket,
+        count: number = 3,
+        _categories?: string[]
+    ): Promise<GeneratedQuizQuestion[]> {
+        const bank = STATIC_QUIZ_BANK[ageBracket] ?? STATIC_QUIZ_BANK['12-14'];
+        const wanted = Math.max(1, Math.min(count, bank.length));
+        const offset = Math.floor(this.clock.now() / 86_400_000) % bank.length;
+
+        return Array.from({ length: wanted }, (_, i) => {
+            const question = bank[(offset + i) % bank.length];
+            return { ...question, id: `static_${ageBracket}_${(offset + i) % bank.length}_${i}` };
+        });
+    }
+
+    /**
+     * Tier 3 learn. Never throws, never returns empty.
+     *
+     * Topics the player can already open are preferred; if the filter leaves
+     * nothing, the level constraint is dropped before the category one, because
+     * a topic slightly above their level still teaches, and a topic from the
+     * wrong category answers a question they did not ask.
+     */
+    async generateLearnTopics(
+        level: number,
+        _ageBracket: AgeBracket,
+        category: string = 'all',
+        count: number = 4
+    ): Promise<GeneratedLearnTopic[]> {
+        const byCategory = category === 'all'
+            ? STATIC_LEARN_TOPICS
+            : STATIC_LEARN_TOPICS.filter((t) => t.category === category);
+
+        const pool = byCategory.length > 0 ? byCategory : STATIC_LEARN_TOPICS;
+
+        const openable = pool.filter((t) => t.unlockLevel <= level + 2);
+        const chosen = (openable.length > 0 ? openable : pool)
+            .slice()
+            .sort((a, b) => a.unlockLevel - b.unlockLevel)
+            .slice(0, Math.max(1, count));
+
+        return chosen.map((topic, i) => ({
+            ...topic,
+            id: `static_topic_${topic.category}_${topic.unlockLevel}_${i}`,
+        }));
     }
 }
 
