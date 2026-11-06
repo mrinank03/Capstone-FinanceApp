@@ -15,6 +15,7 @@ const GRASS_TINTS = ['#73a244', '#76a747', '#709d41'];
 const SAND = '#e3cf9d';
 const SAND_DARK = '#d4bd85';
 const ROCK = '#8b939d';
+const ROAD_BED = '#4b5158'; // Road3D's ASPHALT
 
 // Terrain tiles colour themselves through drei <Instances> (`instanceColor`),
 // which compiles to a near-identical program to the ocean's `vertexColors`
@@ -82,9 +83,14 @@ export default function Terrain() {
                 // The carriageway is 3 units across on a 1-unit grid, so it
                 // covers its own tile and the whole of each neighbour. Grass
                 // drawn there is buried under tarmac and only ever shows up as
-                // z-fighting along the kerb.
-                if (isUnderRoad(c, r)) continue;
+                // z-fighting along the kerb. It still needs a bed in the road's
+                // own colour: the sea runs under the whole island, and it shows
+                // through the hairline seams between road and tile.
                 const [x, z] = gridToWorld(c, r);
+                if (isUnderRoad(c, r)) {
+                    grass.push({ x, z, color: ROAD_BED });
+                    continue;
+                }
                 const h = tileHash(c, r);
                 const isCoast = coastal(c, r);
                 const mayRaise = !isRoad(c, r) && !flat.has(`${c},${r}`) && r >= CITY_TOP_ROW;
@@ -107,10 +113,13 @@ export default function Terrain() {
     // frames={2} on all of these: drei's default re-reads every tile and re-uploads
     // the whole buffer each frame, for a map that never changes. Two, not one,
     // because instance world matrices are not valid until after the first render.
+    // frustumCulled off because three takes the bounding sphere from that same
+    // first render, with every tile still at the origin: the island would vanish
+    // whenever the origin left the view. It spans the map, so it never culls anyway.
     return (
         <Frozen>
             {/* Grass tops (thin boxes, top flush with y=0) */}
-            <Instances limit={grassTiles.length} frames={2} castShadow={false} receiveShadow>
+            <Instances limit={grassTiles.length} frames={2} frustumCulled={false} castShadow={false} receiveShadow>
                 <boxGeometry args={[1, 0.14, 1]} />
                 <InstancedTileMaterial roughness={1} />
                 {grassTiles.map((t, i) => (
@@ -119,7 +128,7 @@ export default function Terrain() {
             </Instances>
 
             {/* Beach sand tops */}
-            <Instances limit={sandTiles.length} frames={2} castShadow={false} receiveShadow>
+            <Instances limit={sandTiles.length} frames={2} frustumCulled={false} castShadow={false} receiveShadow>
                 <boxGeometry args={[1, 0.14, 1]} />
                 <InstancedTileMaterial roughness={1} />
                 {sandTiles.map((t, i) => (
@@ -128,7 +137,7 @@ export default function Terrain() {
             </Instances>
 
             {/* Rocky cliff tiles (slightly raised) */}
-            <Instances limit={cliffTiles.length} frames={2} castShadow receiveShadow>
+            <Instances limit={cliffTiles.length} frames={2} frustumCulled={false} castShadow receiveShadow>
                 <boxGeometry args={[1, 0.55, 1]} />
                 <InstancedTileMaterial roughness={0.95} />
                 {cliffTiles.map((t, i) => (
@@ -137,7 +146,7 @@ export default function Terrain() {
             </Instances>
 
             {/* Dirt base under everything — the island mass rising from the sea */}
-            <Instances limit={dirtTiles.length} frames={2} castShadow={false} receiveShadow={false}>
+            <Instances limit={dirtTiles.length} frames={2} frustumCulled={false} castShadow={false} receiveShadow={false}>
                 <boxGeometry args={[1, 0.32, 1]} />
                 <InstancedTileMaterial roughness={1} />
                 {dirtTiles.map((t, i) => (

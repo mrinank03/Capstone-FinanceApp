@@ -92,7 +92,7 @@ export default function Water() {
             </mesh>
 
             {/* Shoreline foam */}
-            <Instances limit={foamTiles.length} frames={2}>
+            <Instances limit={foamTiles.length} frames={2} frustumCulled={false}>
                 <planeGeometry args={[1, 1]} />
                 <meshBasicMaterial ref={foamMatRef} color="#e8f6ff" transparent opacity={0.35} depthWrite={false} />
                 {foamTiles.map((f, i) => (

@@ -78,7 +78,7 @@ export default function PalmTrees() {
     return (
         <Frozen>
             {/* Trunks */}
-            <Instances limit={palms.length} range={palms.length} frames={2} castShadow receiveShadow={false}>
+            <Instances limit={palms.length} range={palms.length} frames={2} frustumCulled={false} castShadow receiveShadow={false}>
                 <cylinderGeometry args={[TRUNK_RADIUS_TOP, TRUNK_RADIUS_BOTTOM, TRUNK_HEIGHT, 6]} />
                 <meshStandardMaterial color={TRUNK_COLOR} roughness={1} flatShading />
                 {palms.map((t, i) => (
@@ -92,7 +92,7 @@ export default function PalmTrees() {
             </Instances>
 
             {/* Fronds — a fixed fan per tree, one Instance per blade */}
-            <Instances limit={fronds.length} range={fronds.length} frames={2} castShadow={false} receiveShadow={false}>
+            <Instances limit={fronds.length} range={fronds.length} frames={2} frustumCulled={false} castShadow={false} receiveShadow={false}>
                 <boxGeometry args={[FROND_WIDTH, FROND_THICKNESS, FROND_LENGTH]} />
                 <meshStandardMaterial roughness={0.9} flatShading />
                 {fronds.map((f, i) => (

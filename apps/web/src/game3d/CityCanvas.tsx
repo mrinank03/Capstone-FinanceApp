@@ -190,7 +190,7 @@ function FollowCamera() {
             chaseYaw.current -= e.movementX * MOUSE_SENSITIVITY;
             lastLookAt.current = performance.now();
             mousePitchOffset.current = THREE.MathUtils.clamp(
-                mousePitchOffset.current - e.movementY * MOUSE_SENSITIVITY,
+                mousePitchOffset.current + e.movementY * MOUSE_SENSITIVITY,
                 CHASE_PITCH_MIN - CHASE_PITCH_DEFAULT,
                 CHASE_PITCH_MAX - CHASE_PITCH_DEFAULT,
             );
