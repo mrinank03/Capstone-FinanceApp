@@ -374,7 +374,7 @@ function GasPump({ position, rotation = 0 }: { position: [number, number, number
     return (
         <group position={position} rotation={[0, rotation, 0]}>
             {near && vehicle && (
-                <Html position={[0, 1.9, 0]} center zIndexRange={[100, 0]} distanceFactor={6}>
+                <Html position={[0, 1.9, 0]} center zIndexRange={[15, 0]} distanceFactor={6}>
                     <div
                         className="rounded-lg px-3 py-1.5 text-center whitespace-nowrap shadow-xl"
                         style={{

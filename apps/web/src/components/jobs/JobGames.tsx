@@ -206,61 +206,7 @@ export function PropertyHelperGame({ round, onSubmit, busy }: GameProps) {
 }
 
 // ===========================================
-// L2 — CAFÉ COUNTER
-// ===========================================
-
-export function CafeGame({ round, onSubmit, busy }: GameProps) {
-    const menu = round.menu as { id: string; name: string; emoji: string }[];
-    const orders = round.orders as { customer: string; items: string[]; mood: string }[];
-    const s = useStepper<{ items: string[]; fresh: boolean | null }>(orders.length, { items: [], fresh: null });
-    const o = orders[s.index];
-    const byId = (id: string) => menu.find((m) => m.id === id)!;
-
-    const toggle = (id: string) =>
-        s.set({ ...s.value, items: s.value.items.includes(id) ? s.value.items.filter((x) => x !== id) : [...s.value.items, id] });
-
-    return (
-        <div className="space-y-3">
-            <Step index={s.index} total={orders.length} />
-            <Card>
-                <div className="flex items-center gap-3">
-                    <span className="text-4xl">{o.customer}</span>
-                    <div>
-                        <p className="text-white text-sm font-bold">“{o.items.map((id) => `a ${byId(id).name.toLowerCase()}`).join(' and ')}, please.”</p>
-                        <p className={`text-[11px] mt-0.5 ${o.mood.includes('hurry') ? 'text-rose-300' : 'text-slate-400'}`}>{o.mood}</p>
-                    </div>
-                </div>
-            </Card>
-            <div>
-                <p className="text-[10px] font-bold text-slate-500 mb-1">1 · BUILD THE ORDER</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                    {menu.map((m) => (
-                        <Choice key={m.id} selected={s.value.items.includes(m.id)} onClick={() => toggle(m.id)}>
-                            <span className="block text-center text-xl">{m.emoji}</span>
-                            <span className="block text-center text-[10px]">{m.name}</span>
-                        </Choice>
-                    ))}
-                </div>
-            </div>
-            <div>
-                <p className="text-[10px] font-bold text-slate-500 mb-1">2 · HOW?</p>
-                <div className="grid grid-cols-2 gap-2">
-                    <Choice selected={s.value.fresh === false} onClick={() => s.set({ ...s.value, fresh: false })}>
-                        <p className="font-bold">⚡ Serve now</p><p className="text-[10px] text-slate-400">Normal tip</p>
-                    </Choice>
-                    <Choice selected={s.value.fresh === true} onClick={() => s.set({ ...s.value, fresh: true })}>
-                        <p className="font-bold">✨ Make it fresh</p><p className="text-[10px] text-slate-400">Bigger tip — takes longer</p>
-                    </Choice>
-                </div>
-            </div>
-            <SubmitButton busy={busy} disabled={!s.value.items.length || s.value.fresh === null} label={s.last ? 'Serve & finish' : 'Serve'}
-                onClick={() => (s.last ? onSubmit({ orders: s.values }) : s.setIndex(s.index + 1))} />
-        </div>
-    );
-}
-
-// ===========================================
-// L3 — GIG BOARD
+// L2 — GIG BOARD
 // ===========================================
 
 export function GigBoardGame({ round, onSubmit, busy }: GameProps) {
@@ -393,7 +339,7 @@ export function PhotographerGame({ round, onSubmit, busy }: GameProps) {
 }
 
 // ===========================================
-// L5 — DROP SHIPPING
+// L7 — DROP SHIPPING
 // ===========================================
 
 export function DropshipGame({ round, onSubmit, busy }: GameProps) {
@@ -428,7 +374,7 @@ export function DropshipGame({ round, onSubmit, busy }: GameProps) {
 }
 
 // ===========================================
-// L5 — CAFÉ PRICING
+// L6 — CAFÉ PRICING
 // ===========================================
 
 export function CafePricingGame({ round, onSubmit, busy }: GameProps) {
@@ -499,7 +445,6 @@ export function MarketVendorGame({ round, onSubmit, busy }: GameProps) {
 export const GAMES: Record<string, (p: GameProps) => JSX.Element> = {
     cashier: CashierGame,
     tutor: TutorGame,
-    cafe: CafeGame,
     gig_board: GigBoardGame,
     bike_repair: BikeRepairGame,
     property_helper: PropertyHelperGame,

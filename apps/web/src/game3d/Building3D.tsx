@@ -284,7 +284,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             {/* Owned property plaque — same shape as the landmark plaques so it
                 reads as part of the city rather than as UI pinned over it. */}
             {ownedProperty && (
-                <Html position={[0, height + 0.7, 0]} center zIndexRange={[100, 0]}>
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[15, 0]}>
                     <div
                         onClick={openBuilding}
                         className="rounded-lg shadow-xl whitespace-nowrap text-center overflow-hidden"
@@ -310,7 +310,8 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
             {config.type === 'interactive' && (
-                <Html position={[0, height + 0.7, 0]} center zIndexRange={[100, 0]}>
+                // Capped below the HUD's z-20, or labels float over its panels.
+                <Html position={[0, height + 0.7, 0]} center zIndexRange={[15, 0]}>
                     {/* The nametag is a hit target in its own right, not decoration
                         floating over one: clicking the label opens the building
                         just as clicking the walls does. The handler sits on this

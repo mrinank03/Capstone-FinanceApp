@@ -27,7 +27,7 @@ export const CITY_MARGIN = 9;
 export const MAP_W = 42 + 2 * CITY_MARGIN; // columns (0..MAP_W-1)
 export const MAP_H = 38 + 2 * CITY_MARGIN; // rows    (0..MAP_H-1)
 
-export const MAP_SIZE = MAP_W; // legacy alias
+ // legacy alias
 
 export function gridToWorld(col: number, row: number): [number, number] {
     const x = (col - (MAP_W - 1) / 2) * TILE_SIZE;
@@ -47,8 +47,6 @@ export function worldToGrid(x: number, z: number): [number, number] {
 export const AVENUE_COLS = [6, 13, 20, 27, 34].map((c) => c + CITY_MARGIN); // north-south roads
 export const STREET_ROWS = [10, 16, 22, 28, 34].map((r) => r + CITY_MARGIN); // east-west roads
 export const CITY_TOP_ROW = 5;            // first land row of the city
-const BRIDGE_COL = 20 + CITY_MARGIN;
-
 export type RoadKind = 'straight-v' | 'straight-h' | 'cross' | 'bridge' | 'crossing-v' | 'crossing-h';
 export interface RoadTile {
     col: number;
@@ -62,34 +60,12 @@ export interface RoadTile {
 // -----------------------------------------------------------------------------
 // Island zones — retained as empty sets; see the note below.
 // -----------------------------------------------------------------------------
-/**
- * The lighthouse island and its bridge are gone.
- *
- * They sat north of the city across open water, reachable only by a bridge that
- * was deliberately not walkable — so the whole thing was scenery you could see
- * and never visit, and the bridge left road running out past the coast at
- * z = -18.5. Kept as empty arrays rather than deleted so the helpers below and
- * their callers keep working unchanged.
- */
-export const ISLAND_COLS: number[] = [];
-export const ISLAND_ROWS: number[] = [];
-
-export function isIsland(col: number, row: number): boolean {
-    return ISLAND_ROWS.includes(row) && ISLAND_COLS.includes(col);
-}
-export function isBridge(col: number, row: number): boolean {
-    return col === BRIDGE_COL && row >= ISLAND_ROWS.length && row < CITY_TOP_ROW;
-}
 // Land is defined by LAND_SET (built below after roads/buildings/props so the
 // coastline can be carved without touching anything important). Function
 // declarations hoist, so these are safe to call once the module has loaded.
 export function isLand(col: number, row: number): boolean {
     return LAND_SET.has(`${col},${row}`);
 }
-export function isWater(col: number, row: number): boolean {
-    return !isLand(col, row) && !isBridge(col, row);
-}
-
 /**
  * Ring road — a rectangle enclosing the whole city.
  *
@@ -99,21 +75,6 @@ export function isWater(col: number, row: number): boolean {
  */
 export const RING_COLS = [8, MAP_W - 9];
 export const RING_ROWS = [12, MAP_H - 6];
-
-/**
- * The ring is a dual carriageway: two lanes each way rather than one.
- *
- * Its surface is wider than a city street's accordingly — see RING_ROAD_WIDTH in
- * traffic.ts — so it needs 2 tiles of clearance either side instead of 1, which
- * is why it sits further in from the map edge than the old single-lane ring did.
- */
-export function isRingTile(col: number, row: number): boolean {
-    const [l, r] = RING_COLS;
-    const [t, b] = RING_ROWS;
-    const onVertical = (col === l || col === r) && row >= t && row <= b;
-    const onHorizontal = (row === t || row === b) && col >= l && col <= r;
-    return onVertical || onHorizontal;
-}
 
 export const ROAD_CONFIG: RoadTile[] = (() => {
     const roads: RoadTile[] = [];

@@ -97,10 +97,6 @@ app.get('/api/health', (req, res) => {
     res.json({
         status: 'ok',
         timestamp: new Date().toISOString(),
-        services: {
-            database: 'ok', // TODO: Actual health check
-            redis: 'ok',    // TODO: Actual health check
-        },
     });
 });
 

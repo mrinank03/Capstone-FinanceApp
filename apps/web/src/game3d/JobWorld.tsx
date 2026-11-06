@@ -14,7 +14,7 @@ import { useActiveJobStore, jobWorld, type JobTarget } from '../stores/activeJob
 import { useCustomizationStore } from '../stores/customization';
 
 /** Matches WALK_SPEED in PlayerCharacter. */
-const PLAYER_WALK_SPEED = 9.4;
+const PLAYER_WALK_SPEED = 7.05;
 const PICKUP_RADIUS = 2.5;
 const DROPOFF_RADIUS = 2.5;
 /** Generous, so a car can deliver without stopping dead on the spot. */

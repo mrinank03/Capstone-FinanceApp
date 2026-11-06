@@ -7,10 +7,12 @@
  *
  *   L0  one action, no pressure      Cashier, Dog Walker
  *   L1  a timer                      Delivery Runner, Tutor
- *   L2  now vs. later                Café Counter, Express Delivery
- *   L3  plan ahead / borrow to earn  Gig Board, Bike Repair
+ *   L2  commitments                  Express Delivery, Gig Board
+ *   L3  borrow to earn               Bike Repair
  *   L4  costs of doing business      Property Helper, Event Photographer
- *   L5  prices that move             Drop Shipping, Café Pricing, Market Vendor
+ *   L5  prices that move             Market Vendor
+ *   L6  buying steadily              Café Pricing
+ *   L7  spreading risk               Drop Shipping
  *
  * The server generates every round from a seed it keeps, sends the client only
  * the public half, and re-scores the submission itself. The client never says
@@ -69,7 +71,6 @@ export type JobKind =
     | 'dog_walker'
     | 'delivery'
     | 'tutor'
-    | 'cafe'
     | 'gig_board'
     | 'bike_repair'
     | 'property_helper'
@@ -178,23 +179,7 @@ export const JOBS: JobDef[] = [
         location: { buildingId: 'school', name: 'the School' },
     },
 
-    // ---------------- Level 2: now vs. later ----------------
-    {
-        id: 'job_cafe',
-        kind: 'cafe',
-        employer: 'Bean There Café',
-        title: 'Café Counter',
-        icon: '☕',
-        color: '#b45309',
-        minLevel: 2,
-        blurb: 'Serve now, or make it fresh for a bigger tip',
-        brief: 'Walk to the Café to start. Build each order from the menu. Then choose: serve it now (normal tip) or make it fresh (bigger tip, but slower). Customers in a hurry leave no tip if you make them wait.',
-        lesson: 'Waiting can pay more — but only when you can afford to wait. A fixed deposit works the same way.',
-        timeLimit: 0,
-        basePay: 3500,
-        speedBonus: false,
-        location: { buildingId: 'cafe', name: 'the Café' },
-    },
+    // ---------------- Level 2: commitments ----------------
     {
         id: 'job_express',
         kind: 'delivery',
@@ -212,8 +197,6 @@ export const JOBS: JobDef[] = [
         location: { buildingId: 'depot', name: 'the Depot' },
         inWorld: true,
     },
-
-    // ---------------- Level 3: plan ahead, borrow to earn ----------------
     {
         id: 'job_gig_board',
         kind: 'gig_board',
@@ -221,7 +204,7 @@ export const JOBS: JobDef[] = [
         title: 'Weekly Gig Board',
         icon: '📋',
         color: '#ec4899',
-        minLevel: 3,
+        minLevel: 2,
         blurb: 'Choose which gigs fit your week',
         brief: 'You have a limited number of hours this week. Pick the gigs you will take. Take on more hours than you have and the last gigs are missed — no pay and a late fee.',
         lesson: 'Saying yes to everything is how you end up owing. Only commit to what you can actually deliver — the same rule applies to EMIs.',
@@ -229,6 +212,8 @@ export const JOBS: JobDef[] = [
         basePay: 4500,
         speedBonus: false,
     },
+
+    // ---------------- Level 3: borrow to earn ----------------
     {
         id: 'job_bike_repair',
         kind: 'bike_repair',
@@ -279,36 +264,6 @@ export const JOBS: JobDef[] = [
 
     // ---------------- Level 5: prices that move ----------------
     {
-        id: 'job_dropship',
-        kind: 'dropship',
-        employer: 'ShipIt Online',
-        title: 'Drop-Shipping Store',
-        icon: '🛍️',
-        color: '#f97316',
-        minLevel: 5,
-        blurb: 'List the products that actually make money',
-        brief: 'A supplier ships products straight to your buyers. Today’s supplier prices have moved. Profit per sale = your price − supplier cost − shipping. Pick the 2 products that make the most this week.',
-        lesson: 'A high price is not the same as a high profit. When costs move, the best product can change overnight.',
-        timeLimit: 0,
-        basePay: 8000,
-        speedBonus: false,
-    },
-    {
-        id: 'job_cafe_pricing',
-        kind: 'cafe_pricing',
-        employer: 'Bean There Café',
-        title: 'Café Manager',
-        icon: '🥛',
-        color: '#92400e',
-        minLevel: 5,
-        blurb: 'Milk price moved — set today’s cup price',
-        brief: 'Each day the price of milk changes, so your cost per cup changes. Pick the cup price that makes the most profit. Higher prices mean fewer customers.',
-        lesson: 'Prices move, and a business has to move with them. The best price is the one that earns the most in total — not the highest one.',
-        timeLimit: 0,
-        basePay: 8000,
-        speedBonus: false,
-    },
-    {
         id: 'job_market_vendor',
         kind: 'market_vendor',
         employer: 'Sunday Market',
@@ -319,6 +274,40 @@ export const JOBS: JobDef[] = [
         blurb: 'Buy fruit in the morning, sell by evening',
         brief: 'Each day, spend your whole budget on one fruit. News moves the evening price: good news ≈ +60%, no news ≈ +20%, bad news ≈ −20%. Pick the fruit that makes the most.',
         lesson: 'News moves prices. You do not need to predict the future — just read what you are told and do the arithmetic.',
+        timeLimit: 0,
+        basePay: 8000,
+        speedBonus: false,
+    },
+
+    // ---------------- Level 6: buying steadily ----------------
+    {
+        id: 'job_cafe_pricing',
+        kind: 'cafe_pricing',
+        employer: 'Bean There Café',
+        title: 'Café Manager',
+        icon: '🥛',
+        color: '#92400e',
+        minLevel: 6,
+        blurb: 'Milk price moved — set today’s cup price',
+        brief: 'Each day the price of milk changes, so your cost per cup changes. Pick the cup price that makes the most profit. Higher prices mean fewer customers.',
+        lesson: 'Prices move, and a business has to move with them. The best price is the one that earns the most in total — not the highest one.',
+        timeLimit: 0,
+        basePay: 8000,
+        speedBonus: false,
+    },
+
+    // ---------------- Level 7: spreading risk ----------------
+    {
+        id: 'job_dropship',
+        kind: 'dropship',
+        employer: 'ShipIt Online',
+        title: 'Drop-Shipping Store',
+        icon: '🛍️',
+        color: '#f97316',
+        minLevel: 7,
+        blurb: 'List the products that actually make money',
+        brief: 'A supplier ships products straight to your buyers. Today’s supplier prices have moved. Profit per sale = your price − supplier cost − shipping. Pick the 2 products that make the most this week.',
+        lesson: 'A high price is not the same as a high profit. When costs move, the best product can change overnight.',
         timeLimit: 0,
         basePay: 8000,
         speedBonus: false,
@@ -463,10 +452,7 @@ export const CITY_SPOTS = [
     { id: 'birch', label: 'Birch House', col: 33, row: 43 },
 ];
 
-/** Kept for older imports. */
-export const DOG_SPOTS = CITY_SPOTS;
-
-/** World units per second while a dog is on the lead. Normal walking is 9.4. */
+/** World units per second while a dog is on the lead. Normal walking is 7.05. */
 export const DOG_WALK_SPEED = 5;
 /** Walk pay per metre (world unit) of the required distance, in coins. */
 export const DOG_PAY_PER_METRE = 15;
@@ -521,7 +507,7 @@ export function dogWalkMinSeconds(round: JobRound): number {
 
 const PARCELS = ['📦', '🎁', '✉️', '🛍️', '💐', '🍕'];
 /** Matches the player's on-foot and driving speeds in the 3D city. */
-const CITY_WALK_SPEED = 9.4;
+const CITY_WALK_SPEED = 7.05;
 const CITY_DRIVE_SPEED = 15.6;
 
 type Spot = { col: number; row: number };
@@ -666,54 +652,6 @@ function scoreTutor(round: JobRound, answer: Answers, sub: Answers): ScoreResult
         return `${ok ? '✓' : '✗'} ${qs[i].student}: answer ${qs[i].options[w]}`;
     });
     return { fraction: right / want.length, scoreLabel: `${right}/${want.length}`, notes };
-}
-
-// ---------------- Café counter ----------------
-
-export const CAFE_MENU = [
-    { id: 'latte', name: 'Latte', emoji: '☕' },
-    { id: 'tea', name: 'Tea', emoji: '🍵' },
-    { id: 'cocoa', name: 'Hot Cocoa', emoji: '🍫' },
-    { id: 'muffin', name: 'Muffin', emoji: '🧁' },
-    { id: 'croissant', name: 'Croissant', emoji: '🥐' },
-    { id: 'cookie', name: 'Cookie', emoji: '🍪' },
-];
-const CAFE_CUSTOMERS = ['🧑', '👩', '👨‍💼', '👵', '🧑‍🎓', '👷'];
-
-function genCafe(rng: Rng): GeneratedRound {
-    const orders = Array.from({ length: 4 }, () => {
-        const items = sample(rng, CAFE_MENU, 2).map((m) => m.id);
-        const hurry = rng() < 0.45;
-        return {
-            customer: pick(rng, CAFE_CUSTOMERS),
-            items,
-            mood: hurry ? 'In a hurry — late for work' : pick(rng, ['Happy to wait', 'Reading a book', 'Meeting a friend']),
-            hurry,
-        };
-    });
-    return {
-        round: { menu: CAFE_MENU, orders: orders.map(({ hurry: _h, ...o }) => o) },
-        answer: { fresh: orders.map((o) => !o.hurry), items: orders.map((o) => o.items) },
-    };
-}
-
-function scoreCafe(round: JobRound, answer: Answers, sub: Answers): ScoreResult {
-    const wantItems = arr(answer.items) as string[][];
-    const wantFresh = arr(answer.fresh) as boolean[];
-    const got = arr(sub.orders) as { items?: unknown; fresh?: unknown }[];
-    const orders = arr(round.orders) as { customer: string; mood: string }[];
-    let points = 0;
-    const notes = wantItems.map((items, i) => {
-        const g = got[i] ?? {};
-        const gi = arr(g.items).map(str).sort();
-        const itemsOk = gi.length === items.length && [...items].sort().every((x, k) => x === gi[k]);
-        const freshOk = g.fresh === wantFresh[i];
-        points += (itemsOk ? 1 : 0) + (itemsOk && freshOk ? 1 : 0);
-        const choice = wantFresh[i] ? 'make it fresh' : 'serve now';
-        return `${itemsOk && freshOk ? '✓' : '✗'} ${orders[i].customer} ${orders[i].mood} → ${choice}${itemsOk ? '' : ' (wrong order)'}`;
-    });
-    const total = wantItems.length * 2;
-    return { fraction: points / total, scoreLabel: `${points}/${total}`, notes };
 }
 
 // ---------------- Gig board ----------------
@@ -1128,7 +1066,6 @@ export function generateJobRound(job: JobDef, seed: string): GeneratedRound {
         case 'dog_walker': return genDogWalker(rng);
         case 'delivery': return genDelivery(rng, job.id === 'job_express');
         case 'tutor': return genTutor(rng);
-        case 'cafe': return genCafe(rng);
         case 'gig_board': return genGigBoard(rng);
         case 'bike_repair': return genBikeRepair(rng);
         case 'property_helper': return genPropertyHelper(rng);
@@ -1146,7 +1083,6 @@ export function scoreJobRound(job: JobDef, seed: string, submission: Answers): S
         dog_walker: scoreDogWalker,
         delivery: scoreDelivery,
         tutor: scoreTutor,
-        cafe: scoreCafe,
         gig_board: scoreGigBoard,
         bike_repair: scoreBikeRepair,
         property_helper: scorePropertyHelper,

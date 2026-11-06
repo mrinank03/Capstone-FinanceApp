@@ -1,20 +1,20 @@
 /**
  * Objective tracker — what the current level is asking for.
  *
- * Sits under the top bar and collapses to a single line once every objective is
- * done, at which point it becomes the button that opens the level quiz. The
- * player should never have to go looking for what to do next.
+ * A button on the left under the player card, showing how far through the level
+ * they are. It opens down and to the right, and turns amber once the level quiz
+ * is ready, so the player never has to go looking for what to do next.
  */
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Check, Circle, GraduationCap, Trophy } from 'lucide-react';
+import { ChevronDown, ChevronRight, Check, Circle, GraduationCap, ListChecks, Trophy } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
 import { useOverlayStore } from '../../stores/overlay';
 
 export default function ObjectiveTracker() {
     const { progression, fetch, sync } = useProgressionStore();
     const { openOverlay } = useOverlayStore();
-    const [collapsed, setCollapsed] = useState(false);
+    const [open, setOpen] = useState(false);
 
     useEffect(() => {
         void fetch();
@@ -34,7 +34,7 @@ export default function ObjectiveTracker() {
     // a to-do list and becomes the badge.
     if (isComplete) {
         return (
-            <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+            <div className="absolute top-[7.25rem] left-3 z-20 pointer-events-auto">
                 <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500/90 to-orange-500/90 backdrop-blur-md border border-amber-300/60 shadow-xl">
                     <Trophy className="w-5 h-5 text-white shrink-0" />
                     <div className="leading-tight">
@@ -49,30 +49,28 @@ export default function ObjectiveTracker() {
     }
 
     return (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(24rem,calc(100vw-1.5rem))]">
-            <div className="rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-600/40 shadow-xl overflow-hidden">
-                {/* Header */}
-                <button
-                    onClick={() => setCollapsed((v) => !v)}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-800/60 transition-colors cursor-pointer"
-                >
-                    <span className="shrink-0 w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 text-xs font-extrabold">
-                        {progression.financeLevel}
-                    </span>
-                    <div className="min-w-0 flex-1 text-left">
-                        <p className="text-white font-bold text-sm leading-tight truncate">
-                            {progression.levelName}
-                        </p>
-                        <p className="text-[10px] text-slate-400 leading-tight truncate">
-                            {objectivesComplete} of {objectivesTotal} objectives
-                        </p>
-                    </div>
-                    {collapsed ? (
-                        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                    ) : (
-                        <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                    )}
-                </button>
+        <div className="absolute top-[7.25rem] left-3 z-20 pointer-events-auto w-[15.5rem]">
+            <button
+                onClick={() => setOpen((v) => !v)}
+                className={`w-full h-12 flex items-center gap-2 px-3 rounded-2xl border shadow-xl text-white font-bold text-sm transition-all hover:scale-105 active:scale-95 cursor-pointer bg-gradient-to-r ${
+                    quizUnlocked
+                        ? 'from-amber-400 to-orange-500 border-amber-200/70'
+                        : 'from-emerald-400 to-teal-600 border-emerald-200/70'
+                }`}
+            >
+                <ListChecks className="w-5 h-5" />
+                <span className="flex-1 text-left">{quizUnlocked ? 'Quiz ready' : 'Objectives'}</span>
+                <span className="text-xs tabular-nums bg-black/20 rounded-full px-1.5 py-0.5">
+                    {objectivesComplete}/{objectivesTotal}
+                </span>
+                {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+            </button>
+
+            {open && (
+            <div className="absolute left-0 top-full mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-600/40 shadow-xl overflow-hidden">
+                <p className="px-3.5 pt-2 pb-1.5 text-white font-bold text-sm leading-tight">
+                    Level {progression.financeLevel}: {progression.levelName}
+                </p>
 
                 {/* Progress */}
                 <div className="h-1 bg-slate-800">
@@ -82,8 +80,7 @@ export default function ObjectiveTracker() {
                     />
                 </div>
 
-                {!collapsed && (
-                    <div className="px-2 py-1.5 space-y-0.5 max-h-64 overflow-y-auto">
+                <div className="px-2 py-1.5 space-y-0.5 max-h-[min(20rem,calc(100vh-22rem))] overflow-y-auto">
                         {objectives.map((objective) => (
                             <div
                                 key={objective.id}
@@ -113,7 +110,6 @@ export default function ObjectiveTracker() {
                             </div>
                         ))}
                     </div>
-                )}
 
                 {quizUnlocked && (
                     <button
@@ -125,6 +121,7 @@ export default function ObjectiveTracker() {
                     </button>
                 )}
             </div>
+            )}
         </div>
     );
 }

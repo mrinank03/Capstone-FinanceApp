@@ -193,7 +193,7 @@ router.post('/answer', authenticate, requireConsent, asyncHandler(async (req, re
     });
 
     // Update level based on new XP
-    const newLevel = await updateUserLevel(userId);
+    await updateUserLevel(userId);
 
     // Record quiz attempt
     await prisma.quizAttempt.create({

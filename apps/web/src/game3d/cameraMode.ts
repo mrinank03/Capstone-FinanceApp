@@ -10,9 +10,14 @@
 //                 cam, kept once free-look (below) turned out to feel too
 //                 hands-off-able for some tastes and mode 3 was added instead
 //                 of replacing this outright.
-//   'chaseFree' — 3: GTA5-style pointer-locked mouse-look. The view stays
+//   'chaseFree' — 3: GTA5-style pointer-locked mouse-look. The browser shows
+//                 its own "press esc to show your cursor" banner for this and a
+//                 page cannot hide it; the imitations without pointer lock all
+//                 stopped at the window edge, which was worse. The view stays
 //                 where you put it, on foot and standing still; only a moving
 //                 vehicle eases it back, once the mouse goes quiet. See
 //                 CityCanvas.tsx for both.
 export type CameraMode = 'fixed' | 'chase' | 'chaseFree';
-export const cameraModeState: { mode: CameraMode } = { mode: 'fixed' };
+// `cursor` is true once Escape has freed the mouse in mode 3. Browsers do not
+// count Escape as a user gesture, so it cannot re-lock: a click on the city does.
+export const cameraModeState: { mode: CameraMode; cursor: boolean } = { mode: 'fixed', cursor: false };

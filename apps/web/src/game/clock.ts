@@ -30,21 +30,6 @@ export const REAL_MINUTES_PER_MONTH = 5;
 export const DAYS_PER_MONTH = 30;
 
 export const MONTH_LENGTH_MS = REAL_MINUTES_PER_MONTH * 60 * 1000;
-export const DAY_LENGTH_MS = MONTH_LENGTH_MS / DAYS_PER_MONTH;
-
-/** Kept for anything still reasoning in days. At a five-minute month this is 1/6. */
-export const REAL_MINUTES_PER_DAY = REAL_MINUTES_PER_MONTH / DAYS_PER_MONTH;
-
-/** How far through the current in-game day we are, 0 (midnight) .. 1. */
-export function dayProgress(now: number = Date.now()): number {
-    return (now % DAY_LENGTH_MS) / DAY_LENGTH_MS;
-}
-
-/** Milliseconds until the next in-game midnight. */
-export function msUntilNextDay(now: number = Date.now()): number {
-    return DAY_LENGTH_MS - (now % DAY_LENGTH_MS);
-}
-
 /** How far through the current in-game month we are, 0 .. 1. */
 export function monthProgress(now: number = Date.now()): number {
     return (now % MONTH_LENGTH_MS) / MONTH_LENGTH_MS;
@@ -58,23 +43,6 @@ export function monthProgress(now: number = Date.now()): number {
  */
 export function msUntilNextMonth(now: number = Date.now()): number {
     return MONTH_LENGTH_MS - (now % MONTH_LENGTH_MS);
-}
-
-/** In-game hour (0-23) and minute (0-59) for a real timestamp. */
-export function gameTimeOfDay(now: number = Date.now()): { hour: number; minute: number } {
-    const totalMinutes = dayProgress(now) * 24 * 60;
-    return {
-        hour: Math.floor(totalMinutes / 60) % 24,
-        minute: Math.floor(totalMinutes % 60),
-    };
-}
-
-/** The clock as a 12-hour label, e.g. "9:05 AM". Not shown in the HUD — see below. */
-export function formatGameClock(now: number = Date.now()): string {
-    const { hour, minute } = gameTimeOfDay(now);
-    const suffix = hour < 12 ? 'AM' : 'PM';
-    const h12 = hour % 12 === 0 ? 12 : hour % 12;
-    return `${h12}:${String(minute).padStart(2, '0')} ${suffix}`;
 }
 
 /**
@@ -93,13 +61,6 @@ export function formatGameDate(simTime: string | Date | undefined): string {
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     return `${day}/${month}`;
-}
-
-/** How far through the current in-game month we are, for the payday bar. */
-export function dayOfGameMonth(simTime: string | Date | undefined): number {
-    if (!simTime) return 1;
-    const d = new Date(simTime);
-    return Number.isNaN(d.getTime()) ? 1 : d.getDate();
 }
 
 /** mm:ss for a countdown. */

@@ -10,16 +10,6 @@ export function formatCoins(coins: number, decimals = 2): string {
 }
 
 /**
- * Parse display amount to coins (e.g., "123.45" -> 12345)
- */
-export function parseToCoins(displayAmount: string | number): number {
-    const amount = typeof displayAmount === 'string'
-        ? parseFloat(displayAmount)
-        : displayAmount;
-    return Math.round(amount * 100);
-}
-
-/**
  * Clamp a value between min and max
  */
 export function clamp(value: number, min: number, max: number): number {
@@ -70,47 +60,6 @@ export function percentChange(oldValue: number, newValue: number): number {
 }
 
 /**
- * Sleep for specified milliseconds
- */
-export function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-/**
- * Check if date is today (in user's timezone)
- */
-export function isToday(date: Date, timezone = 'UTC'): boolean {
-    const now = new Date();
-    const dateStr = date.toLocaleDateString('en-US', { timeZone: timezone });
-    const nowStr = now.toLocaleDateString('en-US', { timeZone: timezone });
-    return dateStr === nowStr;
-}
-
-/**
- * Get start of day in specified timezone
- */
-export function startOfDay(date: Date, timezone = 'UTC'): Date {
-    const dateStr = date.toLocaleDateString('en-US', { timeZone: timezone });
-    return new Date(dateStr);
-}
-
-/**
- * Calculate days between two dates
- */
-export function daysBetween(date1: Date, date2: Date): number {
-    const oneDay = 24 * 60 * 60 * 1000;
-    return Math.round(Math.abs((date1.getTime() - date2.getTime()) / oneDay));
-}
-
-/**
- * Validate email format
- */
-export function isValidEmail(email: string): boolean {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-}
-
-/**
  * Truncate string with ellipsis
  */
 export function truncate(str: string, maxLength: number): string {
@@ -118,57 +67,9 @@ export function truncate(str: string, maxLength: number): string {
     return str.slice(0, maxLength - 3) + '...';
 }
 
-/**
- * Safe JSON parse with fallback
- */
-export function safeJsonParse<T>(json: string, fallback: T): T {
-    try {
-        return JSON.parse(json) as T;
-    } catch {
-        return fallback;
-    }
-}
 // ===========================================
 // ASSET HELPERS
 // ===========================================
-
-/**
- * Get all tradeable assets (stocks, commodities, crypto, bonds, mutual funds)
- */
-export function getAllTradeableAssets() {
-    // Import here to avoid circular dependency
-    const { STOCKS, GOLD_ASSETS, CRYPTO_ASSETS, BOND_ASSETS, MUTUAL_FUND_ASSETS } = require('./constants');
-    return [
-        ...STOCKS,
-        ...GOLD_ASSETS,
-        ...CRYPTO_ASSETS,
-        ...BOND_ASSETS,
-        ...MUTUAL_FUND_ASSETS,
-    ];
-}
-
-/**
- * Filter assets by user level
- */
-export function getUnlockedAssets(userLevel: number) {
-    return getAllTradeableAssets().filter(asset => asset.unlockLevel <= userLevel);
-}
-
-/**
- * Get assets by category
- */
-export function getAssetsByCategory(category: string) {
-    return getAllTradeableAssets().filter(asset => asset.category === category);
-}
-
-/**
- * Check if asset is unlocked for user
- */
-export function isAssetUnlocked(assetSymbol: string, userLevel: number): boolean {
-    const asset = getAllTradeableAssets().find(a => a.symbol === assetSymbol);
-    if (!asset) return false;
-    return asset.unlockLevel <= userLevel;
-}
 
 /**
  * Calculate monthly income based on user level

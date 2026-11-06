@@ -16,7 +16,6 @@ import { prisma } from '@fincraft/database';
 import {
     LEVELS,
     MAX_FINANCE_LEVEL,
-    FINAL_PLAYABLE_LEVEL,
     getLevel,
     getObjective,
     unlockedFeatures,

@@ -5,7 +5,6 @@ node_modules/
 
 # Local config and personal working notes
 .claude
-context.md
 CLAUDE.md
 # docs/ holds personal notes, except the shared jobs-refactor context,
 # which collaborators need. `docs/*` (not `docs/`) so the exception can apply.
@@ -20,9 +19,14 @@ out/
 
 # Testing
 coverage/
+.playwright-mcp/
+*.jar
+cookies.txt
 
-# Turbo
+# Tool caches
 .turbo/
+.vite/
+*.tsbuildinfo
 
 # Environment files and secrets. Everything .env-shaped is ignored; the
 # committed template is the one exception, and it must never hold a real value.

@@ -172,7 +172,7 @@ function InWorldPayslip() {
  * Keep-out margins (px) so pins never sit under the top bar, compass and
  * objective tracker, the side rails, or the bottom bar and job panel.
  */
-const SAFE = { top: 150, bottom: 235, left: 84, right: 96 };
+const SAFE = { top: 175, bottom: 235, left: 24, right: 24 };
 
 /**
  * A pin that sits on one destination's beacon while it is on screen and slides

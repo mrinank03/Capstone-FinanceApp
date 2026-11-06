@@ -15,7 +15,7 @@ import AvatarModel from './AvatarModel';
 // Movement is in world units per second (frame-rate independent) and is resolved
 // against the camera's own basis, so W is always "up the screen" no matter what
 // angle the fixed camera sits at.
-const WALK_SPEED = 9.4;
+const WALK_SPEED = 7.05;
 const DRIVE_SPEED = 15.6;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 // Radians/second the vehicle's heading is allowed to change by. On foot the

@@ -1,5 +1,5 @@
 /**
- * Right rail — Shop / Vehicles / Navigation (reference-style colored squares).
+ * Shop / Vehicles / Navigation, the last group in the bottom bar.
  *
  * Teleport used to live in the Navigation slot. It was replaced by the always-on
  * building compass at the top of the screen (see BuildingCompass); Navigation
@@ -17,7 +17,7 @@ import { BUILDING_CONFIG } from '../../game3d/config';
 const INTERACTIVE = BUILDING_CONFIG.filter((b) => b.type === 'interactive');
 const ALL_IDS = INTERACTIVE.map((b) => b.id);
 
-export default function RightRail() {
+export default function QuickActions({ buttonClass }: { buttonClass: string }) {
     const { openOverlay } = useOverlayStore();
     const { gameState } = useGameStore();
     const { hiddenMarkers, toggleMarker, showAll, hideAll } = useNavigationStore();
@@ -26,28 +26,28 @@ export default function RightRail() {
 
     const visibleCount = ALL_IDS.length - hiddenMarkers.length;
 
-    const btn = 'pointer-events-auto w-16 py-2.5 rounded-2xl shadow-xl flex flex-col items-center gap-1 text-white font-bold transition-all hover:scale-105 active:scale-95 cursor-pointer border';
+    const btn = `${buttonClass} hover:bg-slate-700/60 hover:scale-105`;
 
     return (
-        <div className="absolute right-3 top-1/2 -translate-y-1/4 z-20 pointer-events-none flex flex-col gap-2.5 items-end">
-            <button onClick={() => openOverlay('shop')} className={`${btn} bg-gradient-to-b from-amber-400 to-orange-500 border-orange-300/60`}>
-                <ShoppingCart className="w-6 h-6" />
-                <span className="text-[9px] tracking-wide">SHOP</span>
+        <>
+            <button onClick={() => openOverlay('shop')} className={`${btn} text-amber-400`}>
+                <ShoppingCart className="w-5 h-5" />
+                <span className="text-[9px] font-bold leading-tight">Shop</span>
             </button>
 
-            <button onClick={() => openOverlay('dealership')} className={`${btn} bg-gradient-to-b from-sky-400 to-blue-600 border-sky-300/60`}>
-                <Car className="w-6 h-6" />
-                <span className="text-[9px] tracking-wide">VEHICLES</span>
+            <button onClick={() => openOverlay('dealership')} className={`${btn} text-sky-400`}>
+                <Car className="w-5 h-5" />
+                <span className="text-[9px] font-bold leading-tight">Vehicles</span>
             </button>
 
-            <div className="relative pointer-events-auto">
-                <button onClick={() => setNavOpen((v) => !v)} className={`${btn} bg-gradient-to-b from-violet-400 to-purple-600 border-violet-300/60`}>
-                    <Compass className="w-6 h-6" />
-                    <span className="text-[9px] tracking-wide">NAVIGATION</span>
+            <div className="relative">
+                <button onClick={() => setNavOpen((v) => !v)} className={`${btn} text-violet-400`}>
+                    <Compass className="w-5 h-5" />
+                    <span className="text-[9px] font-bold leading-tight">Navigation</span>
                 </button>
 
                 {navOpen && (
-                    <div className="absolute right-20 top-1/2 -translate-y-1/2 w-60 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-2">
+                    <div className="absolute right-0 bottom-full mb-2 w-60 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-2">
                         <div className="flex items-center justify-between px-2 pb-1">
                             <span className="text-xs font-bold text-slate-300">Show markers</span>
                             <button onClick={() => setNavOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -104,6 +104,6 @@ export default function RightRail() {
                     </div>
                 )}
             </div>
-        </div>
+        </>
     );
 }

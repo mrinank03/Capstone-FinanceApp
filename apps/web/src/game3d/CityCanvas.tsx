@@ -22,6 +22,7 @@ import { cameraModeState } from './cameraMode';
 import { useCustomizationStore } from '../stores/customization';
 import { useOverlayStore } from '../stores/overlay';
 import { useGraphicsStore, GRAPHICS_PRESETS, FPS_CAP, SHADOW_EVERY } from '../stores/graphics';
+import { useActiveJobStore } from '../stores/activeJob';
 
 // -----------------------------------------------------------------------------
 // Fixed third-person chase camera (GTA-style).
@@ -152,38 +153,63 @@ function FollowCamera() {
         return () => domElement.removeEventListener('wheel', onWheel);
     }, [domElement]);
 
-    // '1' / '2' / '3' switch rigs. Pointer lock drives 'chaseFree''s GTA5-
-    // style mouse-look (not a click-and-drag orbit): requested on entering
-    // it, dropped on leaving it — 'chase' never touches pointer lock at all,
-    // since it has nothing to read the mouse for. Guarded against typing
-    // into an overlay's inputs, since these are also just digits.
+    // '1' / '2' / '3' switch rigs. Pointer lock drives 'chaseFree''s GTA5-style
+    // mouse-look (not a click-and-drag orbit). Escape frees the cursor for the HUD
+    // without leaving the mode, and a click on the city takes it back. 'chase'
+    // never touches pointer lock, since it has nothing to read the mouse for.
+    // Guarded against typing into an overlay's inputs, since these are also just
+    // digits.
     useEffect(() => {
+        const syncCursor = () => {
+            const wantLock = cameraModeState.mode === 'chaseFree' && !cameraModeState.cursor;
+            const locked = document.pointerLockElement === domElement;
+            // The promise rejects alongside pointerlockerror, which handles it.
+            if (wantLock && !locked) Promise.resolve(domElement.requestPointerLock()).catch(() => {});
+            else if (!wantLock && locked) document.exitPointerLock();
+        };
+        const freeCursor = () => {
+            if (cameraModeState.mode !== 'chaseFree') return;
+            cameraModeState.cursor = true;
+            syncCursor();
+        };
         const isTyping = () => {
             const el = document.activeElement;
             return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
         };
         const onKeyDown = (e: KeyboardEvent) => {
             if (isTyping()) return;
-            if (e.key === '1') {
-                cameraModeState.mode = 'fixed';
-                if (document.pointerLockElement === domElement) document.exitPointerLock();
-            } else if (e.key === '2') {
-                cameraModeState.mode = 'chase';
-                if (document.pointerLockElement === domElement) document.exitPointerLock();
-            } else if (e.key === '3') {
-                cameraModeState.mode = 'chaseFree';
-                domElement.requestPointerLock();
+            if (e.key === '1' || e.key === '2' || e.key === '3') {
+                cameraModeState.mode = e.key === '1' ? 'fixed' : e.key === '2' ? 'chase' : 'chaseFree';
+                cameraModeState.cursor = false;
+                syncCursor();
             }
         };
-        // Losing pointer lock while still in chaseFree (Escape, alt-tab, the
-        // browser's own UI) would otherwise leave free-look dead with no way
-        // back short of pressing 3 again — falling back to the plain chase
-        // rig is the least surprising thing to happen instead, since it's
-        // the same camera minus the mouse.
+        // Clicking the city to resume should not also open the building under
+        // the cursor, so the click that follows this press is swallowed.
+        let resuming = false;
+        const onPointerDown = () => {
+            if (cameraModeState.mode !== 'chaseFree' || !cameraModeState.cursor) return;
+            cameraModeState.cursor = false;
+            resuming = true;
+            syncCursor();
+        };
+        const onClick = (e: MouseEvent) => {
+            if (!resuming) return;
+            resuming = false;
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        // Losing the lock in mode 3 (Escape, alt-tab, the browser's own UI) leaves
+        // the camera where it is with the cursor free, and a click picks it back up.
         const onPointerLockChange = () => {
             if (document.pointerLockElement !== domElement && cameraModeState.mode === 'chaseFree') {
-                cameraModeState.mode = 'chase';
+                cameraModeState.cursor = true;
+                resuming = false;
             }
+        };
+        // Browsers refuse a re-lock for a moment after Escape.
+        const onPointerLockError = () => {
+            if (cameraModeState.mode === 'chaseFree') cameraModeState.cursor = true;
         };
         const onMouseMove = (e: MouseEvent) => {
             if (document.pointerLockElement !== domElement) return;
@@ -195,13 +221,26 @@ function FollowCamera() {
                 CHASE_PITCH_MAX - CHASE_PITCH_DEFAULT,
             );
         };
+        // Any panel or full-screen job needs the mouse, so it gets the cursor back.
+        const unsubscribeOverlay = useOverlayStore.subscribe((s) => { if (s.activeOverlay) freeCursor(); });
+        const unsubscribeJob = useActiveJobStore.subscribe((s) => {
+            if (s.phase === 'onsite' || s.phase === 'done') freeCursor();
+        });
         window.addEventListener('keydown', onKeyDown);
-        document.addEventListener('pointerlockchange', onPointerLockChange);
         document.addEventListener('mousemove', onMouseMove);
+        domElement.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('click', onClick, true);
+        document.addEventListener('pointerlockchange', onPointerLockChange);
+        document.addEventListener('pointerlockerror', onPointerLockError);
         return () => {
             window.removeEventListener('keydown', onKeyDown);
-            document.removeEventListener('pointerlockchange', onPointerLockChange);
             document.removeEventListener('mousemove', onMouseMove);
+            domElement.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('click', onClick, true);
+            document.removeEventListener('pointerlockchange', onPointerLockChange);
+            document.removeEventListener('pointerlockerror', onPointerLockError);
+            unsubscribeOverlay();
+            unsubscribeJob();
         };
     }, [domElement]);
 

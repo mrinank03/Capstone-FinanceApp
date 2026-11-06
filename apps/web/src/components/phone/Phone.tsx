@@ -99,10 +99,10 @@ export default function Phone() {
             <button
                 onClick={() => setOpen(true)}
                 title="Phone"
-                className="absolute right-3 top-24 z-20 pointer-events-auto w-14 h-14 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-900 border border-slate-500/60 shadow-xl flex flex-col items-center justify-center text-slate-200 hover:text-white hover:scale-105 transition-all cursor-pointer"
+                className="absolute right-3 top-[7.25rem] z-20 pointer-events-auto w-[15.5rem] h-12 px-3 rounded-2xl bg-gradient-to-b from-fuchsia-500 to-pink-600 border border-pink-200/70 shadow-xl text-white flex items-center justify-center gap-2 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
-                <Smartphone className="w-6 h-6" />
-                <span className="text-[8.5px] font-bold mt-0.5">PHONE</span>
+                <Smartphone className="w-5 h-5" />
+                <span className="text-sm font-bold">Phone</span>
             </button>
 
             {!open ? null : (

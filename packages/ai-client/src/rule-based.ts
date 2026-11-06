@@ -6,7 +6,7 @@
  */
 
 import type { SanitizedContext, StructuredFeedback, AgeBracket } from '@fincraft/shared';
-import { clamp, GAME_CONFIG } from '@fincraft/shared';
+import { clamp } from '@fincraft/shared';
 import type {
     FeedbackGenerator,
     QuizGenerator,

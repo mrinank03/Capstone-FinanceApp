@@ -22,7 +22,6 @@ const DealershipOverlay = lazy(() => import('./DealershipOverlay'));
 const PortfolioOverlay = lazy(() => import('./PortfolioOverlay'));
 const AchievementsOverlay = lazy(() => import('./AchievementsOverlay'));
 const PropertiesOverlay = lazy(() => import('./PropertiesOverlay'));
-const StoreOverlay = lazy(() => import('./StoreOverlay'));
 const LevelQuizOverlay = lazy(() => import('./LevelQuizOverlay'));
 const LoanOverlay = lazy(() => import('./LoanOverlay'));
 const TaxOverlay = lazy(() => import('./TaxOverlay'));
@@ -42,7 +41,6 @@ const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<
     portfolio: PortfolioOverlay,
     achievements: AchievementsOverlay,
     properties: PropertiesOverlay,
-    store: StoreOverlay,
     level_quiz: LevelQuizOverlay,
     loans: LoanOverlay,
     tax: TaxOverlay,
@@ -63,7 +61,6 @@ const OVERLAY_TITLES: Record<string, string> = {
     portfolio: '💼 Your Holdings',
     achievements: '🏆 Achievements',
     properties: '🏘️ My Properties',
-    store: '🛒 Store',
     level_quiz: '🎓 Level Quiz',
     loans: '🏦 Loan Desk',
     tax: '🧾 Tax Office',

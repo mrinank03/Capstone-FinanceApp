@@ -1,6 +1,6 @@
 /**
- * Bottom corner panels — left: Money + Passive Income; right: the in-game date
- * and the countdown to the next day.
+ * Bottom-right panel — the in-game date and the countdown to the next month.
+ * Money and passive income live in the top bar, so they are not repeated here.
  *
  * There is deliberately no wall clock. simTime advances a whole day per tick, so
  * an hour:minute readout would be a fiction the player instinctively tries to map
@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Coins, Zap, Banknote, CalendarDays } from 'lucide-react';
+import { Banknote, CalendarDays } from 'lucide-react';
 import {
     formatGameDate,
     formatCountdown,
@@ -23,7 +23,6 @@ import {
     REAL_MINUTES_PER_MONTH,
 } from '../../game/clock';
 import { useGameStore } from '../../stores/game';
-import { formatCoins } from '../../services/api';
 
 const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
 
@@ -52,31 +51,11 @@ export default function StatusPanels() {
     if (!gameState) return null;
 
     const gameDate = formatGameDate(gameState.simTime);
-    const perDay = gameState.monthlyIncome / 100 / 30;
 
     return (
         <>
-            {/* Bottom-left: money + passive income */}
-            <div className={`absolute bottom-3 left-3 z-20 ${panel} px-4 py-2 flex items-center gap-4 pointer-events-none`}>
-                <div className="flex items-center gap-1.5">
-                    <Coins className="w-4 h-4 text-amber-400" />
-                    <div>
-                        <p className="text-[9px] text-slate-400 leading-tight">Money</p>
-                        <p className="text-emerald-400 text-sm font-bold leading-tight tabular-nums">{formatCoins(gameState.cash)}</p>
-                    </div>
-                </div>
-                <div className="w-px h-7 bg-slate-600" />
-                <div className="flex items-center gap-1.5">
-                    <Zap className="w-4 h-4 text-amber-400" />
-                    <div>
-                        <p className="text-[9px] text-slate-400 leading-tight">Passive Income</p>
-                        <p className="text-amber-300 text-sm font-bold leading-tight tabular-nums">${perDay.toFixed(0)} / day</p>
-                    </div>
-                </div>
-            </div>
-
             {/* Bottom-right: in-game date + countdown to the next day */}
-            <div className={`absolute bottom-3 right-3 z-20 ${panel} px-4 py-2 flex items-center gap-4 pointer-events-none`}>
+            <div className={`absolute bottom-3 right-3 z-20 ${panel} w-[15.5rem] h-[3.75rem] px-3 flex items-center justify-between pointer-events-none`}>
                 <div className="flex items-center gap-2">
                     <CalendarDays className="w-5 h-5 text-sky-300" />
                     <div>

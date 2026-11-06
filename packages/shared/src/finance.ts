@@ -53,11 +53,6 @@ export const FD_PRODUCTS: FDProduct[] = FD_OPTIONS.map((fd) => ({
             : 'Better rate, and you will not see this money for a long time.',
 }));
 
-export const FD_PRODUCT_BY_ID: Record<string, FDProduct> = FD_PRODUCTS.reduce((acc, p) => {
-    acc[p.id] = p;
-    return acc;
-}, {} as Record<string, FDProduct>);
-
 /**
  * Interest rate applied instead of the contracted rate when a deposit is broken
  * before maturity. Deliberately punitive, because feeling this once is the
@@ -240,14 +235,6 @@ export const REAL_MINUTES_PER_MONTH_ONLINE = 5;
 /** Real minutes per in-game month while the player is away. */
 export const REAL_MINUTES_PER_MONTH_OFFLINE = 60;
 
-/** Derived day lengths, in milliseconds. Online: 10s. Offline: 2min. */
-export const MS_PER_DAY_ONLINE =
-    (REAL_MINUTES_PER_MONTH_ONLINE * 60 * 1000) / DAYS_PER_MONTH;
-export const MS_PER_DAY_OFFLINE =
-    (REAL_MINUTES_PER_MONTH_OFFLINE * 60 * 1000) / DAYS_PER_MONTH;
-
-/** Real minutes per in-game day, kept for anything that reasons in days. */
-export const REAL_MINUTES_PER_DAY_ONLINE = REAL_MINUTES_PER_MONTH_ONLINE / DAYS_PER_MONTH;
 export const REAL_MINUTES_PER_DAY_OFFLINE = REAL_MINUTES_PER_MONTH_OFFLINE / DAYS_PER_MONTH;
 
 /**
