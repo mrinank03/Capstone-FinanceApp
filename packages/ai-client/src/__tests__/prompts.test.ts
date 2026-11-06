@@ -106,7 +106,7 @@ describe('quizPrompt', () => {
     });
 
     it('never frames a question for a child, at any bracket', () => {
-        // The app is for 14 and up. The shared persona pitched the youngest
+        // The app is for 12 and up. The shared persona pitched the youngest
         // bracket at a nine-year-old; the quiz deliberately does not use it.
         for (const bracket of ['8-11', '12-14', '15-17', '18+'] as const) {
             const spec = quizPrompt(bracket, 3, ['saving'], BUDGETS.quiz);

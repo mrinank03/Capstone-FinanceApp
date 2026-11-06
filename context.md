@@ -9,7 +9,7 @@
 
 ## 1. What we are building
 
-FinCraft is a gamified personal-finance simulation for ages 14 and up. The teaching idea is
+FinCraft is a gamified personal-finance simulation for ages 12 and up. The teaching idea is
 that financial lessons stick when a decision has consequences, so the game never presents
 lessons as text to read. The player lives in a small 3D city and builds a financial life
 by acting:
@@ -432,7 +432,7 @@ Playable end to end from Level 0 to Level 7:
    src/`, but `eslint` is not a dependency of any of them and there is no config file, so
    it exits 127 (`command not found`) rather than reporting zero problems. Either install
    and configure ESLint or drop the scripts — a lint step that cannot fail is worse than
-   no lint step, because the README currently tells contributors to run it before a PR.
+   no lint step.
 9. **Crypto assets are seeded but there is no separate risk gate** beyond the Level 7
    unlock and the warning dialogue. If a hard confirmation is wanted before a first crypto
    purchase, it needs adding to the buy path.
