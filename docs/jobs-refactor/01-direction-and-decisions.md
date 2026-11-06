@@ -43,8 +43,8 @@ player's level.
 | L3 | Loans, EMI | Plan ahead, borrow to earn, overcommitment. |
 | L4 | Tax slabs, rent | Costs of doing business (profit = pay − costs). |
 | L5 | Index funds, commodities | Prices that move. |
-| L6 | SIP | Steady repeat clients vs one-offs. **On hold.** |
-| L7 | Diversification | A mix of jobs and a random shock. **On hold.** |
+| L6 | SIP | Steady repeat clients vs one-offs. |
+| L7 | Diversification | A mix of jobs and a random shock. |
 
 ## Decisions log
 
@@ -60,6 +60,8 @@ player's level.
 | D8 | Delivery Runner (L1) | **Real city delivery**: collect at the Depot, all stops shown, deliver in any order, timed from the Depot, foot or car | Express (L2) works the same way with 4 stops and a tighter clock. |
 | D9 | Tutor (L1) | **Go to the School**, then the session opens full screen | |
 | D10 | Test access | A separate L1 test account, not editing personal accounts | See 05-working-agreement.md. |
+| D11 | Job line-up | **12 jobs at most.** Café Counter dropped. Gig Board moves to L2, Café Manager to L6, Drop-Shipping to L7. L0 and L1 stay as they are | Supersedes D1 for L2–L7. See 07-refactor-plan.md. |
+| D12 | Bike Mechanic and Market Vendor | **Each gets a new building**, a workshop and a market | Not Factory or Warehouse. |
 
 ## Implementation choices (made during build, not asked)
 

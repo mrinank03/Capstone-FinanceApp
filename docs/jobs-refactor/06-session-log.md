@@ -69,3 +69,45 @@ The session in order, so the reasoning behind each step can be followed later.
 
 11. **Docs.** Wrote this folder (`docs/jobs-refactor/`).
 12. **Shared.** Un-ignored `docs/jobs-refactor/`, created the `side-gigs` branch and pushed everything.
+
+# Session Log — 2026-11-06
+
+1. **Local setup.** `mongod` was down and `packages/shared/dist` had no `jobs.js`,
+   so both were fixed before `./start.sh`. Test accounts for each level were made.
+
+2. **Café Counter removed, then restored.** The user called it not interactive
+   enough and not really about finance. Removing it and moving every later job
+   up a slot gave L2 Express + Gig Board, L3 Bike + Property, L4 Photographer +
+   Drop Shipping, L5 Café Manager + Market Vendor. Later reverted, so the catalogue
+   stands as in 02-job-catalogue.md. **The complaint about Café Counter is still
+   open.**
+
+3. **Gig Board redesign, then reverted.** Four ideas were offered: lock-in
+   contract, calendar planner, real week in the city, contract plus city. The
+   user picked a real week in the city, booked on the phone. It worked at API
+   level but was never played, and was reverted with the cascade on request. The
+   code was not kept in the repo. Problems found while building it:
+   - gig prices on the board add up to about 129.00, while pay is 45.00 × tier;
+   - a week under 30% pays nothing even though the notes say "You earned 14";
+   - standing in the work ring is plain waiting.
+
+4. **HUD rework, not job work.** One bottom menu, objectives button on the left,
+   Tasks and Map deleted, locked menu buttons hidden, `C` for a cursor in
+   free-look. See CLAUDE.md. Tasks went because jobs open from the phone, and the
+   Job Center building still opens them too.
+
+5. **Line-up decided.** After the reverts, the user set a limit of 12 jobs, kept L0
+   and L1, and approved the plan's line-up: Café Counter dropped, Gig Board to L2,
+   Café Manager to L6, Drop-Shipping to L7. These moves are built. Bike Mechanic
+   and Market Vendor will get new buildings.
+
+6. **Free-look.** The browser's pointer-lock banner cannot be hidden. Versions
+   without pointer lock were tried and rejected, because the mouse stops at the
+   window edge. Real pointer lock stays, banner included. Escape frees the cursor
+   and a click on the city resumes.
+
+7. **Dead code trimmed** before staging: unreachable pages and overlays, unused
+   exports across all packages, Redis, and unused `.obj` models.
+
+8. **Walking 25% slower** (9.4 to 7.05). Delivery allowances grew with it: Delivery
+   38–52 s, Express 25–30 s. Dog pace stayed at 5.

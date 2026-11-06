@@ -24,6 +24,8 @@
 - **Do not touch personal accounts.** Create a dedicated test account for each
   level instead. `m12@g.com` and `m2@g2.com` are the user's own accounts.
 - **Commit only when asked.** The work lives on the `side-gigs` branch.
+- **No Playwright.** It runs a real Chrome with the 3D game and heats the laptop.
+  The user checks visuals in their own browser.
 
 ## Conventions in the code
 
@@ -66,23 +68,24 @@ After editing `packages/shared`, rebuild it with
 
 | Email | Password | Level | Sees |
 |---|---|---|---|
-| `tester@fincraft.dev` | `Tester@12345` | financeLevel 8 (max), XP level 10, everything unlocked | All 13 jobs |
-| `tester-l1@fincraft.dev` | `Tester@12345` | financeLevel 1, L0 objectives and quiz done | 4 jobs (L0 + L1) |
+| `tester-l0@fincraft.dev` | `Tester@12345` | financeLevel 0 | 2 jobs |
+| `tester-l1@fincraft.dev` | `Tester@12345` | financeLevel 1 | 4 jobs |
+| `tester-l2@fincraft.dev` | `Tester@12345` | financeLevel 2 | 6 jobs |
+| `tester-l3@fincraft.dev` | `Tester@12345` | financeLevel 3 | 7 jobs |
+| `tester-l4@fincraft.dev` | `Tester@12345` | financeLevel 4 | 9 jobs |
+| `tester-l5@fincraft.dev` | `Tester@12345` | financeLevel 5 | 10 jobs |
+| `tester@fincraft.dev` | `Tester@12345` | financeLevel 8 (max), 50,000.00 cash | All 12 jobs |
 
-Both were created with idempotent upsert scripts in the session scratchpad
-(`mk.cjs`, `mk-l1.cjs`). To make one for another level, copy `mk-l1.cjs` and set:
-- `financeLevel: N`;
-- `completedObjectives` to the objectives of levels below N;
-- `passedQuizLevels: [0..N-1]`.
+These live in one machine's local DB, so user ids differ per machine. Accounts were
+remade on 2026-11-06 with `/api/auth/register`, then setting `financeLevel`,
+`completedObjectives` and `passedQuizLevels` in `GameState`. Only those fields
+are set: no FDs, loans or property come with them.
 
 ### Resetting a test account's shifts
 
 ```bash
-mongosh --quiet fincraft --eval 'db.JobRun.deleteMany({userId: ObjectId("<userId>")})'
+mongosh --quiet fincraft --eval 'const u=db.User.findOne({email:"tester-l1@fincraft.dev"}); db.JobRun.deleteMany({userId:u._id})'
 ```
-
-- `tester@fincraft.dev` is `6aeb3f75ce339810a091c058`.
-- `tester-l1@fincraft.dev` is `6aeb50ed42f44fe1327c5c28`.
 
 ### API smoke test (pattern used in the session)
 

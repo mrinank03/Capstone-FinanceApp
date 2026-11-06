@@ -8,8 +8,14 @@ project starts from the same picture.
 > up the work. Keep them up to date when a decision or the build changes.
 
 Branch: `side-gigs` (cut from `raghav-codez-2.0`, with `main` merged in, on 2026-11-04).
-Status as of 2026-11-04: **Levels 0–5 built, L0 and L1 moved into the 3D city,
-committed and pushed on `side-gigs`.**
+Status as of 2026-11-06: **Levels 0–5 built, L0 and L1 moved into the 3D city.**
+Café Counter is removed and three jobs moved level, leaving 12 jobs. The job
+designs themselves are unchanged so far, apart from slower walking. See the
+2026-11-06 section of 06-session-log.md.
+
+**Main remaining work:** refactoring everything from L2 up, at most 12 jobs in
+total, with L0 and L1 left as they are. See 07-refactor-plan.md. The assessment of
+the current jobs is at the top of 04-remaining-work.md.
 
 ## Contents
 
@@ -20,7 +26,8 @@ committed and pushed on `side-gigs`.**
 | [03-implementation.md](03-implementation.md) | Architecture, file map, API, data model, economy, anti-cheat, the in-city system |
 | [04-remaining-work.md](04-remaining-work.md) | Open work, known limitations, ideas parked for later |
 | [05-working-agreement.md](05-working-agreement.md) | How we work on this: process, testing, test accounts, conventions |
-| [06-session-log.md](06-session-log.md) | The 2026-11-04 session in order, so the reasoning behind each step is traceable |
+| [06-session-log.md](06-session-log.md) | The sessions in order, so the reasoning behind each step is traceable |
+| [07-refactor-plan.md](07-refactor-plan.md) | The refactor from L2 up: 12-job line-up, modes, learnings, order of work |
 
 ## One-paragraph summary
 

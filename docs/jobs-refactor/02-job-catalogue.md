@@ -3,6 +3,10 @@
 Source of truth: `JOBS` in `packages/shared/src/jobs.ts`. Amounts are in coins,
 where 100 coins = 1.00 on screen. "Up to" is the gross pay for a perfect shift.
 
+These are the 12 jobs as built, at their final levels. L2–L7 still play the old
+way until they are refactored, see 07-refactor-plan.md, so some lessons do not
+match their level yet.
+
 Where a job is played:
 - **Phone:** played inside the Gigs app.
 - **Location:** walk to a building, then the game opens full screen.
@@ -22,7 +26,7 @@ Where a job is played:
   1. The phone closes and a beam and pin mark the pickup, one of 12 city spots.
   2. Reach it **on foot**. In a car, the panel says to press F.
   3. The dog follows on its lead, and the player slows to dog pace (5 m/s
-     against the normal 9.4).
+     against the normal 7.05).
   4. Walk 60–120 m anywhere; the odometer counts on foot only.
   5. The drop-off then appears. Reaching it opens the payslip.
 - **Pay:** **15 coins per metre** of the required distance, plus a **30% on-time
@@ -39,7 +43,7 @@ Where a job is played:
   4. Deliver in **any order**, on foot or by car (within 3 m counts).
 - **Scoring:** shortest possible route ÷ your route. Distance is measured on the
   road grid (Manhattan).
-- **Clock:** allowance 34–44 s. Late means half pay. Finishing within 60% of the
+- **Clock:** allowance 38–52 s. Late means half pay. Finishing within 60% of the
   allowance adds a 20% speed tip.
 - **Routes:** the generator re-picks until the shortest route is at least 50 m.
 - **Lesson:** working smarter beats working longer.
@@ -52,23 +56,14 @@ Where a job is played:
   speed tip.
 - **Lesson:** skills are income.
 
-## Level 2 — now vs later
-
-### ☕ Café Counter — Bean There Café · Location (Café) · up to 35.00
-- **Play:** 4 orders of 2 items each. Build the order, then choose "serve now"
-  or "make it fresh". A customer in a hurry should be served now.
-- **Scoring:** 1 point for the right items and 1 for the right choice, out of 8.
-- **Lesson:** waiting pays more only when you can afford to wait, the same as an
-  FD.
+## Level 2 — commitments
 
 ### 🚀 Express Courier — QuickDrop Express · Location (Depot), then City · up to 42.00
 - **Play:** the same as Delivery Runner, but **4 parcels** and a tighter clock
-  (21–25 s). The shortest route is always at least 70 m, so it is hard on foot
+  (25–30 s). The shortest route is always at least 70 m, so it is hard on foot
   and easier by car.
 - **Late:** paid the *standard* delivery rate instead of express.
 - **Lesson:** bigger rewards come with bigger commitments.
-
-## Level 3 — plan ahead, borrow to earn
 
 ### 📋 Weekly Gig Board — GigHub · Phone · up to 45.00
 - **Play:** 4 gigs, each with hours, pay and a due day, against 8, 10 or
@@ -77,6 +72,8 @@ Where a job is played:
   is missed, earns nothing and carries a 10.00 late fee.
 - **Scoring:** your earnings ÷ the best feasible earnings.
 - **Lesson:** do not overcommit; the same applies to EMIs.
+
+## Level 3 — borrow to earn
 
 ### 🚲 Bike Mechanic — Spoke & Chain · Phone · up to 45.00
 - **Play:** see 3 bikes and their symptoms, then rent a kit. Basic costs 10.00
@@ -99,11 +96,13 @@ Where a job is played:
 
 ## Level 5 — prices that move
 
-### 🛍️ Drop-Shipping Store — ShipIt Online · Phone · up to 80.00
-- **Play:** 5 products, each with a price, today's supplier cost (with its %
-  change), shipping and expected sales. List the best 2.
-- **Profit per product:** (price − cost − shipping) × sales.
-- **Lesson:** a high price is not a high profit.
+### 🥭 Market Vendor — Sunday Market · Phone · up to 80.00
+- **Play:** 3 days. Spend a 60.00 budget on one of 3 fruits. A headline moves the
+  evening price: good ≈ +60%, none ≈ +20%, bad ≈ −20%.
+- **Scoring:** your profit ÷ the best possible profit.
+- **Lesson:** read the news and do the arithmetic.
+
+## Level 6 — buying steadily
 
 ### 🥛 Café Manager — Bean There Café · Phone · up to 80.00
 - **Play:** 3 days. Each day the milk cost moves. Pick the cup price (3.00, 4.00
@@ -111,20 +110,13 @@ Where a job is played:
 - **Scoring:** best-profit days out of 3.
 - **Lesson:** the best price earns the most in total, not the highest one.
 
-### 🥭 Market Vendor — Sunday Market · Phone · up to 80.00
-- **Play:** 3 days. Spend a 60.00 budget on one of 3 fruits. A headline moves the
-  evening price: good ≈ +60%, none ≈ +20%, bad ≈ −20%.
-- **Scoring:** your profit ÷ the best possible profit.
-- **Lesson:** read the news and do the arithmetic.
+## Level 7 — spreading risk
 
-## Level 6 and 7 — on hold
-
-The user chose to hold these. The ideas offered (see the session log):
-
-- **L6:** Gig Board regular client, Tutor subscriptions, Laundry plan, Pet care
-  plan.
-- **L7:** Weekly Planner (mix of 3), Small Shop Owner, Freelancer Portfolio,
-  Weekend Fair.
+### 🛍️ Drop-Shipping Store — ShipIt Online · Phone · up to 80.00
+- **Play:** 5 products, each with a price, today's supplier cost (with its %
+  change), shipping and expected sales. List the best 2.
+- **Profit per product:** (price − cost − shipping) × sales.
+- **Lesson:** a high price is not a high profit.
 
 ## City spots (for the dog walk and deliveries)
 

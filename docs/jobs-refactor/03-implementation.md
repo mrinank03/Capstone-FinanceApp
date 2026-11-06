@@ -71,7 +71,6 @@ Errors come back as `{ success:false, error:<string>, code }`. Codes are
 | dog_walker | `{ walked: number }` (metres) |
 | delivery | `{ order: number[] }` (stop indexes in delivery order) |
 | tutor, property_helper, cafe_pricing, market_vendor | `{ picks: number[] }` |
-| cafe | `{ orders: [{ items: string[], fresh: boolean }] }` |
 | gig_board, photographer, dropship | `{ picks: string[] }` |
 | bike_repair | `{ kit: string, fixes: string[] }` |
 
@@ -169,6 +168,6 @@ panel. No React state changes per frame.
 ### Speed while walking the dog
 
 `PlayerCharacter` multiplies on-foot speed by `jobWorld.walkSpeedFactor`.
-`JobWorld` sets that to `round.walkSpeed / 9.4` while the dog is on the lead.
+`JobWorld` sets that to `round.walkSpeed / 7.05` while the dog is on the lead.
 The walk speed comes from the server round, so the client and the "too fast"
 check agree.
