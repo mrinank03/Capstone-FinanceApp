@@ -10,6 +10,7 @@
 
 import { useEffect, useRef } from 'react';
 import { cameraModeState } from '../../game3d/cameraMode';
+import { onHudFrame } from '../../game3d/hudLoop';
 
 export default function CameraModeHint() {
     const fixedRef = useRef<HTMLSpanElement>(null);
@@ -17,10 +18,8 @@ export default function CameraModeHint() {
     const chaseFreeRef = useRef<HTMLSpanElement>(null);
 
     useEffect(() => {
-        let frame = 0;
         let lastMode: string | null = null;
-        const tick = () => {
-            frame = requestAnimationFrame(tick);
+        return onHudFrame(() => {
             if (cameraModeState.mode === lastMode) return;
             lastMode = cameraModeState.mode;
             const active = 'text-emerald-400 font-bold';
@@ -28,9 +27,7 @@ export default function CameraModeHint() {
             if (fixedRef.current) fixedRef.current.className = lastMode === 'fixed' ? active : inactive;
             if (chaseRef.current) chaseRef.current.className = lastMode === 'chase' ? active : inactive;
             if (chaseFreeRef.current) chaseFreeRef.current.className = lastMode === 'chaseFree' ? active : inactive;
-        };
-        frame = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(frame);
+        });
     }, []);
 
     return (

@@ -1,8 +1,7 @@
-import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BEACH_PEOPLE_CONFIG, BeachSpot } from './config';
+import { BEACH_PEOPLE_CONFIG } from './config';
 import { NPC_SCALE } from './traffic';
+import Crowd, { CrowdSlot, mergeParts, PlacePerson } from './Crowd';
 
 // People on the beach — same blocky body NPCs.tsx uses for the crowd, minus
 // the shirt and pants: bare skin for the torso/arms, a bright swim colour for
@@ -19,78 +18,44 @@ function rand(seed: number): number {
     return x - Math.floor(x);
 }
 
-function BeachBody({ look }: { look: { swim: string; skin: string; hair: string } }) {
-    return (
-        <group>
-            {/* Legs / swim bottoms */}
-            <mesh position={[-0.09, 0.2, 0]} castShadow>
-                <boxGeometry args={[0.13, 0.32, 0.14]} />
-                <meshStandardMaterial color={look.swim} />
-            </mesh>
-            <mesh position={[0.09, 0.2, 0]} castShadow>
-                <boxGeometry args={[0.13, 0.32, 0.14]} />
-                <meshStandardMaterial color={look.swim} />
-            </mesh>
-            {/* Bare torso */}
-            <mesh position={[0, 0.56, 0]} castShadow>
-                <boxGeometry args={[0.34, 0.4, 0.2]} />
-                <meshStandardMaterial color={look.skin} />
-            </mesh>
-            {/* Bare arms */}
-            <mesh position={[-0.235, 0.56, 0]} castShadow>
-                <boxGeometry args={[0.11, 0.36, 0.14]} />
-                <meshStandardMaterial color={look.skin} />
-            </mesh>
-            <mesh position={[0.235, 0.56, 0]} castShadow>
-                <boxGeometry args={[0.11, 0.36, 0.14]} />
-                <meshStandardMaterial color={look.skin} />
-            </mesh>
-            {/* Blocky head */}
-            <mesh position={[0, 0.95, 0]} castShadow>
-                <boxGeometry args={[0.26, 0.24, 0.24]} />
-                <meshStandardMaterial color={look.skin} />
-            </mesh>
-            {/* Sunglasses, in place of NPCBody's plain eyes */}
-            <mesh position={[0, 0.97, 0.125]}>
-                <boxGeometry args={[0.22, 0.05, 0.02]} />
-                <meshStandardMaterial color="#0f172a" roughness={0.2} metalness={0.4} />
-            </mesh>
-            {/* Hair slab */}
-            <mesh position={[0, 1.09, -0.01]}>
-                <boxGeometry args={[0.28, 0.08, 0.26]} />
-                <meshStandardMaterial color={look.hair} roughness={0.9} />
-            </mesh>
-        </group>
-    );
-}
+const LEGS = mergeParts([
+    [[0.13, 0.32, 0.14], [-0.09, 0.2, 0]],
+    [[0.13, 0.32, 0.14], [0.09, 0.2, 0]],
+]);
+// Bare torso, arms and a blocky head
+const BODY = mergeParts([
+    [[0.34, 0.4, 0.2], [0, 0.56, 0]],
+    [[0.11, 0.36, 0.14], [-0.235, 0.56, 0]],
+    [[0.11, 0.36, 0.14], [0.235, 0.56, 0]],
+    [[0.26, 0.24, 0.24], [0, 0.95, 0]],
+]);
+// Sunglasses, in place of the crowd's plain eyes
+const SHADES = mergeParts([[[0.22, 0.05, 0.02], [0, 0.97, 0.125]]]);
+const HAIR = mergeParts([[[0.28, 0.08, 0.26], [0, 1.09, -0.01]]]);
 
-function Beachgoer({ spot, index }: { spot: BeachSpot; index: number }) {
-    const ref = useRef<THREE.Group>(null);
-    const look = useMemo(() => ({
-        swim: SWIM_COLORS[Math.floor(rand(index * 6 + 81) * SWIM_COLORS.length)],
-        skin: SKINS[Math.floor(rand(index * 6 + 82) * SKINS.length)],
-        hair: HAIRS[Math.floor(rand(index * 6 + 83) * HAIRS.length)],
-    }), [index]);
+const SKIN_MATERIAL = new THREE.MeshStandardMaterial();
+const HAIR_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+const SHADES_MATERIAL = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2, metalness: 0.4 });
 
-    useFrame(({ clock }) => {
-        if (ref.current) {
-            // Same subtle idle sway as IdleNPC (NPCs.tsx) — enough life that
-            // a whole beach of statues doesn't read as frozen.
-            ref.current.rotation.y = spot.rot + Math.sin(clock.getElapsedTime() * 0.6 + index) * 0.1;
-        }
-    });
+const pick = (list: string[], slot: number) =>
+    BEACH_PEOPLE_CONFIG.map((_, i) => list[Math.floor(rand(i * 6 + slot) * list.length)]);
 
-    return (
-        <group ref={ref} position={[spot.x, 0, spot.z]} scale={NPC_SCALE}>
-            <BeachBody look={look} />
-        </group>
-    );
-}
+const SLOTS: CrowdSlot[] = [
+    { geometry: LEGS, material: SKIN_MATERIAL, colors: pick(SWIM_COLORS, 81), castShadow: true },
+    { geometry: BODY, material: SKIN_MATERIAL, colors: pick(SKINS, 82), castShadow: true },
+    { geometry: HAIR, material: HAIR_MATERIAL, colors: pick(HAIRS, 83) },
+    { geometry: SHADES, material: SHADES_MATERIAL },
+];
+
+// Same subtle idle sway as the crowd's bystanders (NPCs.tsx) — enough life that
+// a whole beach of statues doesn't read as frozen.
+const place: PlacePerson = (i, d, t) => {
+    const spot = BEACH_PEOPLE_CONFIG[i];
+    d.position.set(spot.x, 0, spot.z);
+    d.rotation.set(0, spot.rot + Math.sin(t * 0.6 + i) * 0.1, 0);
+    d.scale.setScalar(NPC_SCALE);
+};
 
 export default function BeachPeople() {
-    return (
-        <group>
-            {BEACH_PEOPLE_CONFIG.map((s, i) => <Beachgoer key={i} spot={s} index={i} />)}
-        </group>
-    );
+    return <Crowd count={BEACH_PEOPLE_CONFIG.length} slots={SLOTS} place={place} />;
 }

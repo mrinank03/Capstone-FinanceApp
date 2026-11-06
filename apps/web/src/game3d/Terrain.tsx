@@ -5,6 +5,7 @@ import {
     MAP_W, MAP_H, gridToWorld, isLand, isRoad, isUnderRoad, CITY_TOP_ROW,
     BUILDING_CONFIG, PROPS_CONFIG,
 } from './config';
+import Frozen from './Frozen';
 
 // Tile-based island terrain: every land tile is an instanced box, giving an
 // irregular raised landmass with sandy beach edges, occasional rocky cliff
@@ -103,10 +104,13 @@ export default function Terrain() {
         return { grassTiles: grass, sandTiles: sand, cliffTiles: cliff, dirtTiles: dirt };
     }, []);
 
+    // frames={2} on all of these: drei's default re-reads every tile and re-uploads
+    // the whole buffer each frame, for a map that never changes. Two, not one,
+    // because instance world matrices are not valid until after the first render.
     return (
-        <group>
+        <Frozen>
             {/* Grass tops (thin boxes, top flush with y=0) */}
-            <Instances limit={grassTiles.length} castShadow={false} receiveShadow>
+            <Instances limit={grassTiles.length} frames={2} castShadow={false} receiveShadow>
                 <boxGeometry args={[1, 0.14, 1]} />
                 <InstancedTileMaterial roughness={1} />
                 {grassTiles.map((t, i) => (
@@ -115,7 +119,7 @@ export default function Terrain() {
             </Instances>
 
             {/* Beach sand tops */}
-            <Instances limit={sandTiles.length} castShadow={false} receiveShadow>
+            <Instances limit={sandTiles.length} frames={2} castShadow={false} receiveShadow>
                 <boxGeometry args={[1, 0.14, 1]} />
                 <InstancedTileMaterial roughness={1} />
                 {sandTiles.map((t, i) => (
@@ -124,7 +128,7 @@ export default function Terrain() {
             </Instances>
 
             {/* Rocky cliff tiles (slightly raised) */}
-            <Instances limit={cliffTiles.length} castShadow receiveShadow>
+            <Instances limit={cliffTiles.length} frames={2} castShadow receiveShadow>
                 <boxGeometry args={[1, 0.55, 1]} />
                 <InstancedTileMaterial roughness={0.95} />
                 {cliffTiles.map((t, i) => (
@@ -133,13 +137,13 @@ export default function Terrain() {
             </Instances>
 
             {/* Dirt base under everything — the island mass rising from the sea */}
-            <Instances limit={dirtTiles.length} castShadow={false} receiveShadow={false}>
+            <Instances limit={dirtTiles.length} frames={2} castShadow={false} receiveShadow={false}>
                 <boxGeometry args={[1, 0.32, 1]} />
                 <InstancedTileMaterial roughness={1} />
                 {dirtTiles.map((t, i) => (
                     <Instance key={i} position={[t.x, -0.3, t.z]} color={t.color} />
                 ))}
             </Instances>
-        </group>
+        </Frozen>
     );
 }

@@ -20,6 +20,7 @@ import { X } from 'lucide-react';
 import { api } from '../../services/api';
 import { useGameStore } from '../../stores/game';
 import { useActiveJobStore, jobWorld } from '../../stores/activeJob';
+import { onHudFrame } from '../../game3d/hudLoop';
 import { ShiftScreen, PayslipCard, errorMessage, type Payslip } from '../jobs/JobsApp';
 
 function useJobWorldTicker() {
@@ -183,58 +184,53 @@ function TargetPin({ id, label, color }: { id: string; label: string; color: str
     const arrow = useRef<HTMLDivElement>(null);
     const dist = useRef<HTMLSpanElement>(null);
 
-    useEffect(() => {
-        let raf = 0;
-        const tick = () => {
-            raf = requestAnimationFrame(tick);
-            const el = pin.current;
-            if (!el) return;
-            const screen = jobWorld.screens[id];
-            if (!screen) { el.style.opacity = '0'; return; }
-            el.style.opacity = '1';
+    // Rides on a beacon in the world, so it has to keep up with the render rate.
+    useEffect(() => onHudFrame(() => {
+        const el = pin.current;
+        if (!el) return;
+        const screen = jobWorld.screens[id];
+        if (!screen) { el.style.opacity = '0'; return; }
+        el.style.opacity = '1';
 
-            const W = window.innerWidth, H = window.innerHeight;
-            // Shrink the keep-out on small screens so there is always room.
-            const left = Math.min(SAFE.left, W * 0.15), right = Math.min(SAFE.right, W * 0.15);
-            const top = Math.min(SAFE.top, H * 0.2), bottom = Math.min(SAFE.bottom, H * 0.28);
-            const halfW = el.offsetWidth / 2, halfH = el.offsetHeight / 2;
-            const x0 = left + halfW, x1 = W - right - halfW;
-            const y0 = top + halfH, y1 = H - bottom - halfH;
-            const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        const W = window.innerWidth, H = window.innerHeight;
+        // Shrink the keep-out on small screens so there is always room.
+        const left = Math.min(SAFE.left, W * 0.15), right = Math.min(SAFE.right, W * 0.15);
+        const top = Math.min(SAFE.top, H * 0.2), bottom = Math.min(SAFE.bottom, H * 0.28);
+        const halfW = el.offsetWidth / 2, halfH = el.offsetHeight / 2;
+        const x0 = left + halfW, x1 = W - right - halfW;
+        const y0 = top + halfH, y1 = H - bottom - halfH;
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
 
-            const px = ((screen.x + 1) / 2) * W;
-            const py = ((1 - screen.y) / 2) * H;
+        const px = ((screen.x + 1) / 2) * W;
+        const py = ((1 - screen.y) / 2) * H;
 
-            let fx = px, fy = py, edge = false;
-            if (!screen.onScreen || px < x0 || px > x1 || py < y0 || py > y1) {
-                // Walk from the centre of the safe area towards the target and
-                // stop at the safe area's edge.
-                const dx = px - cx, dy = py - cy;
-                const sx = dx === 0 ? Infinity : (x1 - cx) / Math.abs(dx);
-                const sy = dy === 0 ? Infinity : (y1 - cy) / Math.abs(dy);
-                const k = Math.min(sx, sy, 1);
-                fx = cx + dx * k;
-                fy = cy + dy * k;
-                edge = true;
+        let fx = px, fy = py, edge = false;
+        if (!screen.onScreen || px < x0 || px > x1 || py < y0 || py > y1) {
+            // Walk from the centre of the safe area towards the target and
+            // stop at the safe area's edge.
+            const dx = px - cx, dy = py - cy;
+            const sx = dx === 0 ? Infinity : (x1 - cx) / Math.abs(dx);
+            const sy = dy === 0 ? Infinity : (y1 - cy) / Math.abs(dy);
+            const k = Math.min(sx, sy, 1);
+            fx = cx + dx * k;
+            fy = cy + dy * k;
+            edge = true;
+        }
+        el.style.transform = `translate(${fx - halfW}px, ${fy - halfH}px)`;
+
+        if (arrow.current) {
+            arrow.current.style.display = edge ? 'block' : 'none';
+            if (edge) {
+                // Sit the arrow on the side of the pin that faces the target.
+                const ax = px - fx, ay = py - fy;
+                const len = Math.hypot(ax, ay) || 1;
+                const ox = (ax / len) * (halfW + 12), oy = (ay / len) * (halfH + 12);
+                arrow.current.style.transform =
+                    `translate(-50%, -50%) translate(${ox}px, ${oy}px) rotate(${Math.atan2(ax, -ay)}rad)`;
             }
-            el.style.transform = `translate(${fx - halfW}px, ${fy - halfH}px)`;
-
-            if (arrow.current) {
-                arrow.current.style.display = edge ? 'block' : 'none';
-                if (edge) {
-                    // Sit the arrow on the side of the pin that faces the target.
-                    const ax = px - fx, ay = py - fy;
-                    const len = Math.hypot(ax, ay) || 1;
-                    const ox = (ax / len) * (halfW + 12), oy = (ay / len) * (halfH + 12);
-                    arrow.current.style.transform =
-                        `translate(-50%, -50%) translate(${ox}px, ${oy}px) rotate(${Math.atan2(ax, -ay)}rad)`;
-                }
-            }
-            if (dist.current) dist.current.textContent = `${Math.round(jobWorld.distances[id] ?? 0)} m`;
-        };
-        raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
-    }, [id]);
+        }
+        if (dist.current) dist.current.textContent = `${Math.round(jobWorld.distances[id] ?? 0)} m`;
+    }, 30), [id]);
 
     return (
         <div ref={pin} className="absolute top-0 left-0 z-30 pointer-events-none transition-opacity duration-200" style={{ opacity: 0, willChange: 'transform' }}>
@@ -257,19 +253,13 @@ function TargetPin({ id, label, color }: { id: string; label: string; color: str
 /** Compass needle in the panel: points at the nearest target relative to the camera. */
 function DirectionArrow({ color }: { color: string }) {
     const ref = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        let raf = 0;
-        const tick = () => {
-            raf = requestAnimationFrame(tick);
-            if (!ref.current) return;
-            const s = jobWorld.nearestId ? jobWorld.screens[jobWorld.nearestId] : null;
-            if (!s) return;
-            const W = window.innerWidth, H = window.innerHeight;
-            ref.current.style.transform = `rotate(${Math.atan2(s.x * (W / 2), s.y * (H / 2))}rad)`;
-        };
-        raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
-    }, []);
+    useEffect(() => onHudFrame(() => {
+        if (!ref.current) return;
+        const s = jobWorld.nearestId ? jobWorld.screens[jobWorld.nearestId] : null;
+        if (!s) return;
+        const W = window.innerWidth, H = window.innerHeight;
+        ref.current.style.transform = `rotate(${Math.atan2(s.x * (W / 2), s.y * (H / 2))}rad)`;
+    }), []);
     return (
         <div className="w-14 h-14 rounded-full bg-slate-800 border-2 flex items-center justify-center shrink-0" style={{ borderColor: color }}>
             <div ref={ref} className="text-2xl leading-none" style={{ color, willChange: 'transform' }}>▲</div>

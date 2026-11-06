@@ -15,6 +15,7 @@ import { ChevronLeft, Smartphone, X, Lock } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
 import PhoneAppView from './PhoneApps';
 import { CLOSE_PHONE_EVENT } from '../../stores/activeJob';
+import { useGraphicsStore, GraphicsQuality } from '../../stores/graphics';
 
 export interface PhoneAppDef {
     id: string;
@@ -37,6 +38,34 @@ export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'stocks', name: 'Market', icon: '📈', color: '#f59e0b', description: 'Prices, holdings and charts', minLevel: 5 },
     { id: 'advisor', name: 'Advisor', icon: '🤖', color: '#06b6d4', description: 'Feedback on the decisions you made', minLevel: 7 },
 ];
+
+const QUALITIES: { id: GraphicsQuality; label: string }[] = [
+    { id: 'low', label: 'Low' },
+    { id: 'medium', label: 'Medium' },
+];
+
+function GraphicsPicker() {
+    const quality = useGraphicsStore((s) => s.quality);
+    const setQuality = useGraphicsStore((s) => s.setQuality);
+    return (
+        <div className="mx-4 mb-4 flex items-center gap-2 rounded-xl bg-slate-800/70 p-1.5">
+            <span className="pl-1.5 text-[10px] font-bold text-slate-400">Graphics</span>
+            <div className="ml-auto flex gap-1">
+                {QUALITIES.map((q) => (
+                    <button
+                        key={q.id}
+                        onClick={() => setQuality(q.id)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
+                            quality === q.id ? 'bg-emerald-500 text-white' : 'text-slate-300 hover:bg-slate-700'
+                        }`}
+                    >
+                        {q.label}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
 
 export default function Phone() {
     const [open, setOpen] = useState(false);
@@ -119,6 +148,7 @@ export default function Phone() {
                                 {activeApp ? (
                                     <PhoneAppView appId={activeApp.id} />
                                 ) : (
+                                    <>
                                     <div className="grid grid-cols-3 gap-3 p-4">
                                         {PHONE_APPS.map((app) => {
                                             const locked = app.minLevel > level;
@@ -153,6 +183,8 @@ export default function Phone() {
                                             );
                                         })}
                                     </div>
+                                    <GraphicsPicker />
+                                    </>
                                 )}
                             </div>
                         </div>

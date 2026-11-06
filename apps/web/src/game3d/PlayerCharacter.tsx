@@ -426,7 +426,7 @@ export default function PlayerCharacter({
             }
         }
 
-        currentPos.current.lerp(targetPos.current, 0.12);
+        currentPos.current.lerp(targetPos.current, 1 - Math.pow(0.88, dt * 60));
         groupRef.current.position.x = currentPos.current.x;
         groupRef.current.position.z = currentPos.current.z;
 
@@ -439,7 +439,7 @@ export default function PlayerCharacter({
         if (isMoving.current && !equippedVehicle) {
             groupRef.current.position.y = Math.abs(Math.sin(Date.now() * 0.008)) * 0.1;
         } else {
-            groupRef.current.position.y *= 0.9;
+            groupRef.current.position.y *= Math.pow(0.9, dt * 60);
         }
 
         // Broadcast facing for the chase camera (CityCanvas), same reasoning

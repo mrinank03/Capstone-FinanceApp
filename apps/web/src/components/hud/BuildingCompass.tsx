@@ -16,6 +16,7 @@ import { useGameStore } from '../../stores/game';
 import { useNavigationStore } from '../../stores/navigation';
 import { BUILDING_CONFIG } from '../../game3d/config';
 import { buildingMarkers } from '../../game3d/buildingMarkers';
+import { onHudFrame } from '../../game3d/hudLoop';
 
 const INTERACTIVE = BUILDING_CONFIG.filter((b) => b.type === 'interactive');
 
@@ -32,33 +33,27 @@ export default function BuildingCompass() {
     // Filtered by the Navigation panel in the right rail.
     const shown = INTERACTIVE.filter((b) => !hiddenMarkers.includes(b.id));
 
-    useEffect(() => {
-        let raf = 0;
-        const tick = () => {
-            const width = window.innerWidth;
-            const usable = width - EDGE_INSET_PX * 2;
+    useEffect(() => onHudFrame(() => {
+        const width = window.innerWidth;
+        const usable = width - EDGE_INSET_PX * 2;
 
-            for (const m of buildingMarkers.list) {
-                const node = nodeRefs.current[m.id];
-                if (!node) continue;
+        for (const m of buildingMarkers.list) {
+            const node = nodeRefs.current[m.id];
+            if (!node) continue;
 
-                const left = EDGE_INSET_PX + m.screenX * usable;
-                node.style.transform = `translate(-50%, 0) translateX(${left}px)`;
-                // Off-screen destinations dim and pin to the edge; on-screen ones
-                // read at full strength directly above the building.
-                node.style.opacity = m.onScreen ? '1' : '0.55';
+            const left = EDGE_INSET_PX + m.screenX * usable;
+            node.style.transform = `translate(-50%, 0) translateX(${left}px)`;
+            // Off-screen destinations dim and pin to the edge; on-screen ones
+            // read at full strength directly above the building.
+            node.style.opacity = m.onScreen ? '1' : '0.55';
 
-                const arrow = node.querySelector<HTMLElement>('[data-arrow]');
-                if (arrow) arrow.style.transform = `rotate(${m.bearing}rad)`;
+            const arrow = node.querySelector<HTMLElement>('[data-arrow]');
+            if (arrow) arrow.style.transform = `rotate(${m.bearing}rad)`;
 
-                const dist = node.querySelector<HTMLElement>('[data-dist]');
-                if (dist) dist.textContent = `${Math.round(m.distance)}m`;
-            }
-            raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
-    }, []);
+            const dist = node.querySelector<HTMLElement>('[data-dist]');
+            if (dist) dist.textContent = `${Math.round(m.distance)}m`;
+        }
+    }), []);
 
     return (
         <div className="absolute top-16 left-0 right-0 h-16 z-20 pointer-events-none">

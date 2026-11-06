@@ -10,8 +10,9 @@
 //                 cam, kept once free-look (below) turned out to feel too
 //                 hands-off-able for some tastes and mode 3 was added instead
 //                 of replacing this outright.
-//   'chaseFree' — 3: same auto-follow as 'chase', plus GTA5-style pointer-
-//                 locked mouse-look layered on top, auto-recentring when the
-//                 mouse goes quiet. See CityCanvas.tsx for both.
+//   'chaseFree' — 3: GTA5-style pointer-locked mouse-look. The view stays
+//                 where you put it, on foot and standing still; only a moving
+//                 vehicle eases it back, once the mouse goes quiet. See
+//                 CityCanvas.tsx for both.
 export type CameraMode = 'fixed' | 'chase' | 'chaseFree';
 export const cameraModeState: { mode: CameraMode } = { mode: 'fixed' };

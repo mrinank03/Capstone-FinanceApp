@@ -7,6 +7,7 @@ import { plotFor, BuildingConfig } from './config';
 import { modelUrl } from './assets';
 import { playerPosition } from './playerPosition';
 import BuildingExtras from './BuildingExtras';
+import Frozen from './Frozen';
 import { useGameStore } from '../stores/game';
 import { useOverlayStore } from '../stores/overlay';
 import { usePropertyStore, propertyForBuilding } from '../stores/properties';
@@ -29,7 +30,7 @@ const PLOT_MARGIN = 0.3;
 
 /** Raycast that never hits, used while a building is faded out of the way. */
 const NO_RAYCAST = () => {};
-const FADE_SPEED = 0.15;     // lerp factor per frame, so it dissolves rather than snaps
+const FADE_SPEED = 0.15;     // lerp factor per 60th of a second, so it dissolves rather than snaps
 const OCCLUSION_PADDING = 0.3; // world-unit slack around the box, so grazing hits still fade
 
 // Reused scratch objects — allocated once, not per building per frame.
@@ -152,12 +153,12 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
     const interactive = (config.type === 'interactive' && !isLocked) || !!ownedProperty;
 
-    useFrame(({ camera }) => {
+    useFrame(({ camera }, dt) => {
         if (!groupRef.current) return;
         // Click-bump animation
         if (bumpRef.current > 0.001) {
             groupRef.current.position.y = Math.sin(bumpRef.current * Math.PI) * 0.4;
-            bumpRef.current = Math.max(0, bumpRef.current - 0.06);
+            bumpRef.current = Math.max(0, bumpRef.current - 3.6 * dt);
         } else {
             groupRef.current.position.y = 0;
         }
@@ -229,7 +230,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
         const goal = occluding ? FADE_OPACITY : 1;
         const cur = opacityRef.current;
         if (Math.abs(cur - goal) > 0.004) {
-            const next = cur + (goal - cur) * FADE_SPEED;
+            const next = cur + (goal - cur) * (1 - Math.pow(1 - FADE_SPEED, dt * 60));
             opacityRef.current = next;
             for (const m of materials) {
                 const mat = m as THREE.MeshStandardMaterial;
@@ -274,7 +275,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
                     document.body.style.cursor = 'default';
                 }}
             >
-                <primitive object={model} />
+                <Frozen><primitive object={model} /></Frozen>
             </group>
 
             {config.feature === 'smokestacks' && <Smokestacks height={height} />}

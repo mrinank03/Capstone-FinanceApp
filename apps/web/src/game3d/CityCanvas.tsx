@@ -1,16 +1,16 @@
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera, Sky, Environment } from '@react-three/drei';
-import { EffectComposer, N8AO, Bloom, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
+import { EffectComposer, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
-import { BUILDING_CONFIG, ROAD_CONFIG, GREENERY_CONFIG } from './config';
+import { BUILDING_CONFIG, GREENERY_CONFIG } from './config';
 import './assets'; // triggers GLB preloading
 import Building3D from './Building3D';
 import Terrain from './Terrain';
 import Water from './Water';
 import PalmTrees from './PalmTrees';
 import BeachPeople from './BeachPeople';
-import Road3D from './Road3D';
+import Roads from './Road3D';
 import Greenery from './Greenery';
 import Props from './Props';
 import NPCs from './NPCs';
@@ -20,6 +20,8 @@ import BuildingMarkerTracker from './BuildingMarkerTracker';
 import { playerPosition } from './playerPosition';
 import { cameraModeState } from './cameraMode';
 import { useCustomizationStore } from '../stores/customization';
+import { useOverlayStore } from '../stores/overlay';
+import { useGraphicsStore, GRAPHICS_PRESETS, FPS_CAP, SHADOW_EVERY } from '../stores/graphics';
 
 // -----------------------------------------------------------------------------
 // Fixed third-person chase camera (GTA-style).
@@ -60,17 +62,18 @@ const MAX_DOLLY = 2.8;
 //                   (playerPosition.rot, written by PlayerCharacter every
 //                   frame), no manual look. Settles in behind the car as it
 //                   turns; never fought or overridden by the mouse.
-//   '3' chaseFree — the same auto-follow, plus GTA5-style pointer-locked
-//                   mouse-look (mouseYawOffset/mousePitchOffset) layered on
-//                   top and decaying back to 0 every frame (RECENTER_RATE),
-//                   so it auto-recentres behind the car once you stop
-//                   nudging the mouse rather than either fighting your input
-//                   or staying wherever you left it forever.
+//   '3' chaseFree — GTA5-style pointer-locked mouse-look. The mouse owns the
+//                   camera's yaw outright; it is not an offset from the
+//                   player's facing. On foot that facing comes from the camera
+//                   (see below), so an offset fed back into itself and the view
+//                   swung round to the walking direction on the first step.
+//                   Now nothing moves the view but the mouse, except in a
+//                   moving vehicle, which eases back behind the car once the
+//                   mouse has been quiet for RECENTER_DELAY_MS.
 //
 // Both share CHASE_DISTANCE/CHASE_HEIGHT and the same closer, lower framing
 // than the fixed rig (CAM_OFFSET's ~9.8 units out) for the "standing right
-// behind the car" feel; chaseFree's offsets are simply always 0 in mode
-// 'chase', which collapses its maths to exactly the no-mouse version.
+// behind the car" feel.
 //
 // The combined yaw is smoothed (shortest-path lerp) rather than snapped
 // straight to its target in both modes: the player's own facing can change
@@ -99,15 +102,18 @@ const CHASE_HEIGHT = 1.35;        // look-at height, a little above CAM_OFFSET's
 const CHASE_PITCH_DEFAULT = 0.28; // radians above horizontal the camera settles to
 const CHASE_PITCH_MIN = -0.3;     // free-look ceiling looking down at the roof
 const CHASE_PITCH_MAX = 1.0;      // free-look floor looking up
-const CHASE_YAW_SMOOTH = 0.1;     // per-frame lerp fraction; lower = lazier trailing
+const CHASE_YAW_SMOOTH = 0.1;     // lerp fraction per 60th of a second; lower = lazier trailing
 const MOUSE_SENSITIVITY = 0.0028;
-// How fast the free-look offset decays back toward centred-behind-the-car
-// with no mouse input, in roughly "fraction lost per second". If free-look
+// How fast a free-look pitch eases back to level, in roughly "fraction lost per
+// second", and the same for yaw swinging back behind a vehicle. If free-look
 // ever reads as inverted, this is a one-line fix: negate MOUSE_SENSITIVITY
 // (both axes at once) or flip just one of the two movementX/movementY lines
 // below for a single-axis flip — impossible to be fully sure of the sign
 // blind, so tuned to be easy to correct rather than assumed correct.
 const RECENTER_RATE = 0.9;
+const VEHICLE_RECENTER_RATE = 2;
+const RECENTER_DELAY_MS = 1500;   // how long the mouse stays quiet before a car takes the view back
+const RECENTER_MIN_SPEED = 0.5;   // world units/second; a parked car leaves the view alone
 
 function FollowCamera() {
     const camera = useThree((s) => s.camera);
@@ -117,10 +123,11 @@ function FollowCamera() {
     // Starts at 0 — directly behind the player on +Z — matching the fixed
     // rig's own facing so the first switch into a chase mode isn't a jump cut.
     const chaseYaw = useRef(0);
-    // Free-look offsets — only ever nonzero in 'chaseFree'; mode 'chase'
-    // never writes to them, so they naturally decay to 0 and stay there.
-    const mouseYawOffset = useRef(0);
+    // Only ever nonzero after 'chaseFree'; mode 'chase' never writes to it, so
+    // it eases back to 0 and stays there.
     const mousePitchOffset = useRef(0);
+    const lastLookAt = useRef(0);
+    const lastPos = useRef({ x: 0, z: 0 });
 
     // Wheel dollies the fixed rig, or adjusts chase distance — same input,
     // whichever mode is live reads it.
@@ -180,7 +187,8 @@ function FollowCamera() {
         };
         const onMouseMove = (e: MouseEvent) => {
             if (document.pointerLockElement !== domElement) return;
-            mouseYawOffset.current -= e.movementX * MOUSE_SENSITIVITY;
+            chaseYaw.current -= e.movementX * MOUSE_SENSITIVITY;
+            lastLookAt.current = performance.now();
             mousePitchOffset.current = THREE.MathUtils.clamp(
                 mousePitchOffset.current - e.movementY * MOUSE_SENSITIVITY,
                 CHASE_PITCH_MIN - CHASE_PITCH_DEFAULT,
@@ -205,20 +213,28 @@ function FollowCamera() {
         if (mode === 'chase' || mode === 'chaseFree') {
             const dt = Math.min(delta, 0.1);
 
-            // Free-look offsets ease back toward 0 (centred behind the car)
-            // whether or not the mouse moved this frame — see RECENTER_RATE.
-            // In plain 'chase' these are already 0 (nothing ever sets them
-            // outside chaseFree's mousemove handler), so this is a no-op.
-            mouseYawOffset.current -= mouseYawOffset.current * RECENTER_RATE * dt;
-            mousePitchOffset.current -= mousePitchOffset.current * RECENTER_RATE * dt;
+            const speed = Math.hypot(
+                playerPosition.x - lastPos.current.x,
+                playerPosition.z - lastPos.current.z,
+            ) / Math.max(delta, 1e-3);
+            lastPos.current.x = playerPosition.x;
+            lastPos.current.z = playerPosition.z;
 
-            // Shortest-path angle lerp: wrap the raw difference into (-PI, PI]
-            // before scaling it down, so swinging from just-under-PI to
-            // just-over-PI takes the short way round instead of spinning
-            // almost a full turn the long way.
-            const target = playerPosition.rot + mouseYawOffset.current;
-            const diff = THREE.MathUtils.euclideanModulo(target - chaseYaw.current + Math.PI, Math.PI * 2) - Math.PI;
-            chaseYaw.current += diff * CHASE_YAW_SMOOTH;
+            const driving = !!useCustomizationStore.getState().vehicle && speed > RECENTER_MIN_SPEED;
+            const mouseQuiet = performance.now() - lastLookAt.current > RECENTER_DELAY_MS;
+
+            if (mode === 'chase' || (driving && mouseQuiet)) {
+                mousePitchOffset.current -= mousePitchOffset.current * RECENTER_RATE * dt;
+
+                // Shortest-path angle lerp: wrap the raw difference into (-PI, PI]
+                // before scaling it down, so swinging from just-under-PI to
+                // just-over-PI takes the short way round instead of spinning
+                // almost a full turn the long way.
+                const diff = THREE.MathUtils.euclideanModulo(playerPosition.rot - chaseYaw.current + Math.PI, Math.PI * 2) - Math.PI;
+                chaseYaw.current += diff * (mode === 'chase'
+                    ? 1 - Math.pow(1 - CHASE_YAW_SMOOTH, dt * 60)
+                    : 1 - Math.exp(-VEHICLE_RECENTER_RATE * dt));
+            }
 
             const pitch = CHASE_PITCH_DEFAULT + mousePitchOffset.current;
             const d = chaseDistance.current;
@@ -250,9 +266,26 @@ function FollowCamera() {
 // and every shadow silently vanishes. Following the player keeps a tight, sharp
 // frustum wherever the action is (and is cheaper than covering the whole map).
 // -----------------------------------------------------------------------------
+//
+// Following the player also makes the shadow map crawl: a frustum sliding by
+// less than one shadow texel re-rasterises every edge in it. So it moves in
+// whole texels, measured along the light's own axes. That is also what makes it
+// safe to skip shadow redraws on a slower preset, since static shadows no longer
+// change between them. The player moves on regardless (SHADOW_MAX_DRIFT), or
+// their own shadow would visibly trail them.
+// -----------------------------------------------------------------------------
 const SUN_OFFSET = new THREE.Vector3(16, 24, 11);
+const SHADOW_HALF_SIZE = 18;
+const SHADOW_MAX_DRIFT = 0.4;
+const LIGHT_FORWARD = SUN_OFFSET.clone().negate().normalize();
+const LIGHT_RIGHT = LIGHT_FORWARD.clone().cross(THREE.Object3D.DEFAULT_UP).normalize();
+const LIGHT_UP = LIGHT_RIGHT.clone().cross(LIGHT_FORWARD);
+const _focus = new THREE.Vector3();
 
-function SunLight() {
+function SunLight({ mapSize }: { mapSize: number }) {
+    const gl = useThree((s) => s.gl);
+    const frame = useRef(0);
+    const lastDrawn = useRef({ x: 0, z: 0 });
     const lightRef = useRef<THREE.DirectionalLight>(null);
     const targetRef = useRef<THREE.Object3D>(null);
 
@@ -262,17 +295,33 @@ function SunLight() {
         }
     }, []);
 
+    useEffect(() => {
+        gl.shadowMap.autoUpdate = false;
+        gl.shadowMap.needsUpdate = true;
+        return () => { gl.shadowMap.autoUpdate = true; };
+    }, [gl]);
+
     useFrame(() => {
         const light = lightRef.current;
         const target = targetRef.current;
         if (!light || !target) return;
-        target.position.set(playerPosition.x, 0, playerPosition.z);
+
+        const texel = (SHADOW_HALF_SIZE * 2) / Math.max(mapSize, 1);
+        _focus.set(playerPosition.x, 0, playerPosition.z);
+        const u = _focus.dot(LIGHT_RIGHT);
+        const v = _focus.dot(LIGHT_UP);
+        _focus.addScaledVector(LIGHT_RIGHT, Math.round(u / texel) * texel - u);
+        _focus.addScaledVector(LIGHT_UP, Math.round(v / texel) * texel - v);
+        target.position.copy(_focus);
         target.updateMatrixWorld();
-        light.position.set(
-            playerPosition.x + SUN_OFFSET.x,
-            SUN_OFFSET.y,
-            playerPosition.z + SUN_OFFSET.z,
-        );
+        light.position.copy(_focus).add(SUN_OFFSET);
+
+        const drift = Math.hypot(playerPosition.x - lastDrawn.current.x, playerPosition.z - lastDrawn.current.z);
+        if (++frame.current % SHADOW_EVERY === 0 || drift > SHADOW_MAX_DRIFT) {
+            gl.shadowMap.needsUpdate = true;
+            lastDrawn.current.x = playerPosition.x;
+            lastDrawn.current.z = playerPosition.z;
+        }
     });
 
     return (
@@ -280,14 +329,14 @@ function SunLight() {
             <object3D ref={targetRef} />
             <directionalLight
                 ref={lightRef}
-                castShadow
+                castShadow={mapSize > 0}
                 intensity={2.5}
                 color="#fff2d4"
-                shadow-mapSize={[2048, 2048]}
-                shadow-camera-left={-18}
-                shadow-camera-right={18}
-                shadow-camera-top={18}
-                shadow-camera-bottom={-18}
+                shadow-mapSize={[mapSize, mapSize]}
+                shadow-camera-left={-SHADOW_HALF_SIZE}
+                shadow-camera-right={SHADOW_HALF_SIZE}
+                shadow-camera-top={SHADOW_HALF_SIZE}
+                shadow-camera-bottom={-SHADOW_HALF_SIZE}
                 shadow-camera-near={1}
                 shadow-camera-far={80}
                 shadow-bias={-0.00018}
@@ -303,6 +352,47 @@ function SunLight() {
 // still come from the directional sun above (which also follows the player, but
 // casts genuine geometry shadows rather than tinting a disc of ground).
 
+// -----------------------------------------------------------------------------
+// The canvas runs on frameloop="never" and this is the only thing that draws it.
+// A game never goes idle, so uncapped it renders at the display's rate for as
+// long as the tab is open. An open overlay stops it outright: the panel covers
+// the city and the backdrop dims and blurs what is left, so nobody is watching.
+//
+// "demand" is not enough for a hard cap: anything that invalidates mid-frame
+// starts R3F's own loop running alongside this one.
+// -----------------------------------------------------------------------------
+const FRAME_TOLERANCE_MS = 2; // rAF jitter, or a 60Hz display would skip to 20fps
+const MAX_FRAME_STEP = 0.1;   // seconds; a stalled tab resumes, it does not leap
+
+function FramePacer() {
+    const advance = useThree((s) => s.advance);
+    const size = useThree((s) => s.size);
+    const paused = useOverlayStore((s) => s.activeOverlay !== null);
+    // Game time rather than wall time, so a pause is not one enormous frame.
+    const time = useRef(0);
+
+    useEffect(() => {
+        // Resizing clears the canvas, so even a paused one needs this frame.
+        advance(time.current);
+        if (paused) return;
+
+        const interval = 1000 / FPS_CAP - FRAME_TOLERANCE_MS;
+        let last = performance.now();
+        let raf = 0;
+        const tick = (now: number) => {
+            raf = requestAnimationFrame(tick);
+            if (now - last < interval) return;
+            time.current += Math.min((now - last) / 1000, MAX_FRAME_STEP);
+            last = now;
+            advance(time.current);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [paused, size, advance]);
+
+    return null;
+}
+
 export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const [mounted, setMounted] = useState(false);
     const bodyColor = useCustomizationStore((s) => s.bodyColor);
@@ -310,6 +400,8 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const pantsColor = useCustomizationStore((s) => s.pantsColor);
     const accessories = useCustomizationStore((s) => s.accessories);
     const equippedVehicle = useCustomizationStore((s) => s.vehicle);
+    const quality = useGraphicsStore((s) => s.quality);
+    const preset = GRAPHICS_PRESETS[quality];
 
     useEffect(() => {
         setMounted(true);
@@ -323,9 +415,17 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
         <div className="w-full h-full bg-sky-200">
             <Canvas
                 shadows
-                dpr={[1, 2]}
-                gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0, antialias: true }}
+                // EffectComposer switches tone mapping off for as long as it is
+                // mounted, so `flat` is what the city has always been rendered
+                // with, and it keeps Low (no composer) looking the same.
+                flat
+                dpr={preset.dpr}
+                frameloop="never"
+                // Nothing above the movers changes, and an auto-updating root
+                // would force every frozen subtree to recompute regardless.
+                onCreated={({ scene }) => { scene.matrixAutoUpdate = false; }}
             >
+                <FramePacer />
                 <Suspense fallback={null}>
                     {/* Fixed third-person chase camera — locked angle, follows the player */}
                     <PerspectiveCamera
@@ -333,12 +433,13 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                         position={[CAM_OFFSET.x, CAM_OFFSET.y, CAM_OFFSET.z]}
                         fov={CAM_FOV}
                         near={0.5}
-                        far={2000}
+                        far={120}
                     />
                     <FollowCamera />
 
-                    {/* Sky, horizon & fog — ocean fades into the sky colour.
-                        Sky sits well inside the camera's far plane so it isn't clipped. */}
+                    {/* Sky, horizon & fog — ocean fades into the sky colour. Fog
+                        is solid by 105, so `far` stops just past it; Sky pins its
+                        own depth to the far plane and is not clipped by it. */}
                     <color attach="background" args={['#abdcf0']} />
                     <Sky distance={1200} sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
                     {/* Pulled in from 62/140: at ground level the haze now reads as
@@ -348,7 +449,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     {/* Low ambient + strong warm sun = real contrast & grounded shadows */}
                     <ambientLight intensity={0.38} />
                     <hemisphereLight args={['#dceefb', '#5c7d4b', 0.42]} />
-                    <SunLight />
+                    <SunLight key={`sun-${quality}`} mapSize={preset.shadowMapSize} />
                     <Environment preset="city" environmentIntensity={0.55} />
 
 
@@ -361,7 +462,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     <PalmTrees />
                     <BeachPeople />
 
-                    {ROAD_CONFIG.map((tile, i) => <Road3D key={`road-${i}`} tile={tile} />)}
+                    <Roads />
                     {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}
                     {BUILDING_CONFIG.map(b => <Building3D key={b.id} config={b} />)}
 
@@ -382,16 +483,17 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                         vehicle={equippedVehicle}
                     />
 
-                    {/* Post-processing: ambient occlusion grounds the low-poly
-                        geometry (the big realism win) + subtle bloom on lights. */}
-                    <EffectComposer enableNormalPass multisampling={0}>
-                        <N8AO aoRadius={1.7} intensity={2.1} distanceFalloff={1} halfRes color="black" />
-                        <Bloom intensity={0.5} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
-                        <HueSaturation saturation={0.14} />
-                        <BrightnessContrast brightness={0.015} contrast={0.06} />
-                        <SMAA />
-                        <Vignette offset={0.36} darkness={0.26} eskil={false} />
-                    </EffectComposer>
+                    {/* Colour grade, antialiasing and a vignette. AO and bloom are
+                        gone on purpose: AO alone needed a second full geometry
+                        pass, and together they kept a fanless laptop too hot. */}
+                    {preset.postFx && (
+                        <EffectComposer multisampling={0}>
+                            <HueSaturation saturation={0.14} />
+                            <BrightnessContrast brightness={0.015} contrast={0.06} />
+                            <SMAA />
+                            <Vignette offset={0.36} darkness={0.26} eskil={false} />
+                        </EffectComposer>
+                    )}
                 </Suspense>
             </Canvas>
         </div>

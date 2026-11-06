@@ -12,6 +12,7 @@
 
 import { useEffect, useRef } from 'react';
 import { X, Navigation } from 'lucide-react';
+import { onHudFrame } from '../../game3d/hudLoop';
 import {
     MAP_W, MAP_H, ROAD_CONFIG, BUILDING_CONFIG, isLand, worldToGrid,
 } from '../../game3d/config';
@@ -60,41 +61,35 @@ export default function MiniMap({ onClose }: { onClose: () => void }) {
     }, []);
 
     // Blit the base and draw the player each frame.
-    useEffect(() => {
-        let raf = 0;
-        const tick = () => {
-            const canvas = canvasRef.current;
-            const base = baseRef.current;
-            if (canvas && base) {
-                const ctx = canvas.getContext('2d');
-                if (ctx) {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                    ctx.drawImage(base, 0, 0);
+    useEffect(() => onHudFrame(() => {
+        const canvas = canvasRef.current;
+        const base = baseRef.current;
+        if (canvas && base) {
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(base, 0, 0);
 
-                    const [pc, pr] = worldToGrid(playerPosition.x, playerPosition.z);
-                    const cx = (pc + 0.5) * PX;
-                    const cy = (pr + 0.5) * PX;
+                const [pc, pr] = worldToGrid(playerPosition.x, playerPosition.z);
+                const cx = (pc + 0.5) * PX;
+                const cy = (pr + 0.5) * PX;
 
-                    // Halo so the dot stays visible over any terrain colour
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, PX * 2.2, 0, Math.PI * 2);
-                    ctx.fillStyle = 'rgba(56,189,248,0.25)';
-                    ctx.fill();
+                // Halo so the dot stays visible over any terrain colour
+                ctx.beginPath();
+                ctx.arc(cx, cy, PX * 2.2, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(56,189,248,0.25)';
+                ctx.fill();
 
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, Math.max(2.5, PX * 0.9), 0, Math.PI * 2);
-                    ctx.fillStyle = '#38bdf8';
-                    ctx.fill();
-                    ctx.lineWidth = 1.5;
-                    ctx.strokeStyle = 'white';
-                    ctx.stroke();
-                }
+                ctx.beginPath();
+                ctx.arc(cx, cy, Math.max(2.5, PX * 0.9), 0, Math.PI * 2);
+                ctx.fillStyle = '#38bdf8';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = 'white';
+                ctx.stroke();
             }
-            raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
-    }, []);
+        }
+    }), []);
 
     return (
         <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-auto">
