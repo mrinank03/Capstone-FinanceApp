@@ -17,6 +17,20 @@ import { FD_OPTIONS } from './constants';
 /** Annual interest paid on the savings balance, credited daily. */
 export const SAVINGS_APY = 0.035;
 
+/**
+ * Exact (fractional) interest one in-game day earns on a savings balance.
+ *
+ * The in-game year is 12 months of DAYS_PER_MONTH days — 360, not 365 — so
+ * dividing by 365 quietly paid about 3.45% while the bank advertised 3.5%. The
+ * result is in fractional coins; the worker carries the remainder between days
+ * (GameState.savingsInterestCarry) so small balances still earn, and nothing is
+ * lost or invented by rounding.
+ */
+export function dailySavingsInterest(savings: number): number {
+    if (savings <= 0) return 0;
+    return (savings * SAVINGS_APY) / (DAYS_PER_MONTH * 12);
+}
+
 // ===========================================
 // FIXED DEPOSITS
 // ===========================================

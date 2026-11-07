@@ -53,7 +53,7 @@ export default function NarratorPanel() {
     const accent = speaker?.color ?? '#22c55e';
 
     return (
-        <div className="absolute bottom-24 left-3 z-[45] w-[min(30rem,calc(100vw-1.5rem))] pointer-events-auto animate-fadeIn">
+        <div data-tutorial="narrator-panel" className="absolute bottom-24 left-3 z-[45] w-[min(30rem,calc(100vw-1.5rem))] pointer-events-auto animate-fadeIn">
             <div
                 className="rounded-2xl bg-slate-900/95 backdrop-blur-md border-2 shadow-2xl overflow-hidden"
                 style={{ borderColor: `${accent}80` }}

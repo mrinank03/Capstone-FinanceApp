@@ -74,6 +74,9 @@ const OVERLAY_MIN_LEVEL: Record<string, number> = {
     job_center: 0,
     bank: 0,
     quiz: 0,
+    // Level 1 unlocks the 'side_quests' feature, which /api/quests checks. Without
+    // this entry the bottom-bar button showed at Level 0 and opened onto a refusal.
+    side_quest: 1,
     loans: 3,
     properties: 3,
     dealership: 3,

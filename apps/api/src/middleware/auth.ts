@@ -10,6 +10,7 @@ import { createError } from './error-handler';
 export interface AuthUser {
     id: string;
     email: string;
+    displayName: string;
     role: 'child' | 'parent';
     ageBracket: string;
     consentGiven: boolean;
@@ -50,6 +51,9 @@ export async function authenticate(
             select: {
                 id: true,
                 email: true,
+                // /api/auth/me returns req.user as the client's user, and the
+                // HUD shows displayName; without it a reload read "Player".
+                displayName: true,
                 role: true,
                 ageBracket: true,
                 consentGiven: true,
@@ -64,6 +68,7 @@ export async function authenticate(
         req.user = {
             id: user.id,
             email: user.email,
+            displayName: user.displayName,
             role: user.role,
             ageBracket: user.ageBracket,
             consentGiven: user.consentGiven,

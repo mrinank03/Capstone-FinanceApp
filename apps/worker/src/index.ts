@@ -35,7 +35,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 import { prisma, Prisma, TransactionType } from '@fincraft/database';
 import {
     GAME_CONFIG,
-    SAVINGS_APY,
+    dailySavingsInterest,
     CREDIT_CARD_APR,
     SIP_DEBIT_DAY,
     PROPERTY_BY_ID,
@@ -280,10 +280,12 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     // Credited to the savings balance rather than to cash: the Level 1 lesson is
     // that money in a pocket earns nothing, and moving the interest into the
     // pocket would quietly undermine it.
-    let savingsInterest = 0;
-    if (state.savings > 0) {
-        savingsInterest = Math.round((state.savings * SAVINGS_APY) / 365);
-    }
+    //
+    // The exact daily figure is fractional; whole coins are credited and the
+    // remainder carried, so 3.5% is what the balance actually earns over a year.
+    const accrued = dailySavingsInterest(state.savings) + (state.savings > 0 ? state.savingsInterestCarry : 0);
+    const savingsInterest = Math.floor(accrued);
+    const savingsInterestCarry = state.savings > 0 ? accrued - savingsInterest : 0;
 
     // ---- Monthly items ----
     let interestPaidByLoan = new Map<string, { interest: number; principal: number }>();
@@ -503,12 +505,19 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     // ---- Game state ----
     const xpLevel = levelForXP(state.xp);
 
+    // Cash is written as the day's net change, not as an absolute figure. `state`
+    // was read at the top of this function, and the API may have moved cash since
+    // (a deposit, a purchase); overwriting with finalCash would undo that move
+    // while its ledger row and its savings credit stayed — money from nowhere.
+    const cashDelta = finalCash - state.cash;
+
     await prisma.gameState.update({
         where: { userId },
         data: {
-            cash: finalCash,
+            cash: cashDelta !== 0 ? { increment: cashDelta } : undefined,
             savings: savingsInterest > 0 ? { increment: savingsInterest } : undefined,
             interestEarned: savingsInterest > 0 ? { increment: savingsInterest } : undefined,
+            savingsInterestCarry,
             creditCardBalance: cardInterest > 0 ? { increment: cardInterest } : undefined,
             creditCardInterest: cardInterest > 0 ? { increment: cardInterest } : undefined,
             taxPaidThisYear: { increment: dailyTax },
@@ -557,6 +566,10 @@ function levelForXP(xp: number): number {
 async function advanceUser(userId: string): Promise<void> {
     const state = await prisma.gameState.findUnique({ where: { userId } });
     if (!state) return;
+    // The game clock does not start until the first-run tutorial is finished:
+    // pay, bills and interest moving while someone is still learning to walk
+    // would be noise. Nothing accrues meanwhile, dayFraction included.
+    if (!state.tutorialDoneAt) return;
 
     const now = Date.now();
     const sinceSeen = now - state.lastSeenAt.getTime();

@@ -5,11 +5,13 @@
 // jobWorld singleton plus the occasional store transition, so walking around
 // never re-renders React.
 
-import { useRef } from 'react';
+import { useRef, type ComponentRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, gridToWorld, plotFor } from './config';
 import { playerPosition } from './playerPosition';
+import { PLAYER_SCALE } from './traffic';
 import { useActiveJobStore, jobWorld, type JobTarget } from '../stores/activeJob';
 import { useCustomizationStore } from '../stores/customization';
 
@@ -21,6 +23,18 @@ const DROPOFF_RADIUS = 2.5;
 const DELIVERY_RADIUS = 3;
 /** How far behind the player the dog trots. */
 const DOG_FOLLOW_GAP = 1.1;
+// ---- The lead ----
+// It runs from the player's right hand to the dog's collar. Points are in the
+// avatar's and dog's local space (AvatarModel's hand sits at x -0.28, y 0.48,
+// which is the right hand for a model facing +Z) and are rotated into the world
+// each frame.
+const HAND_LOCAL = { x: -0.28 * PLAYER_SCALE, y: 0.48 * PLAYER_SCALE, z: 0.04 };
+const COLLAR_LOCAL = { x: 0, y: 0.44, z: 0.24 };
+/** Rope length. A little longer than the follow gap, so it hangs slightly slack. */
+const LEASH_LENGTH = DOG_FOLLOW_GAP + 0.35;
+const LEASH_SEGMENTS = 16;
+const LEASH_COLOR = '#dc2626';
+
 /** Enough beacons for the biggest job (Express: 4 stops). */
 const BEACON_POOL = 4;
 
@@ -112,6 +126,9 @@ export default function JobWorld() {
     const beacons = useRef<(THREE.Group | null)[]>([]);
     const dog = useRef<THREE.Group>(null);
     const parcels = useRef<THREE.Group>(null);
+    const leash = useRef<ComponentRef<typeof Line>>(null);
+    // Reused every frame: LEASH_SEGMENTS + 1 points, xyz each.
+    const leashPoints = useRef(new Float32Array((LEASH_SEGMENTS + 1) * 3));
     const lastPos = useRef<{ x: number; z: number } | null>(null);
     const t = useRef(0);
 
@@ -239,6 +256,42 @@ export default function JobWorld() {
                 }
             }
         }
+
+        // ---------------- Lead ----------------
+        // Only while the dog is actually on it: not before pickup, not once it
+        // has been handed back, and not if the player has hopped into a car.
+        const line = leash.current;
+        if (line) {
+            const onLead = Boolean(
+                d?.visible && job?.kind === 'dog_walker' && (phase === 'walking' || phase === 'to_dropoff') && !inVehicle
+            );
+            line.visible = onLead;
+            if (onLead && d) {
+                // Rotate a local offset by a yaw into world space (three's Y rotation).
+                const toWorld = (o: { x: number; y: number; z: number }, px: number, py: number, pz: number, yaw: number) => {
+                    const c = Math.cos(yaw), s = Math.sin(yaw);
+                    return { x: px + o.x * c + o.z * s, y: py + o.y, z: pz - o.x * s + o.z * c };
+                };
+                const hand = toWorld(HAND_LOCAL, playerPosition.x, playerPosition.y, playerPosition.z, playerPosition.rot);
+                const collar = toWorld(COLLAR_LOCAL, d.position.x, d.position.y, d.position.z, d.rotation.y);
+
+                // Slack rope hangs; a taut one is nearly straight. A parabola is
+                // close enough to a catenary at this length, and the sag eases
+                // smoothly as the dog catches up or falls behind.
+                const span = Math.hypot(collar.x - hand.x, collar.y - hand.y, collar.z - hand.z);
+                const sag = 0.03 + Math.max(0, LEASH_LENGTH - span) * 0.55;
+
+                const pts = leashPoints.current;
+                for (let i = 0; i <= LEASH_SEGMENTS; i++) {
+                    const f = i / LEASH_SEGMENTS;
+                    pts[i * 3] = hand.x + (collar.x - hand.x) * f;
+                    // Never dips through the pavement, however slack it gets.
+                    pts[i * 3 + 1] = Math.max(0.02, hand.y + (collar.y - hand.y) * f - sag * 4 * f * (1 - f));
+                    pts[i * 3 + 2] = hand.z + (collar.z - hand.z) * f;
+                }
+                line.geometry.setPositions(pts);
+            }
+        }
     });
 
     return (
@@ -247,6 +300,20 @@ export default function JobWorld() {
                 <Beacon key={i} groupRef={(g) => { beacons.current[i] = g; }} />
             ))}
             <Dog groupRef={dog} />
+            {/* Initial points are placeholders; the frame loop rewrites them
+                and sets `visible` before the first draw. Do not pass
+                visible={false} here: drei's Line forwards extra props to its
+                material too, and that hid the material for good while the
+                loop only ever toggled the object.
+                frustumCulled off because the bounding sphere is computed from
+                these placeholders, not from where the lead really is. */}
+            <Line
+                ref={leash}
+                points={Array.from({ length: LEASH_SEGMENTS + 1 }, (_, i) => [i * 0.01, 0, 0] as [number, number, number])}
+                color={LEASH_COLOR}
+                lineWidth={3.5}
+                frustumCulled={false}
+            />
             <ParcelStack groupRef={parcels} />
         </>
     );

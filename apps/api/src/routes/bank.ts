@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { prisma } from '@fincraft/database';
 import {
     SAVINGS_APY,
+    dailySavingsInterest,
     CREDIT_CARD_APR,
     CREDIT_CARD_LIMIT,
     CREDIT_CARD_MIN_PAYMENT_RATIO,
@@ -53,7 +54,7 @@ router.get('/account', authenticate, asyncHandler(async (req, res) => {
             savingsApy: SAVINGS_APY,
             interestEarned: gameState.interestEarned,
             // Shown per in-game day so the number lines up with when it lands.
-            dailyInterest: Math.round((gameState.savings * SAVINGS_APY) / 365),
+            dailyInterest: Math.round(dailySavingsInterest(gameState.savings)),
             monthlyIncome: gameState.monthlyIncome,
             monthlyExpenses: monthlyFixedExpenses(ownsHome),
             expenseBreakdown: FIXED_EXPENSES.filter((e) => !(ownsHome && e.replacedByOwnership)),
@@ -88,15 +89,22 @@ router.post('/deposit', authenticate, requireConsent, asyncHandler(async (req, r
     if (!gameState) throw createError('Game state not found', 404, 'NOT_FOUND');
     if (gameState.cash < amount) throw createError('Insufficient cash', 400, 'INSUFFICIENT_FUNDS');
 
-    await recordTransaction({
-        userId,
-        type: 'savings_deposit',
-        amount: -amount,
-        description: 'Deposit into savings',
-    });
-    await prisma.gameState.update({
-        where: { userId },
-        data: { savings: { increment: amount } },
+    // Cash out and savings in commit together, or neither does.
+    await recordTransaction(
+        {
+            userId,
+            type: 'savings_deposit',
+            amount: -amount,
+            description: 'Deposit into savings',
+        },
+        () => ({ savings: { increment: amount } })
+    ).catch((error) => {
+        // The ledger re-checks cash inside the transaction; a concurrent spend
+        // can make the pre-check above stale.
+        if (error instanceof Error && error.message === 'Insufficient funds') {
+            throw createError('Insufficient cash', 400, 'INSUFFICIENT_FUNDS');
+        }
+        throw error;
     });
 
     await syncObjectives(userId);
@@ -122,16 +130,22 @@ router.post('/withdraw', authenticate, requireConsent, asyncHandler(async (req, 
     if (!gameState) throw createError('Game state not found', 404, 'NOT_FOUND');
     if (gameState.savings < amount) throw createError('Insufficient savings', 400, 'INSUFFICIENT_FUNDS');
 
-    await prisma.gameState.update({
-        where: { userId },
-        data: { savings: { decrement: amount } },
-    });
-    await recordTransaction({
-        userId,
-        type: 'savings_withdraw',
-        amount,
-        description: 'Withdrawal from savings',
-    });
+    // Validated again inside the transaction, so two withdrawals racing each
+    // other cannot both pass the check above and push savings negative.
+    await recordTransaction(
+        {
+            userId,
+            type: 'savings_withdraw',
+            amount,
+            description: 'Withdrawal from savings',
+        },
+        (current) => {
+            if (current.savings < amount) {
+                throw createError('Insufficient savings', 400, 'INSUFFICIENT_FUNDS');
+            }
+            return { savings: { decrement: amount } };
+        }
+    );
 
     const updated = await prisma.gameState.findUnique({ where: { userId } });
     res.json({ success: true, data: { cash: updated!.cash, savings: updated!.savings } });

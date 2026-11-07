@@ -19,6 +19,8 @@ import JobWorld from './JobWorld';
 import BuildingMarkerTracker from './BuildingMarkerTracker';
 import { playerPosition } from './playerPosition';
 import { cameraModeState } from './cameraMode';
+import { tutorialWorld } from './tutorialWorld';
+import TutorialBeacon from './TutorialBeacon';
 import { useCustomizationStore } from '../stores/customization';
 import { useOverlayStore } from '../stores/overlay';
 import { useGraphicsStore, GRAPHICS_PRESETS, FPS_CAP, SHADOW_EVERY } from '../stores/graphics';
@@ -286,11 +288,16 @@ function FollowCamera() {
             );
             camera.lookAt(playerPosition.x, CHASE_HEIGHT, playerPosition.z);
         } else {
-            const d = dolly.current;
+            // The tutorial's opening fly-over swings and pulls the rig back;
+            // at rest (yaw 0, zoom 1) this is the plain fixed offset.
+            const d = dolly.current * tutorialWorld.cameraZoom;
+            const yaw = tutorialWorld.cameraYaw;
+            const ox = CAM_OFFSET.x * Math.cos(yaw) + CAM_OFFSET.z * Math.sin(yaw);
+            const oz = -CAM_OFFSET.x * Math.sin(yaw) + CAM_OFFSET.z * Math.cos(yaw);
             camera.position.set(
-                playerPosition.x + CAM_OFFSET.x * d,
+                playerPosition.x + ox * d,
                 CAM_OFFSET.y * d,
-                playerPosition.z + CAM_OFFSET.z * d,
+                playerPosition.z + oz * d,
             );
             camera.lookAt(playerPosition.x, LOOK_AT_HEIGHT, playerPosition.z);
         }
@@ -509,6 +516,8 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     <BuildingMarkerTracker />
                     {/* Side-job beacon, the dog, and the arrive-here checks */}
                     <JobWorld />
+                    {/* First-run tutorial's "go here" beacon */}
+                    <TutorialBeacon />
                     <Props />
                     <NPCs />
 

@@ -2,6 +2,12 @@
 // GAME CONSTANTS
 // ===========================================
 
+/** Paid once, the first time the first-run tutorial is finished. Replays pay nothing. */
+export const TUTORIAL_REWARD = { gems: 10, xp: 50 } as const;
+
+/** Upper bound on GameState.tutorialStep; the client's step list must stay under it. */
+export const TUTORIAL_MAX_STEP = 50;
+
 export const GAME_CONFIG = {
     // Progression
     MAX_LEVEL: 10,
