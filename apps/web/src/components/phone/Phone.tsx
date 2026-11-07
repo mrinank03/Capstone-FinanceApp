@@ -14,6 +14,8 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, Smartphone, X, Lock } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
 import PhoneAppView from './PhoneApps';
+import { CLOSE_PHONE_EVENT } from '../../stores/activeJob';
+import { useGraphicsStore, GraphicsQuality } from '../../stores/graphics';
 
 export interface PhoneAppDef {
     id: string;
@@ -28,6 +30,7 @@ export interface PhoneAppDef {
 export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'finances', name: 'Finances', icon: '💰', color: '#22c55e', description: 'Income, expenses, cash and net worth', minLevel: 0 },
     { id: 'quests', name: 'Quests', icon: '🎯', color: '#f97316', description: 'Your objectives and side quests', minLevel: 0 },
+    { id: 'jobs', name: 'Gigs', icon: '💼', color: '#eab308', description: 'Side jobs from employers around the city', minLevel: 0 },
     { id: 'banking', name: 'Banking', icon: '🏦', color: '#3b82f6', description: 'Savings, deposits, loans and cards', minLevel: 1 },
     { id: 'news', name: 'News', icon: '📰', color: '#64748b', description: 'What is moving the market and the city', minLevel: 1 },
     { id: 'realestate', name: 'Property', icon: '🏘️', color: '#a855f7', description: 'What you own and what it earns', minLevel: 3 },
@@ -36,11 +39,46 @@ export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'advisor', name: 'Advisor', icon: '🤖', color: '#06b6d4', description: 'Feedback on the decisions you made', minLevel: 7 },
 ];
 
+const QUALITIES: { id: GraphicsQuality; label: string }[] = [
+    { id: 'low', label: 'Low' },
+    { id: 'medium', label: 'Medium' },
+];
+
+function GraphicsPicker() {
+    const quality = useGraphicsStore((s) => s.quality);
+    const setQuality = useGraphicsStore((s) => s.setQuality);
+    return (
+        <div className="mx-4 mb-4 flex items-center gap-2 rounded-xl bg-slate-800/70 p-1.5">
+            <span className="pl-1.5 text-[10px] font-bold text-slate-400">Graphics</span>
+            <div className="ml-auto flex gap-1">
+                {QUALITIES.map((q) => (
+                    <button
+                        key={q.id}
+                        onClick={() => setQuality(q.id)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
+                            quality === q.id ? 'bg-emerald-500 text-white' : 'text-slate-300 hover:bg-slate-700'
+                        }`}
+                    >
+                        {q.label}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export default function Phone() {
     const [open, setOpen] = useState(false);
     const [appId, setAppId] = useState<string | null>(null);
     const progression = useProgressionStore((s) => s.progression);
     const level = progression?.financeLevel ?? 0;
+
+    // A side job that moves into the city (the Café, the dog walk) closes the phone.
+    useEffect(() => {
+        const close = () => { setOpen(false); setAppId(null); };
+        window.addEventListener(CLOSE_PHONE_EVENT, close);
+        return () => window.removeEventListener(CLOSE_PHONE_EVENT, close);
+    }, []);
 
     useEffect(() => {
         if (!open) return;
@@ -61,10 +99,10 @@ export default function Phone() {
             <button
                 onClick={() => setOpen(true)}
                 title="Phone"
-                className="absolute right-3 top-24 z-20 pointer-events-auto w-14 h-14 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-900 border border-slate-500/60 shadow-xl flex flex-col items-center justify-center text-slate-200 hover:text-white hover:scale-105 transition-all cursor-pointer"
+                className="absolute right-3 top-[7.25rem] z-20 pointer-events-auto w-[15.5rem] h-12 px-3 rounded-2xl bg-gradient-to-b from-fuchsia-500 to-pink-600 border border-pink-200/70 shadow-xl text-white flex items-center justify-center gap-2 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
-                <Smartphone className="w-6 h-6" />
-                <span className="text-[8.5px] font-bold mt-0.5">PHONE</span>
+                <Smartphone className="w-5 h-5" />
+                <span className="text-sm font-bold">Phone</span>
             </button>
 
             {!open ? null : (
@@ -110,6 +148,7 @@ export default function Phone() {
                                 {activeApp ? (
                                     <PhoneAppView appId={activeApp.id} />
                                 ) : (
+                                    <>
                                     <div className="grid grid-cols-3 gap-3 p-4">
                                         {PHONE_APPS.map((app) => {
                                             const locked = app.minLevel > level;
@@ -144,6 +183,8 @@ export default function Phone() {
                                             );
                                         })}
                                     </div>
+                                    <GraphicsPicker />
+                                    </>
                                 )}
                             </div>
                         </div>

@@ -90,8 +90,6 @@ export interface LevelDefinition {
     reward: { coins: number; gems: number; xp: number };
 }
 
-export const MIN_FINANCE_LEVEL = 0;
-
 /**
  * The highest financeLevel a player can hold.
  *
@@ -101,9 +99,6 @@ export const MIN_FINANCE_LEVEL = 0;
  * something the player visibly *holds* rather than a banner that disappears.
  */
 export const MAX_FINANCE_LEVEL = 8;
-
-/** The last level with actual content. Level 8 is the graduation rank above it. */
-export const FINAL_PLAYABLE_LEVEL = 7;
 
 /**
  * Fraction of quiz questions that must be right to pass a level gate.
@@ -170,7 +165,7 @@ export const LEVELS: LevelDefinition[] = [
         ],
         unlocks: [],
         unlocksOverlays: ['house', 'job_center', 'bank', 'quiz'],
-        unlocksPhoneApps: ['finances', 'quests'],
+        unlocksPhoneApps: ['finances', 'quests', 'jobs'],
         reward: { coins: 20000, gems: 5, xp: 50 },
     },
 
@@ -299,7 +294,7 @@ export const LEVELS: LevelDefinition[] = [
             },
         ],
         unlocks: ['loans', 'credit_card', 'property_purchase'],
-        unlocksOverlays: ['loans', 'properties', 'store', 'dealership'],
+        unlocksOverlays: ['loans', 'properties', 'dealership'],
         unlocksPhoneApps: ['realestate'],
         reward: { coins: 40000, gems: 10, xp: 150 },
     },
@@ -551,18 +546,6 @@ export const FEATURE_UNLOCKS: Record<FeatureId, number> = LEVELS.reduce((acc, le
 /** Overlays openable at a given level. Overlays not listed anywhere are always open. */
 export function unlockedOverlays(financeLevel: number): string[] {
     return LEVELS.filter((l) => l.level <= financeLevel).flatMap((l) => l.unlocksOverlays);
-}
-
-/** Every overlay that is gated by *some* level. */
-export const GATED_OVERLAYS: Record<string, number> = LEVELS.reduce((acc, level) => {
-    for (const overlay of level.unlocksOverlays) {
-        if (acc[overlay] === undefined) acc[overlay] = level.level;
-    }
-    return acc;
-}, {} as Record<string, number>);
-
-export function overlayRequiredLevel(overlayId: string): number {
-    return GATED_OVERLAYS[overlayId] ?? 0;
 }
 
 /** Phone apps available at a given level, in unlock order. */

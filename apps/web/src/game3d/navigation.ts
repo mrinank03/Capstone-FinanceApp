@@ -6,7 +6,7 @@
  * Everything that wants to send the user somewhere goes through here.
  */
 
-import { BUILDING_CONFIG, MAP_W, MAP_H, nearestRoadTile } from './config';
+import { BUILDING_CONFIG, nearestRoadTile } from './config';
 
 export const TELEPORT_EVENT = 'fincraft:teleport';
 
@@ -28,7 +28,3 @@ export function goToBuilding(buildingId: string): boolean {
     return true;
 }
 
-/** Drop the player back in the middle of the city. */
-export function goToCityCenter(): void {
-    goToTile(Math.floor(MAP_W / 2), Math.floor(MAP_H / 2));
-}

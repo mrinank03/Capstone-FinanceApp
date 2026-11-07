@@ -34,7 +34,7 @@ export default function Register() {
     };
 
     const needsParentEmail = formData.role === 'child' &&
-        ['8-11', '12-14'].includes(formData.ageBracket);
+        formData.ageBracket === '12-14';
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-primary-500 via-primary-600 to-primary-700 flex items-center justify-center p-4">
@@ -156,7 +156,6 @@ export default function Register() {
                                         onChange={handleChange}
                                         className="input"
                                     >
-                                        <option value="8-11">8-11 years</option>
                                         <option value="12-14">12-14 years</option>
                                         <option value="15-17">15-17 years</option>
                                         <option value="18+">18+ years</option>

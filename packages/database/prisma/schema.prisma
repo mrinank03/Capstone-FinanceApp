@@ -57,6 +57,7 @@ model User {
   properties        Property[]
   completedQuests   CompletedQuest[]
   miniGameScores    MiniGameScore[]
+  jobRuns           JobRun[]
 }
 
 // ===========================================
@@ -633,6 +634,31 @@ model MiniGameScore {
   playedAt    DateTime @default(now())
 
   @@index([userId, gameId])
+}
+
+// One shift of a side job (the Gigs phone app). The seed is kept server-side
+// so the round can be regenerated and re-scored on submit; the client only
+// ever sees the public half.
+model JobRun {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String    @db.ObjectId
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  jobId       String    // matches an id in JOBS
+  seed        String
+  simMonth    Int       // floor(simDay / DAYS_PER_MONTH) when the shift started
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
+
+  fraction    Float?
+  scoreLabel  String?
+  tier        String?   // gold | silver | bronze | none
+  gross       Int?
+  tax         Int?
+  net         Int?
+
+  @@index([userId, simMonth])
+  @@index([userId, jobId])
 }
 
 // ===========================================

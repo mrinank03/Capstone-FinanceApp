@@ -3,13 +3,13 @@
 > A self-contained briefing for anyone (human or LLM) picking this project up cold.
 > It explains what is being built, the level progression the game is organised around,
 > how the code is arranged, what already works, and what remains.
-> Read this before changing anything.
+> Read this before changing anything. Where it and the code disagree, the code wins.
 
 ---
 
 ## 1. What we are building
 
-FinCraft is a gamified personal-finance simulation aimed at kids. The teaching idea is
+FinCraft is a gamified personal-finance simulation for ages 12 and up. The teaching idea is
 that financial lessons stick when a decision has consequences, so the game never presents
 lessons as text to read. The player lives in a small 3D city and builds a financial life
 by acting:
@@ -59,8 +59,8 @@ Loop per level:
 | 6 | Equities, Debt & SIP | Milo | How do investments behave, and how do I invest steadily? | Equities, debt, SIP + calculator |
 | 7 | Portfolio Management | Fin (+ Milo) | How do I combine all of this? | Portfolio analytics, diversification, crypto, Advisor app |
 
-**Level 7 is the final level.** Passing its quiz completes the progression. Do not add a
-Level 8 unless the team decides to extend it.
+**Level 7 is the final playable level.** Passing its quiz awards Level 8, Graduated: a rank
+with no objectives or quiz, so finishing is something the player visibly holds.
 
 The catalogue lives in `packages/shared/src/levels.ts`. Each level lists its objectives,
 concepts, unlocked features, unlocked overlays, unlocked phone apps and quiz reward.
@@ -83,7 +83,7 @@ mid-level, which teaches nothing.
 
 `packages/shared/src/levelquiz.ts` holds eight quizzes of five MCQs each. Correct answers
 never leave the server — the client receives questions without them and posts back
-indices to be marked. 60% passes. Failing costs nothing but the retry, and every question
+indices to be marked. 80% passes, which is four of five. Failing costs nothing but the retry, and every question
 returns its explanation either way. The reward pays once; retaking a passed quiz for
 practice pays nothing.
 
@@ -98,7 +98,7 @@ practice pays nothing.
 | **Milo** 📈 | Market guide | Funds, commodities, equities, debt, SIP, risk |
 | **Rex** 🏠 | Estate agent | Buying property, home loans, rent, primary vs investment |
 
-Twenty-four dialogue scripts live in `packages/shared/src/narrators.ts`, keyed by id so an
+Thirty dialogue scripts live in `packages/shared/src/narrators.ts`, keyed by id so an
 `acknowledge` objective can point at the exact script the player must read. Reading a
 script **to its last line** is what marks it seen and completes the attached objective;
 dismissing early does not count.
@@ -119,12 +119,29 @@ Repeatable quests can be replayed for practice but pay out once. A negative outc
 capped at what the player actually has, so a quest can hurt without bankrupting someone
 out of the game.
 
+### Minigames
+
+`packages/shared/src/minigames.ts` holds short practice games, served through
+`/api/minigames` and played in `MiniGamePlayer.tsx`. Scores are kept in `MiniGameScore`.
+
+### Side jobs
+
+The Gigs phone app (`packages/shared/src/jobs.ts`, `/api/jobs`, `JobRun`) offers short
+repeatable jobs, unlocked by level. There are at most 12, with 5 shifts per in-game month.
+Every job is scored on the server from a seed the client never sees, and pays through the
+ledger with 10% tax. Some are played in the phone, some at a building, some in the city.
+
+L0 and L1 jobs are finished. Everything from L2 up is being refactored so each job is
+interactive and teaches its level. See `docs/jobs-refactor/07-refactor-plan.md`.
+
 ---
 
 ## 5. Game time
 
-- **Online:** 1 real minute = 1 in-game day.
-- **Offline:** 10 real minutes = 1 in-game day, and time stops accruing after
+One in-game **month** is the unit, with thirty days to the month.
+
+- **Online:** 5 real minutes = 1 in-game month, which is 10 seconds per in-game day.
+- **Offline:** 60 real minutes = 1 in-game month, and time stops accruing after
   **30 in-game days**. Without that cap someone returning after a fortnight would find a
   financial life transformed by events they never saw.
 - The leftover fraction of a day is carried on `GameState.dayFraction`, so ten offline
@@ -146,7 +163,7 @@ HUD shows a **DD/MM date and a day counter** instead.
 locked apps are drawn greyed with the level that opens them, because seeing what is coming
 is part of the progression.
 
-`finances` (L0), `quests` (L0), `banking` (L1), `news` (L1), `realestate` (L3), `tax` (L4),
+`finances` (L0), `quests` (L0), `jobs` (L0, shown as Gigs), `banking` (L1), `news` (L1), `realestate` (L3), `tax` (L4),
 `stocks` (L5), `advisor` (L7).
 
 The News feed has **no model behind it**. A headline is a view of something that already
@@ -164,8 +181,9 @@ second copy would only give the two a way to disagree. `/api/news` assembles it 
 - **API:** Express + TypeScript. Helmet, CORS, cookie-parser, rate limiting, Zod, JWT +
   bcrypt.
 - **Worker:** a plain Node tick loop.
-- **Data:** MongoDB via Prisma (`provider = "mongodb"`) and Redis, both in Docker.
-- **AI:** Gemini via `@fincraft/ai-client`, with a rule-based fallback. Playable with no key.
+- **Data:** MongoDB via Prisma (`provider = "mongodb"`).
+- **AI:** a provider chain in `@fincraft/ai-client`, `gemini → groq → rule-based`, with
+  per-provider budgets and a cache in Mongo. Playable with no key.
 - **3D art:** Kenney CC0 kits on a 1-unit footprint, so tiles map 1:1 with no scaling.
 
 ---
@@ -181,7 +199,7 @@ packages/
   database/   Prisma schema + client             (@fincraft/database)
   shared/     types, catalogues, game rules      (@fincraft/shared)
   simulation/ the maths                          (@fincraft/simulation)
-  ai-client/  Gemini + rule-based fallback       (@fincraft/ai-client)
+  ai-client/  LLM provider chain                 (@fincraft/ai-client)
 ```
 
 ```
@@ -189,7 +207,7 @@ api        -> database, shared, simulation, ai-client
 worker     -> database, shared, simulation
 web        -> shared   [declared; imported nowhere — see §13]
 simulation -> shared
-ai-client  -> shared
+ai-client  -> shared, database
 database   -> (leaf)
 ```
 
@@ -201,9 +219,11 @@ database   -> (leaf)
 | `narrators.ts` | The four narrators and all dialogue |
 | `levelquiz.ts` | Eight level quizzes, 40 questions |
 | `sidequests.ts` | Ten side quests with branches and outcomes |
+| `minigames.ts` | Minigame catalogue and scoring |
+| `jobs.ts` | Side jobs: catalogue, round generators and scoring |
 | `phone.ts` | Phone app definitions |
 | `finance.ts` | Savings APY, FD products, loan products, tax slabs, property listings, expenses, time constants |
-| `achievements.ts` | Achievement catalogue (nine, behaviour-based) |
+| `achievements.ts` | Achievement catalogue (seven, behaviour-based) |
 | `constants.ts` | Assets: stocks, index funds, commodities, crypto, bonds, mutual funds, FDs, events, shop items |
 | `types.ts`, `utils.ts` | Shared types and helpers |
 
@@ -215,35 +235,34 @@ game applies, not rows a player edits. Only player *progress* is persisted.
 `gbm.ts`, `rng.ts`, `interest.ts`, `events.ts`, `level.ts` (XP), plus:
 
 - `emi.ts` — `calculateEMI`, `amortisationSchedule`, `summariseLoan`, `splitPayment`,
-  `isAffordable`, `creditCardMonthlyInterest`
+  `isAffordable`
 - `tax.ts` — `computeIncomeTax` (returns the per-band working, not just a total),
   `monthlyTaxDeduction`, `taxableRentalIncome`, `computeCapitalGains`
 - `sip.ts` — `projectSIP`, `sipGrowthSeries`, `requiredMonthlyForTarget`
 
 ### 8.3 `apps/api/src`
 
-Nineteen routers under `/api/*`:
+Twenty-two routers under `/api/*`:
 
 `auth`, `user`, `portfolio`, `invest`, `shop`, `quiz`, `feedback`, `events`, `sim`,
-`learn`, `achievements`, **`progression`**, **`bank`**, **`loans`**, **`property`**,
-**`sip`**, **`quests`**, **`tax`**, **`news`**.
+`learn`, `achievements`, `progression`, `bank`, `loans`, `property`, `sip`, `quests`,
+`minigames`, `jobs`, `tax`, `news`, `fuel`.
 
-Services: `ledger`, `level`, **`progression`** (objective evaluation, level advancement).
+Services: `ledger`, `level`, `progression` (objective evaluation, level advancement).
 Middleware: `auth` (+ `requireParent`, `requireConsent`), `error-handler`, `request-logger`.
 No controller layer — route handlers hold the logic.
 
 ### 8.4 `apps/web/src`
 
-- `game3d/` (19 files) — the city. `CityCanvas.tsx` is the root; `config.ts` holds the
+- `game3d/` (28 files) — the city. `CityCanvas.tsx` is the root; `config.ts` holds the
   42×38 grid.
 - `components/overlays/` (19) — building interiors, each a panel rather than a route.
-  Now includes `LevelQuizOverlay`, `LoanOverlay`, `TaxOverlay`, `SIPOverlay`,
-  `SideQuestOverlay`.
-- `components/hud/` (11) — rails, bottom bar, mini-map, compass, status panels, plus
-  `ObjectiveTracker`, `LevelUpBanner`, `AwaySummary`.
+- `components/jobs/` — the Gigs app and each job's screen.
+- `components/hud/` (12) — top bar, bottom menu, `QuickActions`, compass, status panel, plus
+  `ObjectiveTracker`, `CameraModeHint`, `ActiveJobHUD`, `LevelUpBanner`, `AwaySummary`.
 - `components/narrator/`, `components/phone/` — narration and the handset.
-- `stores/` (9 Zustand) — `game`, `auth`, `properties`, `overlay`, `navigation`,
-  `customization`, `theme`, **`progression`**, **`narrator`**.
+- `stores/` (11 Zustand) — `game`, `auth`, `properties`, `overlay`, `navigation`,
+  `customization`, `theme`, `progression`, `narrator`, `activeJob`, `graphics`.
 - Four routes only: `/login`, `/register`, `/` (game), `/parent`. Everything else is an
   overlay.
 
@@ -258,12 +277,13 @@ compounding and maturity, property appreciation. On `SIP_DEBIT_DAY`: SIP instalm
 
 ## 9. Data model
 
-`packages/database/prisma/schema.prisma` — 21 models:
+`packages/database/prisma/schema.prisma` — 24 models:
 
 `User`, `GameState`, `Transaction`, `Asset`, `PriceHistory`, `CandleData`, `Investment`,
 `ShopItem`, `Inventory`, `UnlockedAchievement`, `ActiveMacroEvent`, `MarketSentiment`,
 `EventDefinition`, `OccurredEvent`, `QuizAttempt`, `FeedbackRequest`,
-**`Loan`**, **`Property`**, **`SipPlan`**, **`CompletedQuest`**.
+`Loan`, `Property`, `SipPlan`, `CompletedQuest`, `MiniGameScore`, `JobRun`, `LlmBudget`,
+`LlmCache`.
 
 `GameState` carries the curriculum state: `financeLevel`, `completedObjectives`,
 `passedQuizLevels`, `seenDialogues`, `savings`, `interestEarned`, `creditCardBalance`,
@@ -277,18 +297,20 @@ compounding and maturity, property appreciation. On `SIP_DEBIT_DAY`: SIP instalm
 ```bash
 npm install
 cp .env.example .env
-docker-compose up -d
-# wait 15-30s, then seed — NOT optional
-curl -X POST http://localhost:3001/api/sim/seed
+./start.sh
 ```
 
+`./start.sh` is safe to re-run. It uses whatever Mongo is on port 27017, starts Docker Mongo
+only if nothing is, checks the replica set, syncs the schema, seeds an empty database, and
+starts everything with hot reload. If a local `mongod` is what holds your data, start it
+first, or you will get an empty Docker database instead.
+
 Without the seed there are no assets, shop items or event definitions, and levels 5–7 have
-nothing to trade. `./start.sh` is the nicer dev loop (Mongo + Redis in Docker, everything
-else local with hot reload).
+nothing to trade.
 
 Web: http://localhost:5173 · API health: http://localhost:3001/health
 
-One `.env` at the repo root for all apps. `GEMINI_API_KEY` is optional.
+One `.env` at the repo root for all apps. `GEMINI_API_KEY` and `GROQ_API_KEY` are optional.
 
 ---
 
@@ -296,14 +318,14 @@ One `.env` at the repo root for all apps. `GEMINI_API_KEY` is optional.
 
 ### The game clock is coupled across three places
 
-1. `REAL_MINUTES_PER_DAY` in `apps/web/src/game/clock.ts` (the HUD countdown) — **1**
-2. `SIM_MINUTES_PER_DAY` in `.env` and `docker-compose.yml` (what the worker reads) — **1**
+1. `REAL_MINUTES_PER_MONTH` in `apps/web/src/game/clock.ts` (the HUD countdown) — **5**
+2. `SIM_MINUTES_PER_MONTH` in `.env` and `docker-compose.yml` (what the worker reads) — **5**
 3. The worker's tick alignment in `apps/worker/src/index.ts`
 
 Both sides derive from **wall-clock time**, not process start. Change one without the
 others and the countdown drifts from the moment income lands.
 
-Offline rate and cap are `REAL_MINUTES_PER_DAY_OFFLINE` and `MAX_OFFLINE_DAYS` in
+Offline rate and cap are `REAL_MINUTES_PER_MONTH_OFFLINE` and `MAX_OFFLINE_DAYS` in
 `packages/shared/src/finance.ts`. They are game design, not deployment config, so they are
 deliberately not environment variables.
 
@@ -316,8 +338,9 @@ helpers. Do not "fix" this by moving the clock into `shared`.
 ### `financeLevel` is not `level`
 
 `GameState.level` is the XP/net-worth number the HUD bar shows, 1–10.
-`GameState.financeLevel` is the curriculum position, 0–7, and is what **every feature gate
-keys off**. Confusing them is what would let a player reach the crypto desk at Level 2.
+`GameState.financeLevel` is the curriculum position, 0–7 plus Level 8 once graduated, and
+is what **almost every feature gate keys off**. Buildings are the exception: `minLevel` in
+`BUILDING_CONFIG` checks XP `level`. Confusing them is what would let a player reach the crypto desk at Level 2.
 
 `ASSET_CATEGORY_MIN_LEVEL` in `levels.ts` deliberately overrides `Asset.unlockLevel` for
 the same reason: that column is keyed to XP, which rises just by playing.
@@ -345,11 +368,17 @@ recomputing the ordering.
 The theme defaults to light and the overlay shell is `bg-white dark:bg-slate-900`. A panel
 that hardcodes dark-only colours renders white on white. `BankOverlay.tsx` is the reference.
 
+### Free-look uses pointer lock, and the browser banner comes with it
+
+A page cannot hide "press esc to show your cursor". Drag-to-look and hidden-cursor versions
+were tried and rejected, because without pointer lock the mouse stops at the window edge.
+Escape frees the cursor and a click on the city resumes.
+
 ### A locked panel opens and explains itself
 
 It does not refuse to open. A button that does nothing reads as broken, and seeing what
 you are working towards is part of the progression. `OverlayContainer` draws the lock
-screen.
+screen. The bottom menu is the exception: its buttons stay hidden until they are unlocked.
 
 ---
 
@@ -368,11 +397,12 @@ Playable end to end from Level 0 to Level 7:
 - Capital gains tax on realised profit, short- and long-term
 - Index funds, mutual funds, commodities, equities, debt and crypto, gated by level
 - SIP calculator and running SIP plans debited monthly by the worker
-- Ten side quests, forty quiz questions, twenty-four narration scripts
-- The phone with eight apps, unlocking progressively
+- Ten side quests, forty quiz questions, thirty narration scripts
+- Minigames, and 12 side jobs in the Gigs app, four of them finished designs
+- The phone with nine apps, unlocking progressively
 - Offline simulation with a cap and a "while you were away" summary
 - Gems, coins, XP, behaviour-based achievements
-- AI advisor with a rule-based fallback
+- AI advisor, quizzes and feedback through the provider chain, with a rule-based fallback
 - Parent role, consent gate, parent dashboard
 
 `npm run build` passes across all seven workspaces.
@@ -381,21 +411,20 @@ Playable end to end from Level 0 to Level 7:
 
 ## 13. What is left
 
-1. **There are still no tests.** `vitest` is wired into `api`, `simulation` and
-   `ai-client`, and `turbo test` exists, but no `*.test.ts` file exists anywhere.
-   `npm run test` passes because it runs nothing — a green result is not evidence of a
-   working build. The highest-value targets are now the pure functions in
+1. **Only `packages/ai-client` has tests (131).** In every other workspace the `test`
+   script runs nothing, so a green `npm run test` proves little. The highest-value targets
+   are the job scorers and the pure functions in
    `packages/simulation`: `calculateEMI`, `amortisationSchedule`, `computeIncomeTax`
    (band boundaries), `computeCapitalGains` (the long-term cutoff) and `projectSIP`.
    After that, the objective evaluators in `apps/api/src/services/progression.ts`.
-2. **The daily-reward slot is gone rather than built.** The Left rail now points at side
+2. **The daily-reward slot is gone rather than built.** The bottom menu now points at side
    quests. If a daily-login reward is wanted, it needs a model, a route and a panel.
 3. **`CandleData` is still empty in practice.** OHLC is aggregated from the price series
    server-side. Either populate the model or delete it.
 4. **`apps/web` declares `@fincraft/shared` but imports nothing from it.** The only mention
    is the comment in `game/clock.ts` explaining why the clock is not there. Leave the
    dependency or drop it, but do not start importing (see §11).
-5. **`/health` reports fake status** — `database: 'ok'` and `redis: 'ok'` are hardcoded.
+5. **`/health` reports only that the API is up.** It does not check the database.
 6. **`jsonwebtoken` sits in the workspace root** rather than `apps/api`.
 7. **`README.md` claims MIT with no `LICENSE` file.** Left alone deliberately — licensing
    is a team call.
@@ -403,7 +432,7 @@ Playable end to end from Level 0 to Level 7:
    src/`, but `eslint` is not a dependency of any of them and there is no config file, so
    it exits 127 (`command not found`) rather than reporting zero problems. Either install
    and configure ESLint or drop the scripts — a lint step that cannot fail is worse than
-   no lint step, because the README currently tells contributors to run it before a PR.
+   no lint step.
 9. **Crypto assets are seeded but there is no separate risk gate** beyond the Level 7
    unlock and the warning dialogue. If a hard confirmation is wanted before a first crypto
    purchase, it needs adding to the buy path.
@@ -417,10 +446,10 @@ Playable end to end from Level 0 to Level 7:
 old behaviour was and why it was wrong. The history carries most of the reasoning behind
 the current design and is worth reading back through.
 
-**Branching:** a feature branch per person (`raghav-codez`, `raghav-codez-2.0`,
-`mrink-codes`, `parth-codes`, `Phase-one`), PRs into `main`.
+**Branching:** a feature branch per person, PRs into `main`.
 
-**Before a PR:** `npm run lint` and `npm run build`.
+**Before a PR:** `npm run build`, plus `npm run test -w @fincraft/ai-client` if you touched
+that package. Lint does not run yet (see §13).
 
 ---
 

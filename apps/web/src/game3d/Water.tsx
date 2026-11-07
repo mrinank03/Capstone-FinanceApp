@@ -13,7 +13,7 @@ const SHALLOW = new THREE.Color('#4da3d6');
 const DEEP = new THREE.Color('#16456e');
 
 export default function Water() {
-    const matRef = useRef<THREE.MeshStandardMaterial>(null);
+    const matRef = useRef<THREE.MeshLambertMaterial>(null);
     const foamMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
     // The plane's centre doesn't line up with world (0,0): the ring sits off
@@ -80,19 +80,19 @@ export default function Water() {
 
     return (
         <group>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centerX, -0.08, centerZ]} geometry={geometry} receiveShadow>
-                <meshStandardMaterial
+            {/* The ocean fills half the frame, so its material is the costliest
+                per pixel in the scene. Nothing casts a shadow out here. */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centerX, -0.08, centerZ]} geometry={geometry}>
+                <meshLambertMaterial
                     ref={matRef}
                     vertexColors
                     emissive="#1d6aa6"
                     emissiveIntensity={0.1}
-                    metalness={0.5}
-                    roughness={0.25}
                 />
             </mesh>
 
             {/* Shoreline foam */}
-            <Instances limit={foamTiles.length}>
+            <Instances limit={foamTiles.length} frames={2} frustumCulled={false}>
                 <planeGeometry args={[1, 1]} />
                 <meshBasicMaterial ref={foamMatRef} color="#e8f6ff" transparent opacity={0.35} depthWrite={false} />
                 {foamTiles.map((f, i) => (

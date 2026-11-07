@@ -5,18 +5,11 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import {
-    LayoutDashboard,
-    Wallet,
-    ShoppingBag,
-    HelpCircle,
-    MessageSquare,
-    Bell,
     LogOut,
     Coins,
     Heart,
     Star,
-    Shield,
-    BookOpen
+    Shield
 } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
@@ -37,19 +30,7 @@ export default function Layout() {
         navigate('/login');
     };
 
-    const navItems = [
-        ...(user?.role === 'parent' ? [
-            { path: '/parent', icon: Shield, label: 'Parent Dashboard' }
-        ] : [
-            { path: '/', icon: LayoutDashboard, label: 'Dashboard' },
-            { path: '/portfolio', icon: Wallet, label: 'Portfolio' },
-            { path: '/shop', icon: ShoppingBag, label: 'Shop' },
-            { path: '/quiz', icon: HelpCircle, label: 'Quiz' },
-            { path: '/learn', icon: BookOpen, label: 'Learn' },
-            { path: '/feedback', icon: MessageSquare, label: 'Feedback' },
-            { path: '/events', icon: Bell, label: 'Events' },
-        ])
-    ];
+    const navItems = [{ path: '/parent', icon: Shield, label: 'Parent Dashboard' }];
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">

@@ -1,7 +1,7 @@
 /**
- * Game HUD — top bar in the Roblox-city style:
+ * Game HUD — top bar, mirrored around the centre of the screen:
  * left = avatar + name + level + XP pill, center = coins + gems,
- * right = passive income + hearts.
+ * right = passive income + hearts, the same size as the left card.
  */
 
 import { useEffect, useCallback } from 'react';
@@ -13,6 +13,8 @@ import { useCustomizationStore } from '../../stores/customization';
 import { GAME_EVENTS, dispatchGameEvent, type GameStateUpdateDetail } from '../../game3d/events';
 import CoinCounter from './CoinCounter';
 
+// The left and right cards match so the top row mirrors around the centre.
+const SIDE_PANEL = 'sm:w-[15.5rem] h-[4.25rem]';
 const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
 
 // Little Roblox-ish face on the player's shirt colour
@@ -77,7 +79,7 @@ export default function GameHUD() {
         <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
             <div className="flex items-start justify-between p-3 gap-2">
                 {/* LEFT — player card */}
-                <div className={`${panel} px-3 py-2 flex items-center gap-3`}>
+                <div className={`${panel} ${SIDE_PANEL} px-3 flex items-center gap-3`}>
                     <AvatarFace color={bodyColor} />
                     <div className="hidden sm:block min-w-0">
                         <p className="text-white font-bold text-sm leading-tight truncate max-w-[120px]">
@@ -101,7 +103,7 @@ export default function GameHUD() {
                 </div>
 
                 {/* CENTER — currency */}
-                <div className={`${panel} px-4 py-2.5 flex items-center gap-4`}>
+                <div className={`${panel} absolute left-1/2 -translate-x-1/2 px-4 py-2.5 flex items-center gap-4`}>
                     <CoinCounter value={gameState.cash} />
                     <div className="w-px h-6 bg-slate-600" />
                     <div className="flex items-center gap-1.5">
@@ -120,7 +122,7 @@ export default function GameHUD() {
                 </div>
 
                 {/* RIGHT — passive income + hearts */}
-                <div className={`${panel} px-4 py-2.5 flex items-center gap-3`}>
+                <div className={`${panel} ${SIDE_PANEL} px-3 flex items-center justify-between gap-2`}>
                     <div className="hidden sm:flex items-center gap-1.5">
                         <TrendingUp className="w-4 h-4 text-emerald-400" />
                         <div>

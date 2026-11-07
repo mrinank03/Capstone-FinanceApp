@@ -6,9 +6,9 @@ import { useCallback, useEffect, useState } from 'react';
 import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
-import LeftRail from './hud/LeftRail';
-import RightRail from './hud/RightRail';
+import CameraModeHint from './hud/CameraModeHint';
 import BuildingCompass from './hud/BuildingCompass';
+import ActiveJobHUD from './hud/ActiveJobHUD';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
 import ObjectiveTracker from './hud/ObjectiveTracker';
@@ -18,7 +18,6 @@ import NarratorPanel from './narrator/NarratorPanel';
 import NarratorTriggers from './narrator/NarratorTriggers';
 import Phone from './phone/Phone';
 import FuelGauge from './hud/FuelGauge';
-import CameraModeHint from './hud/CameraModeHint';
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
 import { useNarratorStore } from '../stores/narrator';
@@ -99,12 +98,11 @@ export default function GameLayout() {
                     <GameHUD />
                     <ObjectiveTracker />
                     <BuildingCompass />
-                    <LeftRail />
-                    <RightRail />
+                    <CameraModeHint />
                     <Phone />
+                    <ActiveJobHUD />
                     <StatusPanels />
                     <FuelGauge />
-                    <CameraModeHint />
                     <BottomBar />
                 </>
             )}

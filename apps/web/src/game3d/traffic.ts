@@ -76,12 +76,6 @@ export const LANE_HALF_WIDTH = CAR_WIDTH * 0.7;
  * which works out at exactly 4 units.
  */
 export const RING_ROAD_WIDTH = CAR_WIDTH * 5.6;
-export const RING_LATERAL_SCALE = RING_ROAD_WIDTH / ROAD_MODEL_RAW_WIDTH;
-
-/** Lane centres on the ring, measured out from the middle of the road. */
-export const RING_LANE_INNER = CAR_WIDTH * 0.7;
-export const RING_LANE_OUTER = CAR_WIDTH * 2.1;
-
 /**
  * Model dimensions, measured from the GLBs and from the procedural bodies
  * rather than guessed. Every scale below is derived from these, so the city
@@ -130,13 +124,3 @@ export function leftOffset(
     return [dir[1] * halfWidth, -dir[0] * halfWidth];
 }
 
-/**
- * Legacy two-lane table, kept because the compass and mini-map still import it.
- * New code should use `leftOffset`, which cannot be applied inconsistently.
- */
-export const LANE_OFFSETS = [-LANE_HALF_WIDTH, LANE_HALF_WIDTH];
-
-/** Which side of the centre line a heading belongs on. */
-export function laneFor(dir: [number, number]): number {
-    return dir[0] > 0 || dir[1] > 0 ? 1 : 0;
-}

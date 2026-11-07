@@ -11,6 +11,7 @@
 import { useEffect, useRef } from 'react';
 import { Fuel } from 'lucide-react';
 import { fuelState, FUEL_MAX } from '../../game3d/fuelState';
+import { onHudFrame } from '../../game3d/hudLoop';
 import { useCustomizationStore } from '../../stores/customization';
 
 export default function FuelGauge() {
@@ -20,9 +21,7 @@ export default function FuelGauge() {
 
     useEffect(() => {
         if (!vehicle) return;
-        let frame = 0;
-        const tick = () => {
-            frame = requestAnimationFrame(tick);
+        return onHudFrame(() => {
             const pct = Math.max(0, Math.min(1, fuelState.fuel / FUEL_MAX));
             if (barRef.current) {
                 barRef.current.style.width = `${pct * 100}%`;
@@ -32,9 +31,7 @@ export default function FuelGauge() {
             if (labelRef.current) {
                 labelRef.current.textContent = `${Math.round(pct * 100)}%`;
             }
-        };
-        frame = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(frame);
+        });
     }, [vehicle]);
 
     if (!vehicle) return null;

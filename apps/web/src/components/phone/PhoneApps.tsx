@@ -18,6 +18,7 @@ import { useGameStore } from '../../stores/game';
 import { useProgressionStore } from '../../stores/progression';
 import { useOverlayStore } from '../../stores/overlay';
 import NarratorButton from '../narrator/NarratorButton';
+import JobsApp from '../jobs/JobsApp';
 
 // ===========================================
 // SHARED BITS
@@ -533,6 +534,7 @@ function AdvisorApp() {
 const APPS: Record<string, () => JSX.Element> = {
     finances: FinancesApp,
     quests: QuestsApp,
+    jobs: JobsApp,
     banking: BankingApp,
     news: NewsApp,
     realestate: PropertyApp,

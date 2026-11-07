@@ -13,13 +13,6 @@ export interface BuildingClickedDetail {
     mechanic?: string;
 }
 
-export interface BuildingHoverDetail {
-    buildingId: string;
-    name: string;
-    x: number;
-    y: number;
-}
-
 // Helper to listen to events
 export function listenGameEvent<T>(eventName: string, callback: (detail: T) => void) {
     const handler = (e: Event) => {

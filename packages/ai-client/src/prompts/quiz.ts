@@ -8,25 +8,25 @@ import { TOKENS_PER_QUESTION } from '../types';
  *
  * Two reasons, both about the player rather than the code. The shared register
  * pitched the youngest bracket at a nine-year-old -- pocket money, toys, "very
- * short sentences" -- and this app is for 14 and up, so the youngest quiz
- * bracket is a fourteen-year-old with a part-time job, not a child. And the
+ * short sentences" -- and this app is for 12 and up, so the youngest quiz
+ * bracket is a twelve-year-old doing odd jobs, not a small child. And the
  * shared persona tells the model the game runs on "fictional coins", which is
  * true of the ledger and wrong for a quiz: a question that reasons in coins
  * teaches nothing transferable, so quiz money is dollars.
  */
 
-/** Register per bracket. The floor is fourteen; nothing here talks down. */
+/** Register per bracket. The floor is twelve; nothing here talks down. */
 const QUIZ_REGISTER: Record<AgeBracket, string> = {
-    '8-11': 'Write for a 14-year-old: plain sentences, concrete numbers, define a term the first time you use it.',
-    '12-14': 'Write for a 14-year-old: plain sentences, concrete numbers, define a term the first time you use it.',
+    '8-11': 'Write for a 12-year-old: plain sentences, concrete numbers, define a term the first time you use it.',
+    '12-14': 'Write for a 12-year-old: plain sentences, concrete numbers, define a term the first time you use it.',
     '15-17': 'Write for a 16-year-old with a part-time job: direct, real trade-offs, standard money vocabulary.',
     '18+': 'Write for a young adult managing their own money: direct, precise, full finance vocabulary, no hand-holding.',
 };
 
 /** Situations a question can be built from. All are things a teenager meets. */
 const QUIZ_SCENARIOS: Record<AgeBracket, string> = {
-    '8-11': 'Use part-time work, a phone bill, saving for something that costs a few hundred dollars, and splitting money between spending and saving.',
-    '12-14': 'Use part-time work, a phone bill, saving for something that costs a few hundred dollars, and splitting money between spending and saving.',
+    '8-11': 'Use odd jobs and part-time work, a phone bill, saving for something that costs a few hundred dollars, and splitting money between spending and saving.',
+    '12-14': 'Use odd jobs and part-time work, a phone bill, saving for something that costs a few hundred dollars, and splitting money between spending and saving.',
     '15-17': 'Use a first job, a bank account, saving for a car or tuition, and the first real trade-offs between spending now and investing.',
     '18+': 'Use salary and rent, credit cards, loans and EMIs, index funds and SIPs, tax on income and on gains.',
 };

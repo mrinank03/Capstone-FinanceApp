@@ -2,18 +2,20 @@ import { useRef, useMemo, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF, Clone } from '@react-three/drei';
 import * as THREE from 'three';
-import { gridToWorld, isWalkableWorld } from './config';
+import { gridToWorld, isWalkableWorld, isDrivableWorld } from './config';
+import { jobWorld } from '../stores/activeJob';
 import { PLAYER_SCALE, CAR_SCALE } from './traffic';
 import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
 import { fuelState, depleteFuel, EMPTY_SPEED_FACTOR } from './fuelState';
 import { modelUrl } from './assets';
+import { useCustomizationStore } from '../stores/customization';
 import AvatarModel from './AvatarModel';
 
 // Movement is in world units per second (frame-rate independent) and is resolved
 // against the camera's own basis, so W is always "up the screen" no matter what
 // angle the fixed camera sits at.
-const WALK_SPEED = 9.4;
+const WALK_SPEED = 7.05;
 const DRIVE_SPEED = 15.6;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 // Radians/second the vehicle's heading is allowed to change by. On foot the
@@ -30,7 +32,11 @@ const VEHICLE_TURN_RATE = 2.4;
 // the car's *own* heading and A/D is steering; VEHICLE_FRICTION is how fast
 // it coasts back to a stop with no throttle held, rather than snapping to 0.
 const VEHICLE_ACCEL = 26;
-const VEHICLE_FRICTION = 18;
+// Was 18 — releasing the throttle at top speed took the best part of a second
+// to actually stop, which read as coasting on ice rather than a car with any
+// rolling resistance. At 34 it sheds DRIVE_SPEED in ~0.46s, closer to engine
+// braking than a genuine skid.
+const VEHICLE_FRICTION = 34;
 const VEHICLE_REVERSE_FACTOR = 0.4; // reverse tops out well below forward speed
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -59,15 +65,82 @@ const NAMETAG_HEIGHT_DRIVING = 0.95; // just above the 0.65-tall car
 // that the boxy procedural body can't fake, so it uses the Car Kit's own
 // race.glb (same kit every other vehicle in the city, traffic included,
 // already comes from) rather than another hand-built primitive stack.
+// The Indian-market cars (Alto through Fortuner) each get a real kit model
+// rather than the recoloured procedural box the original six use — a hatch,
+// a sedan and a full-size SUV don't read as different cars from the same
+// body shape in three different paints the way real ones do. Matched to the
+// closest shape the Car Kit actually has, not a literal replica: Thar Roxx in
+// particular has no true off-roader in the kit, so it borrows the van's
+// boxier silhouette rather than the same suv.glb Seltos and Fortuner use.
 const VEHICLE_DEFS: Record<string, { color: string; name: string; model?: string }> = {
+    'alto':         { color: '#dc2626', name: 'Maruti Alto' }, // AltoBody below, not a kit model
+    'dzire':        { color: '#94a3b8', name: 'Maruti Dzire', model: 'cars/sedan.glb' },
     'red-sedan':    { color: '#ef4444', name: 'Red Sedan' },
+    'honda-city':   { color: '#1e293b', name: 'Honda City', model: 'cars/sedan-sports.glb' },
     'blue-suv':     { color: '#3b82f6', name: 'Blue SUV' },
-    'gold-sports':  { color: '#f59e0b', name: 'Gold Sports Car' },
     'green-truck':  { color: '#22c55e', name: 'Green Truck' },
+    'gold-sports':  { color: '#f59e0b', name: 'Gold Sports Car' },
+    'seltos':       { color: '#f97316', name: 'Kia Seltos', model: 'cars/suv.glb' },
     'purple-limo':  { color: '#8b5cf6', name: 'Purple Limo' },
+    'thar-roxx':    { color: '#15803d', name: 'Mahindra Thar Roxx', model: 'cars/van.glb' },
     'black-super':  { color: '#1e293b', name: 'Black Supercar' },
+    'fortuner':     { color: '#78716c', name: 'Toyota Fortuner', model: 'cars/suv-luxury.glb' },
     'f1-car':       { color: '#dc2626', name: 'F1 Race Car', model: 'cars/race.glb' },
 };
+
+// The Alto specifically — not the shared Vehicle3D box below. A reference
+// photo was asked for at one point; that was a paid, watermarked Hum3D stock
+// render, not something with a license to bring into this project, so this
+// is a from-scratch procedural body instead of a copy of it. What it does
+// take from the photo is the *silhouette*: a short nose, a tall greenhouse
+// that runs almost the full length of the car rather than being set back
+// like a sedan's, and small wheels — genuinely boxier and stubbier than the
+// shared Vehicle3D shape every other non-GLB vehicle in the dealership uses,
+// which was the actual point of asking for it to look different.
+function AltoBody({ color }: { color: string }) {
+    return (
+        <group scale={VEHICLE_SCALE} rotation={[0, -Math.PI / 2, 0]}>
+            {/* Lower body — short and tall rather than long and low */}
+            <mesh position={[0, 0.13, 0]} castShadow>
+                <boxGeometry args={[0.72, 0.16, 0.42]} />
+                <meshStandardMaterial color={color} metalness={0.35} roughness={0.35} />
+            </mesh>
+            {/* Greenhouse — spans most of the body, not set back toward the
+                rear the way Vehicle3D's sedan cabin is. */}
+            <mesh position={[-0.02, 0.34, 0]} castShadow>
+                <boxGeometry args={[0.5, 0.24, 0.38]} />
+                <meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.15} />
+            </mesh>
+            {/* Grille */}
+            <mesh position={[0.35, 0.09, 0]}>
+                <boxGeometry args={[0.03, 0.1, 0.3]} />
+                <meshStandardMaterial color="#1e293b" roughness={0.7} />
+            </mesh>
+            {[[-0.24, 0.055, 0.2], [-0.24, 0.055, -0.2], [0.24, 0.055, 0.2], [0.24, 0.055, -0.2]].map((pos, i) => (
+                <mesh key={`w-${i}`} position={pos as [number, number, number]} rotation={[Math.PI / 2, 0, 0]}>
+                    <cylinderGeometry args={[0.065, 0.065, 0.05, 8]} />
+                    <meshStandardMaterial color="#1e293b" />
+                </mesh>
+            ))}
+            <mesh position={[0.36, 0.14, 0.17]}>
+                <sphereGeometry args={[0.028, 6, 6]} />
+                <meshBasicMaterial color="#fef08a" />
+            </mesh>
+            <mesh position={[0.36, 0.14, -0.17]}>
+                <sphereGeometry args={[0.028, 6, 6]} />
+                <meshBasicMaterial color="#fef08a" />
+            </mesh>
+            <mesh position={[-0.36, 0.14, 0.17]}>
+                <sphereGeometry args={[0.028, 6, 6]} />
+                <meshBasicMaterial color="#ef4444" />
+            </mesh>
+            <mesh position={[-0.36, 0.14, -0.17]}>
+                <sphereGeometry args={[0.028, 6, 6]} />
+                <meshBasicMaterial color="#ef4444" />
+            </mesh>
+        </group>
+    );
+}
 
 // Procedural 3D car. When a vehicle is equipped the player *becomes* the car —
 // the avatar is hidden and this is drawn centred on the player's position
@@ -165,6 +238,7 @@ export default function PlayerCharacter({
     const moveVec = useRef(new THREE.Vector3());
 
     const equippedVehicle = useMemo(() => (vehicle ? VEHICLE_DEFS[vehicle] : null), [vehicle]);
+    const equipVehicle = useCustomizationStore((s) => s.equipVehicle);
 
     // Track raw key state only — the movement itself is resolved in the frame
     // loop below so it stays in sync with the camera and the render rate.
@@ -183,6 +257,28 @@ export default function PlayerCharacter({
             window.removeEventListener('blur', clearAll);
         };
     }, []);
+
+    // F hops out of the equipped vehicle — a one-shot action on keydown, not
+    // part of the held-key set above, so it fires exactly once per press
+    // rather than every frame the key stays down.
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key.toLowerCase() !== 'f' || !equippedVehicle) return;
+            const el = document.activeElement;
+            const isTyping = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
+            if (isTyping) return;
+            equipVehicle(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [equippedVehicle, equipVehicle]);
+
+    // Getting out shouldn't leave momentum sitting around for whenever the
+    // player next gets back in — that would read as the new vehicle
+    // lurching on its own the instant it's equipped.
+    useEffect(() => {
+        if (!equippedVehicle) vehicleSpeed.current = 0;
+    }, [equippedVehicle]);
 
     // Teleport (from the HUD teleport rail): jump to a road tile instantly
     useEffect(() => {
@@ -230,10 +326,21 @@ export default function PlayerCharacter({
             }
 
             // Steering scales down near a standstill, so the car doesn't spin
-            // on the spot like a tank turret while parked.
+            // on the spot like a tank turret while parked — full authority by
+            // 1.2 units/s (a fast walk) rather than 2, so it grips into a
+            // turn sooner instead of feeling like it's easing in through mud.
+            //
+            // Reversing mirrors A/D, same as a real car: the back of the car
+            // is what's leading while backing up, so turning the wheel left
+            // swings the tail — and therefore the car's path — the opposite
+            // way from what it does going forward. Math.sign(0) is 0, but
+            // steerScale is already ~0 at a standstill, so the `|| 1`
+            // fallback there never actually matters, just avoids a stray
+            // multiply-by-zero.
             if (steerInput !== 0) {
-                const steerScale = THREE.MathUtils.clamp(Math.abs(vehicleSpeed.current) / 2, 0, 1);
-                groupRef.current.rotation.y += steerInput * VEHICLE_TURN_RATE * steerScale * dt;
+                const steerScale = THREE.MathUtils.clamp(Math.abs(vehicleSpeed.current) / 1.2, 0, 1);
+                const reverseMirror = Math.sign(vehicleSpeed.current) || 1;
+                groupRef.current.rotation.y += steerInput * reverseMirror * VEHICLE_TURN_RATE * steerScale * dt;
             }
 
             const heading = groupRef.current.rotation.y;
@@ -243,16 +350,20 @@ export default function PlayerCharacter({
             if (Math.abs(vehicleSpeed.current) > 0.001) depleteFuel(Math.abs(vehicleSpeed.current) * dt);
 
             const t = targetPos.current;
+            // Driving gets an extra half-unit of verge either side of the
+            // tarmac (isDrivableWorld, config.ts) that walking doesn't — a
+            // car clipping the very edge of the painted road shouldn't
+            // hard-stop the way a pedestrian stepping off a kerb should.
             // Escape hatch — see the on-foot branch below for why.
-            if (!isWalkableWorld(t.x, t.z)) {
+            if (!isDrivableWorld(t.x, t.z)) {
                 t.x += dx;
                 t.z += dz;
             } else {
                 // A blocked axis scrubs speed rather than just refusing the
                 // move, so driving into a kerb reads as hitting something
                 // instead of the car silently stopping mid-throttle.
-                if (isWalkableWorld(t.x + dx, t.z)) t.x += dx; else vehicleSpeed.current *= 0.3;
-                if (isWalkableWorld(t.x, t.z + dz)) t.z += dz; else vehicleSpeed.current *= 0.3;
+                if (isDrivableWorld(t.x + dx, t.z)) t.x += dx; else vehicleSpeed.current *= 0.3;
+                if (isDrivableWorld(t.x, t.z + dz)) t.z += dz; else vehicleSpeed.current *= 0.3;
             }
             isMoving.current = Math.abs(vehicleSpeed.current) > 0.01;
         } else {
@@ -281,7 +392,8 @@ export default function PlayerCharacter({
                     .addScaledVector(rightVec.current, rightInput)
                     .normalize();
 
-                const step = WALK_SPEED * dt;
+                // A dog on the lead (side job) slows the player to its pace.
+                const step = WALK_SPEED * jobWorld.walkSpeedFactor * dt;
                 const dx = moveVec.current.x * step;
                 const dz = moveVec.current.z * step;
 
@@ -314,7 +426,7 @@ export default function PlayerCharacter({
             }
         }
 
-        currentPos.current.lerp(targetPos.current, 0.12);
+        currentPos.current.lerp(targetPos.current, 1 - Math.pow(0.88, dt * 60));
         groupRef.current.position.x = currentPos.current.x;
         groupRef.current.position.z = currentPos.current.z;
 
@@ -327,7 +439,7 @@ export default function PlayerCharacter({
         if (isMoving.current && !equippedVehicle) {
             groupRef.current.position.y = Math.abs(Math.sin(Date.now() * 0.008)) * 0.1;
         } else {
-            groupRef.current.position.y *= 0.9;
+            groupRef.current.position.y *= Math.pow(0.9, dt * 60);
         }
 
         // Broadcast facing for the chase camera (CityCanvas), same reasoning
@@ -341,9 +453,11 @@ export default function PlayerCharacter({
             {/* Driving replaces the character rather than adding to them, so the
                 avatar is unmounted while a vehicle is equipped. */}
             {equippedVehicle
-                ? (equippedVehicle.model
-                    ? <GltfVehicle model={equippedVehicle.model} />
-                    : <Vehicle3D color={equippedVehicle.color} />)
+                ? (vehicle === 'alto'
+                    ? <AltoBody color={equippedVehicle.color} />
+                    : equippedVehicle.model
+                        ? <GltfVehicle model={equippedVehicle.model} />
+                        : <Vehicle3D color={equippedVehicle.color} />)
                 : (
                     <group scale={AVATAR_SCALE}>
                         <AvatarModel

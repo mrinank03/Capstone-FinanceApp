@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Text, useGLTF, Clone } from '@react-three/drei';
 import { BuildingConfig } from './config';
 import { modelUrl } from './assets';
+import Frozen from './Frozen';
 
 // Per-building identity: storefront 3D signs + procedural landmarks
 // (bank portico, stock ticker + golden bull, mall awning,
@@ -18,7 +19,7 @@ function StorefrontSign({ text, color, size }: { text: string; color: string; si
     const y = Math.min(size.h * 0.42, 1.1);
     return (
         <group position={[0, y, size.d / 2 + 0.05]}>
-            <mesh castShadow>
+            <mesh>
                 <boxGeometry args={[boardW, 0.34, 0.07]} />
                 <meshStandardMaterial color="#101826" roughness={0.5} />
             </mesh>
@@ -140,7 +141,7 @@ function Awning({ size, color }: { size: BuildingSize; color: string }) {
     return (
         <group position={[0, Math.min(size.h * 0.3, 0.75), size.d / 2 + 0.16]} rotation={[0.5, 0, 0]}>
             {Array.from({ length: stripes }, (_, i) => (
-                <mesh key={i} position={[(i - (stripes - 1) / 2) * (w / stripes), 0, 0]} castShadow>
+                <mesh key={i} position={[(i - (stripes - 1) / 2) * (w / stripes), 0, 0]}>
                     <boxGeometry args={[w / stripes, 0.03, 0.42]} />
                     <meshStandardMaterial color={i % 2 === 0 ? color : '#f8fafc'} roughness={0.8} />
                 </mesh>
@@ -230,7 +231,7 @@ function DoorPath({ size }: { size: BuildingSize }) {
 
 export default function BuildingExtras({ config, size }: { config: BuildingConfig; size: BuildingSize }) {
     return (
-        <group>
+        <Frozen>
             {config.signText && <StorefrontSign text={config.signText} color={config.color} size={size} />}
             {config.type === 'interactive' && <DoorPath size={size} />}
             {config.extra === 'portico' && <Portico size={size} />}
@@ -239,6 +240,6 @@ export default function BuildingExtras({ config, size }: { config: BuildingConfi
             {config.extra === 'antenna' && <Antenna size={size} />}
             {config.extra === 'gradcap' && <GradCap size={size} />}
             {config.extra === 'yard' && <Yard size={size} />}
-        </group>
+        </Frozen>
     );
 }

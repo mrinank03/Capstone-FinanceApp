@@ -39,6 +39,14 @@ export const PHONE_APPS: PhoneApp[] = [
         minLevel: 0,
     },
     {
+        id: 'jobs',
+        name: 'Gigs',
+        icon: '💼',
+        color: '#eab308',
+        description: 'Side jobs from employers around the city',
+        minLevel: 0,
+    },
+    {
         id: 'banking',
         name: 'Banking',
         icon: '🏦',
@@ -88,11 +96,3 @@ export const PHONE_APPS: PhoneApp[] = [
     },
 ];
 
-export const PHONE_APP_BY_ID: Record<string, PhoneApp> = PHONE_APPS.reduce((acc, a) => {
-    acc[a.id] = a;
-    return acc;
-}, {} as Record<string, PhoneApp>);
-
-export function phoneAppsFor(financeLevel: number): PhoneApp[] {
-    return PHONE_APPS.filter((a) => a.minLevel <= financeLevel);
-}

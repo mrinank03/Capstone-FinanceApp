@@ -9,6 +9,8 @@
 // rows 0..SEA_DEPTH-1 are the northern sea; the city is one big island.
 // =============================================================================
 
+import { ROAD_WIDTH, RING_ROAD_WIDTH } from './traffic';
+
 export const TILE_SIZE = 1;
 /**
  * Blank land kept outside the city grid, in tiles.
@@ -25,7 +27,7 @@ export const CITY_MARGIN = 9;
 export const MAP_W = 42 + 2 * CITY_MARGIN; // columns (0..MAP_W-1)
 export const MAP_H = 38 + 2 * CITY_MARGIN; // rows    (0..MAP_H-1)
 
-export const MAP_SIZE = MAP_W; // legacy alias
+ // legacy alias
 
 export function gridToWorld(col: number, row: number): [number, number] {
     const x = (col - (MAP_W - 1) / 2) * TILE_SIZE;
@@ -45,8 +47,6 @@ export function worldToGrid(x: number, z: number): [number, number] {
 export const AVENUE_COLS = [6, 13, 20, 27, 34].map((c) => c + CITY_MARGIN); // north-south roads
 export const STREET_ROWS = [10, 16, 22, 28, 34].map((r) => r + CITY_MARGIN); // east-west roads
 export const CITY_TOP_ROW = 5;            // first land row of the city
-const BRIDGE_COL = 20 + CITY_MARGIN;
-
 export type RoadKind = 'straight-v' | 'straight-h' | 'cross' | 'bridge' | 'crossing-v' | 'crossing-h';
 export interface RoadTile {
     col: number;
@@ -60,34 +60,12 @@ export interface RoadTile {
 // -----------------------------------------------------------------------------
 // Island zones — retained as empty sets; see the note below.
 // -----------------------------------------------------------------------------
-/**
- * The lighthouse island and its bridge are gone.
- *
- * They sat north of the city across open water, reachable only by a bridge that
- * was deliberately not walkable — so the whole thing was scenery you could see
- * and never visit, and the bridge left road running out past the coast at
- * z = -18.5. Kept as empty arrays rather than deleted so the helpers below and
- * their callers keep working unchanged.
- */
-export const ISLAND_COLS: number[] = [];
-export const ISLAND_ROWS: number[] = [];
-
-export function isIsland(col: number, row: number): boolean {
-    return ISLAND_ROWS.includes(row) && ISLAND_COLS.includes(col);
-}
-export function isBridge(col: number, row: number): boolean {
-    return col === BRIDGE_COL && row >= ISLAND_ROWS.length && row < CITY_TOP_ROW;
-}
 // Land is defined by LAND_SET (built below after roads/buildings/props so the
 // coastline can be carved without touching anything important). Function
 // declarations hoist, so these are safe to call once the module has loaded.
 export function isLand(col: number, row: number): boolean {
     return LAND_SET.has(`${col},${row}`);
 }
-export function isWater(col: number, row: number): boolean {
-    return !isLand(col, row) && !isBridge(col, row);
-}
-
 /**
  * Ring road — a rectangle enclosing the whole city.
  *
@@ -97,21 +75,6 @@ export function isWater(col: number, row: number): boolean {
  */
 export const RING_COLS = [8, MAP_W - 9];
 export const RING_ROWS = [12, MAP_H - 6];
-
-/**
- * The ring is a dual carriageway: two lanes each way rather than one.
- *
- * Its surface is wider than a city street's accordingly — see RING_ROAD_WIDTH in
- * traffic.ts — so it needs 2 tiles of clearance either side instead of 1, which
- * is why it sits further in from the map edge than the old single-lane ring did.
- */
-export function isRingTile(col: number, row: number): boolean {
-    const [l, r] = RING_COLS;
-    const [t, b] = RING_ROWS;
-    const onVertical = (col === l || col === r) && row >= t && row <= b;
-    const onHorizontal = (row === t || row === b) && col >= l && col <= r;
-    return onVertical || onHorizontal;
-}
 
 export const ROAD_CONFIG: RoadTile[] = (() => {
     const roads: RoadTile[] = [];
@@ -608,6 +571,76 @@ export function isWalkableWorld(x: number, z: number): boolean {
     return isWalkable(c, r);
 }
 
+/**
+ * Extra verge a car may drive onto beyond the painted tarmac, in world units.
+ * Purely a collision allowance — Road3D still draws exactly ROAD_WIDTH /
+ * RING_ROAD_WIDTH, so this never shows up as anything visually wider.
+ */
+export const DRIVE_SHOULDER = 0.5;
+
+/**
+ * Extra allowance specifically on the ring road's *outer* edge — the side
+ * facing the beach, not the city — on top of DRIVE_SHOULDER. Lets a car
+ * follow the coastline the whole way round without ever technically leaving
+ * "the road" as far as collision is concerned, while the ring still looks
+ * exactly ROAD_WIDTH/RING_ROAD_WIDTH wide. The inner edge (facing the city
+ * grid) only gets the ordinary DRIVE_SHOULDER, same as every other road.
+ */
+export const RING_OUTER_SHOULDER = 2.5;
+
+/**
+ * Is this exact world position within driving distance of a road's real
+ * surface?
+ *
+ * isWalkable/isUnderRoad work in whole tiles — rounding a position to its
+ * nearest tile is plenty precise for where a pedestrian's feet land, but it
+ * can't express "half a unit," since anywhere that rounds into a tile gets
+ * that whole tile, not a half-unit sliver of it. This checks each road
+ * tile's real rectangle in continuous space instead, which is what makes a
+ * fraction of a unit a meaningful distance rather than something the
+ * rounding throws away.
+ *
+ * The expansion is asymmetric for ring tiles: RING_OUTER_SHOULDER only
+ * applies on whichever side of the tile actually faces away from the ring
+ * rectangle (found by checking which of the four ring boundary lines —
+ * RING_COLS/RING_ROWS — the tile sits on; every ring tile, corners and
+ * mid-span alike, sits on at least one by construction). Every other side of
+ * every road, ring included, gets the flat DRIVE_SHOULDER.
+ *
+ * A handful of car-lengths' worth of linear scan over ROAD_CONFIG, twice a
+ * frame, only while the one local vehicle is actually moving — orders of
+ * magnitude too small a workload to be worth a spatial index over.
+ */
+export function isDrivableWorld(x: number, z: number): boolean {
+    if (isWalkableWorld(x, z)) return true;
+    const [ringLeft, ringRight] = RING_COLS;
+    const [ringTop, ringBottom] = RING_ROWS;
+
+    for (const t of ROAD_CONFIG) {
+        if (t.kind === 'bridge') continue;
+        const [cx, cz] = gridToWorld(t.col, t.row);
+        const junction = t.kind === 'cross';
+        const alongX = t.kind === 'straight-h' || t.kind === 'crossing-h';
+        const halfWidth = (t.wide ? RING_ROAD_WIDTH : ROAD_WIDTH) / 2 + DRIVE_SHOULDER;
+        const halfLength = 0.5; // a tile is 1 unit along the direction of travel
+
+        let xMin = cx - (junction ? halfWidth : (alongX ? halfLength : halfWidth));
+        let xMax = cx + (junction ? halfWidth : (alongX ? halfLength : halfWidth));
+        let zMin = cz - (junction ? halfWidth : (alongX ? halfWidth : halfLength));
+        let zMax = cz + (junction ? halfWidth : (alongX ? halfWidth : halfLength));
+
+        if (t.wide) {
+            if (t.col === ringLeft) xMin -= RING_OUTER_SHOULDER;
+            if (t.col === ringRight) xMax += RING_OUTER_SHOULDER;
+            if (t.row === ringTop) zMin -= RING_OUTER_SHOULDER;
+            if (t.row === ringBottom) zMax += RING_OUTER_SHOULDER;
+        }
+
+        if (x >= xMin && x <= xMax && z >= zMin && z <= zMax) return true;
+    }
+    return false;
+}
+
 // Nearest road tile to a grid cell — used by the HUD Teleport feature so the
 // player always lands on the walkable network next to the chosen building.
 export function nearestRoadTile(col: number, row: number): [number, number] {
@@ -795,4 +828,44 @@ export const PALM_CONFIG: PalmSpot[] = (() => {
         }
     }
     return palms;
+})();
+
+// -----------------------------------------------------------------------------
+// Beachgoers — the opposite tile filter from PALM_CONFIG: this wants the sand
+// itself (coastal tiles), not the grass behind it. See BeachPeople.tsx for
+// the render.
+// -----------------------------------------------------------------------------
+export interface BeachSpot { x: number; z: number; rot: number; }
+
+export const BEACH_PEOPLE_CONFIG: BeachSpot[] = (() => {
+    const spots: BeachSpot[] = [];
+    const [ringLeft, ringRight] = RING_COLS;
+    const [ringTop, ringBottom] = RING_ROWS;
+
+    const coastal = (c: number, r: number) =>
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !isLand(c + dc, r + dr));
+
+    for (let c = 0; c < MAP_W; c++) {
+        for (let r = 0; r < MAP_H; r++) {
+            const outsideRing = c < ringLeft || c > ringRight || r < ringTop || r > ringBottom;
+            if (!outsideRing) continue;
+            // Sand only — isLand and coastal (touches water), which is
+            // exactly Terrain.tsx's own test for drawing sand over grass.
+            if (!isLand(c, r) || isUnderRoad(c, r) || !coastal(c, r)) continue;
+
+            // A bit denser than the palms — a beach with three people on it
+            // the whole way round reads as empty, not calm.
+            if (tileHash(c * 41, r * 43) > 0.32) continue;
+
+            const [x, z] = gridToWorld(c, r);
+            const jx = (tileHash(c * 3 + 5, r * 5 + 5) - 0.5) * 0.7;
+            const jz = (tileHash(c * 7 + 6, r * 11 + 6) - 0.5) * 0.7;
+            spots.push({
+                x: x + jx,
+                z: z + jz,
+                rot: tileHash(c * 17 + 1, r * 19 + 1) * Math.PI * 2,
+            });
+        }
+    }
+    return spots;
 })();

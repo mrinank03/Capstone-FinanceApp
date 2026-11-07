@@ -14,19 +14,8 @@ const SCENARIOS: Record<AgeBracket, string> = {
     '18+': 'Draw scenarios from rent, a first salary, and loans. Cover credit, compound interest, diversification, and retirement basics.',
 };
 
-const DIFFICULTY: Record<AgeBracket, string> = {
-    '8-11': 'easy',
-    '12-14': 'easy to medium',
-    '15-17': 'medium',
-    '18+': 'medium to hard',
-};
-
 export function ageScenarios(ageBracket: AgeBracket): string {
     return SCENARIOS[ageBracket] ?? SCENARIOS['12-14'];
-}
-
-export function difficultyForAge(ageBracket: AgeBracket): string {
-    return DIFFICULTY[ageBracket] ?? DIFFICULTY['12-14'];
 }
 
 /** Difficulty band for a learn topic, from the player's curriculum position. */

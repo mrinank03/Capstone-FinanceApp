@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Instances, Instance } from '@react-three/drei';
 import * as THREE from 'three';
 import { PALM_CONFIG } from './config';
+import Frozen from './Frozen';
 
 /**
  * Palm trees on the beach-side grass outside the ring road (see PALM_CONFIG
@@ -75,9 +76,9 @@ export default function PalmTrees() {
     if (palms.length === 0) return null;
 
     return (
-        <group>
+        <Frozen>
             {/* Trunks */}
-            <Instances limit={palms.length} range={palms.length} castShadow receiveShadow={false}>
+            <Instances limit={palms.length} range={palms.length} frames={2} frustumCulled={false} castShadow receiveShadow={false}>
                 <cylinderGeometry args={[TRUNK_RADIUS_TOP, TRUNK_RADIUS_BOTTOM, TRUNK_HEIGHT, 6]} />
                 <meshStandardMaterial color={TRUNK_COLOR} roughness={1} flatShading />
                 {palms.map((t, i) => (
@@ -91,7 +92,7 @@ export default function PalmTrees() {
             </Instances>
 
             {/* Fronds — a fixed fan per tree, one Instance per blade */}
-            <Instances limit={fronds.length} range={fronds.length} castShadow={false} receiveShadow={false}>
+            <Instances limit={fronds.length} range={fronds.length} frames={2} frustumCulled={false} castShadow={false} receiveShadow={false}>
                 <boxGeometry args={[FROND_WIDTH, FROND_THICKNESS, FROND_LENGTH]} />
                 <meshStandardMaterial roughness={0.9} flatShading />
                 {fronds.map((f, i) => (
@@ -104,6 +105,6 @@ export default function PalmTrees() {
                     />
                 ))}
             </Instances>
-        </group>
+        </Frozen>
     );
 }

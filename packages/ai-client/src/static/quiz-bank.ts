@@ -6,9 +6,9 @@
  * ageBracket and ignored it. Content belongs beside the generator that stands
  * in for the model, not in a route handler.
  *
- * Written for 14 and up, which is who the app is for. The brackets still
- * differ, but the youngest is a fourteen-year-old with a part-time job rather
- * than a child with pocket money, and every amount is in dollars: the ledger
+ * Written for 12 and up, which is who the app is for. The brackets still
+ * differ, but the youngest is a twelve-year-old doing odd jobs rather than a
+ * small child with pocket money, and every amount is in dollars: the ledger
  * runs on coins, but a question that reasons in coins teaches nothing the
  * player can use outside the game.
  */
@@ -19,12 +19,12 @@ import type { GeneratedQuizQuestion } from '../interface';
 type StaticQuestion = Omit<GeneratedQuizQuestion, 'id'>;
 
 /**
- * The two youngest brackets share one bank. The app is for 14 and up, so there
+ * The two youngest brackets share one bank. The app is for 12 and up, so there
  * is no separate child-level set to fall back to.
  */
 const TEEN_BANK: StaticQuestion[] = [
     {
-        question: 'You get paid $320 for a month of weekend shifts. What is the first thing worth deciding?',
+        question: 'You earn $320 from a month of odd jobs. What is the first thing worth deciding?',
         options: ['What to buy with it', 'How much of it you are not going to spend', 'Which shop has a sale', 'Whether to tell anyone'],
         correctIndex: 1,
         explanation: 'Deciding what you keep before you start spending is the whole trick. Whatever is left at the end of the month is never the same number.',

@@ -34,6 +34,7 @@ import propertyRoutes from './routes/property';
 import sipRoutes from './routes/sip';
 import questRoutes from './routes/quests';
 import miniGameRoutes from './routes/minigames';
+import jobRoutes from './routes/jobs';
 import taxRoutes from './routes/tax';
 import newsRoutes from './routes/news';
 import fuelRoutes from './routes/fuel';
@@ -96,10 +97,6 @@ app.get('/api/health', (req, res) => {
     res.json({
         status: 'ok',
         timestamp: new Date().toISOString(),
-        services: {
-            database: 'ok', // TODO: Actual health check
-            redis: 'ok',    // TODO: Actual health check
-        },
     });
 });
 
@@ -125,6 +122,7 @@ app.use('/api/property', propertyRoutes);
 app.use('/api/sip', sipRoutes);
 app.use('/api/quests', questRoutes);
 app.use('/api/minigames', miniGameRoutes);
+app.use('/api/jobs', jobRoutes);
 app.use('/api/tax', taxRoutes);
 app.use('/api/news', newsRoutes);
 app.use('/api/fuel', fuelRoutes);

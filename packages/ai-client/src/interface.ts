@@ -52,18 +52,6 @@ export interface GeneratedQuizQuestion {
 }
 
 /**
- * Result from AI generation with metadata
- */
-export interface GenerationResult<T> {
-    success: boolean;
-    data?: T;
-    error?: string;
-    latencyMs: number;
-    usedFallback: boolean;
-    generatorUsed: string;
-}
-
-/**
  * Generated learning topic structure
  */
 export interface GeneratedLearnTopic {

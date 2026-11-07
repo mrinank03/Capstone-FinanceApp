@@ -13,7 +13,6 @@ import { authenticate, generateToken, setAuthCookie, clearAuthCookie, requirePar
 const router = Router();
 
 const ageBracketMap: Record<string, AgeBracket> = {
-    '8-11': AgeBracket.age_8_11,
     '12-14': AgeBracket.age_12_14,
     '15-17': AgeBracket.age_15_17,
     '18+': AgeBracket.age_18_plus,
@@ -28,7 +27,7 @@ const registerSchema = z.object({
     password: z.string().min(8).max(100),
     displayName: z.string().min(2).max(50),
     role: z.enum(['child', 'parent']),
-    ageBracket: z.enum(['8-11', '12-14', '15-17', '18+']),
+    ageBracket: z.enum(['12-14', '15-17', '18+']),
     parentEmail: z.string().email().optional(),
     timezone: z.string().default('UTC'),
 });
@@ -80,9 +79,9 @@ router.post('/register', asyncHandler(async (req, res) => {
             consentGiven = true;
         }
 
-        // For younger users (8-14), auto-consent if no parent email provided
+        // For younger users (12-14), auto-consent if no parent email provided
         // This allows easier testing/development
-        if (['8-11', '12-14'].includes(data.ageBracket)) {
+        if (data.ageBracket === '12-14') {
             if (data.parentEmail) {
                 // Find parent by email
                 const parent = await prisma.user.findFirst({

@@ -374,7 +374,7 @@ function GasPump({ position, rotation = 0 }: { position: [number, number, number
     return (
         <group position={position} rotation={[0, rotation, 0]}>
             {near && vehicle && (
-                <Html position={[0, 1.9, 0]} center zIndexRange={[100, 0]} distanceFactor={6}>
+                <Html position={[0, 1.9, 0]} center zIndexRange={[15, 0]} distanceFactor={6}>
                     <div
                         className="rounded-lg px-3 py-1.5 text-center whitespace-nowrap shadow-xl"
                         style={{
@@ -449,7 +449,7 @@ function Stall({ position, rotation = 0 }: { position: [number, number, number];
             </mesh>
             {/* Goods */}
             {[-0.25, 0.05, 0.3].map((x, i) => (
-                <mesh key={i} position={[x, 0.55, 0.05]} castShadow>
+                <mesh key={i} position={[x, 0.55, 0.05]}>
                     <boxGeometry args={[0.18, 0.1, 0.24]} />
                     <meshStandardMaterial color={['#f59e0b', '#22c55e', '#ef4444'][i]} />
                 </mesh>
@@ -463,7 +463,7 @@ function Stall({ position, rotation = 0 }: { position: [number, number, number];
             ))}
             {/* Striped canopy */}
             {Array.from({ length: 5 }, (_, i) => (
-                <mesh key={i} position={[(i - 2) * 0.21, 1.12, 0.05]} rotation={[0.35, 0, 0]} castShadow>
+                <mesh key={i} position={[(i - 2) * 0.21, 1.12, 0.05]} rotation={[0.35, 0, 0]}>
                     <boxGeometry args={[0.21, 0.03, 0.75]} />
                     <meshStandardMaterial color={colors[i % 2]} roughness={0.8} />
                 </mesh>
@@ -583,6 +583,8 @@ function Planter({ position }: { position: [number, number, number] }) {
 // road, which hides most of the overlap.
 // ---------------------------------------------------------------------------
 const CAR_DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// Beyond this a car is a few fogged pixels. It keeps driving, just undrawn.
+const CAR_DRAW_RADIUS = 50;
 
 function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
     const ref = useRef<THREE.Group>(null);
@@ -682,6 +684,10 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
         const pz = z1 + (z2 - z1) * d.t + offZ;
         ref.current.position.set(px, CAR_LIFT, pz);
         ref.current.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+
+        const fromPlayerX = px - playerPosition.x;
+        const fromPlayerZ = pz - playerPosition.z;
+        ref.current.visible = fromPlayerX * fromPlayerX + fromPlayerZ * fromPlayerZ < CAR_DRAW_RADIUS * CAR_DRAW_RADIUS;
     });
 
     return <group ref={ref}><Clone object={scene} scale={CAR_SCALE} /></group>;

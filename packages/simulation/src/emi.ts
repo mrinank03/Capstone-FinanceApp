@@ -137,8 +137,3 @@ export function isAffordable(
     };
 }
 
-/** Interest accrued on a carried credit-card balance for one month. */
-export function creditCardMonthlyInterest(balance: number, apr: number): number {
-    if (balance <= 0) return 0;
-    return bankersRound(balance * (apr / 12));
-}

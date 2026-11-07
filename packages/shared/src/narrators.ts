@@ -416,8 +416,3 @@ export function getDialogue(id: string): Dialogue | undefined {
     return DIALOGUE_BY_ID[id];
 }
 
-/** The dialogue that opens a level, if it has one. */
-export function introDialogueFor(level: number): Dialogue | undefined {
-    return DIALOGUES.find((d) => d.level === level && d.id.endsWith('_intro'))
-        ?? DIALOGUES.find((d) => d.level === level && d.id.endsWith('_welcome'));
-}

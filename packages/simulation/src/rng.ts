@@ -90,9 +90,3 @@ export function createRNG(userSeed: string, simTimeISO: string): DeterministicRN
     };
 }
 
-/**
- * Create a simple RNG from just a seed string (for testing)
- */
-export function createSimpleRNG(seed: string): DeterministicRNG {
-    return createRNG(seed, '');
-}

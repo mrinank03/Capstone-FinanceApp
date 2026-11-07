@@ -76,7 +76,6 @@ const OVERLAY_MIN_LEVEL: Record<string, number> = {
     quiz: 0,
     loans: 3,
     properties: 3,
-    store: 3,
     dealership: 3,
     tax: 4,
     stock_market: 5,

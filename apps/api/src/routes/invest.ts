@@ -23,7 +23,7 @@ import {
 import { syncObjectives } from '../services/progression';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
-import { recordTransaction, TransactionInput } from '../services/ledger';
+import { recordTransaction } from '../services/ledger';
 import { updateUserLevel } from '../services/level';
 
 const router = Router();

@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import { prisma } from '@fincraft/database';
-import { asyncHandler, createError } from '../middleware/error-handler';
+import { asyncHandler } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 
 const router = Router();

@@ -5,7 +5,7 @@
  * Events have probability, severity, and impact distributions.
  */
 
-import { EVENTS, GAME_CONFIG } from '@fincraft/shared';
+import { EVENTS } from '@fincraft/shared';
 import type { EventSeverity } from '@fincraft/shared';
 import type { DeterministicRNG } from './rng';
 
@@ -135,75 +135,3 @@ function calculateEventImpact(
     }
 }
 
-/**
- * Apply an event's impact to player finances
- * 
- * @param event - The generated event
- * @param currentCash - Player's current cash
- * @returns New cash balance and whether emergency loan is needed
- */
-export function applyEventImpact(
-    event: GeneratedEvent,
-    currentCash: number
-): { newCash: number; needsEmergencyLoan: boolean; loanAmount: number } {
-    const newCash = currentCash + event.impact;
-
-    if (newCash < 0) {
-        // Player needs emergency loan
-        const loanAmount = Math.min(
-            Math.abs(newCash),
-            GAME_CONFIG.EMERGENCY_LOAN_MAX
-        );
-
-        return {
-            newCash: newCash + loanAmount,
-            needsEmergencyLoan: true,
-            loanAmount,
-        };
-    }
-
-    return {
-        newCash,
-        needsEmergencyLoan: false,
-        loanAmount: 0,
-    };
-}
-
-/**
- * Calculate emergency loan penalty
- */
-export function calculateLoanPenalty(loanAmount: number): number {
-    return Math.round(loanAmount * GAME_CONFIG.EMERGENCY_LOAN_PENALTY_RATE);
-}
-
-/**
- * Check if an event should trigger educational content
- */
-export function shouldShowEducation(event: GeneratedEvent): boolean {
-    // Show education for negative events that involve lessons
-    return event.isNegative && event.tags.includes('lesson');
-}
-
-/**
- * Get a summary of recent events for feedback
- */
-export function summarizeRecentEvents(events: GeneratedEvent[]): {
-    totalPositive: number;
-    totalNegative: number;
-    eventTypes: string[];
-} {
-    let totalPositive = 0;
-    let totalNegative = 0;
-    const eventTypes: string[] = [];
-
-    for (const event of events) {
-        if (event.isNegative) {
-            totalNegative += Math.abs(event.impact);
-        } else {
-            totalPositive += event.impact;
-        }
-        eventTypes.push(event.name);
-    }
-
-    return { totalPositive, totalNegative, eventTypes };
-}
