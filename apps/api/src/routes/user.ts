@@ -3,7 +3,9 @@
  */
 
 import { Router } from 'express';
+import { z } from 'zod';
 import { prisma } from '@fincraft/database';
+import { ACHIEVEMENTS, getLevel, TUTORIAL_REWARD, TUTORIAL_MAX_STEP } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireParent } from '../middleware/auth';
 
@@ -55,8 +57,168 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
                 creditCardBalance: user.gameState.creditCardBalance,
                 monthlyExpenses: user.gameState.monthlyExpenses,
                 simDay: user.gameState.simDay,
+                tutorialStep: user.gameState.tutorialStep,
+                tutorialDone: user.gameState.tutorialDoneAt != null,
             } : null,
         },
+    });
+}));
+
+/**
+ * GET /api/user/profile
+ *
+ * Everything the player-card panel shows, in one request. Net worth is worked
+ * out here from live balances rather than read from GameState.netWorth, which
+ * nothing keeps current as prices move and interest lands.
+ */
+router.get('/profile', authenticate, asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+
+    const [user, investments, properties, loans, achievements, quests, jobs] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, include: { gameState: true } }),
+        prisma.investment.findMany({ where: { userId }, include: { asset: true } }),
+        prisma.property.findMany({ where: { userId }, select: { currentValue: true } }),
+        prisma.loan.findMany({ where: { userId, isClosed: false }, select: { outstanding: true } }),
+        prisma.unlockedAchievement.count({ where: { userId } }),
+        prisma.completedQuest.count({ where: { userId } }),
+        prisma.jobRun.count({ where: { userId } }),
+    ]);
+
+    if (!user?.gameState) throw createError('User not found', 404, 'USER_NOT_FOUND');
+    const gs = user.gameState;
+
+    // Same valuation rule as /api/portfolio: deposits at principal, anything
+    // traded at quantity x current price.
+    const investmentValue = investments.reduce(
+        (sum, inv) =>
+            sum + (inv.asset.category === 'fd'
+                ? inv.principal ?? 0
+                : Math.round(inv.quantity * inv.asset.currentPrice)),
+        0
+    );
+    const propertyValue = properties.reduce((sum, p) => sum + p.currentValue, 0);
+    const debt = loans.reduce((sum, l) => sum + l.outstanding, 0) + gs.creditCardBalance;
+
+    const level = getLevel(gs.financeLevel);
+
+    res.json({
+        success: true,
+        data: {
+            id: user.id,
+            displayName: user.displayName,
+            email: user.email,
+            avatar: user.avatar,
+            role: user.role,
+            ageBracket: user.ageBracket,
+            memberSince: user.createdAt,
+            progress: {
+                financeLevel: gs.financeLevel,
+                levelName: level.name,
+                levelsPassed: gs.passedQuizLevels?.length ?? 0,
+                xp: gs.xp,
+                xpLevel: gs.level,
+                achievements,
+                achievementsTotal: ACHIEVEMENTS.length,
+                questsCompleted: quests,
+                jobsWorked: jobs,
+                quizStreak: gs.quizStreak,
+            },
+            money: {
+                cash: gs.cash,
+                savings: gs.savings,
+                gems: gs.gems,
+                investments: investmentValue,
+                property: propertyValue,
+                debt,
+                netWorth: gs.cash + gs.savings + investmentValue + propertyValue - debt,
+                monthlyIncome: gs.monthlyIncome,
+                interestEarned: gs.interestEarned,
+            },
+            activity: {
+                hearts: gs.hearts,
+                activeDays: gs.activeDays,
+                simDay: gs.simDay,
+                simTime: gs.simTime,
+            },
+        },
+    });
+}));
+
+const profileSchema = z.object({ displayName: z.string().trim().min(2).max(50) });
+
+/**
+ * PATCH /api/user/profile
+ * Rename. Same bounds as registration.
+ */
+router.patch('/profile', authenticate, asyncHandler(async (req, res) => {
+    const { displayName } = profileSchema.parse(req.body);
+    await prisma.user.update({ where: { id: req.user!.id }, data: { displayName } });
+    res.json({ success: true, data: { displayName } });
+}));
+
+// A 160px JPEG is ~10 KB, ~14 KB as base64. 100 KB leaves room for a busy
+// photo without letting the field become file storage. The client resizes
+// before sending, so only a hand-rolled request comes near this.
+const AVATAR_MAX_CHARS = 100_000;
+const avatarSchema = z.object({
+    avatar: z
+        .string()
+        .max(AVATAR_MAX_CHARS)
+        .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/, 'Must be a JPEG, PNG or WebP image')
+        .nullable(),
+});
+
+/**
+ * PUT /api/user/avatar
+ * Set the profile photo, or clear it with { avatar: null }. Mounted with its own
+ * body parser in server.ts, since the global one caps bodies at 10 KB.
+ */
+router.put('/avatar', authenticate, asyncHandler(async (req, res) => {
+    const { avatar } = avatarSchema.parse(req.body);
+    await prisma.user.update({ where: { id: req.user!.id }, data: { avatar } });
+    res.json({ success: true, data: { avatar } });
+}));
+
+// On MongoDB a never-written optional field is missing, not null, and Prisma's
+// `null` filter only matches an explicit null. New accounts are the missing case.
+const TUTORIAL_UNFINISHED = {
+    OR: [{ tutorialDoneAt: null }, { tutorialDoneAt: { isSet: false } }],
+};
+
+const tutorialStepSchema = z.object({ step: z.number().int().min(0).max(TUTORIAL_MAX_STEP) });
+
+/**
+ * PUT /api/user/tutorial
+ * Save the step to resume at. Ignored once the tutorial is finished, so a
+ * replay (which never calls this anyway) cannot reopen it.
+ */
+router.put('/tutorial', authenticate, asyncHandler(async (req, res) => {
+    const { step } = tutorialStepSchema.parse(req.body);
+    await prisma.gameState.updateMany({
+        where: { userId: req.user!.id, ...TUTORIAL_UNFINISHED },
+        data: { tutorialStep: step },
+    });
+    res.json({ success: true, data: { step } });
+}));
+
+/**
+ * POST /api/user/tutorial/complete
+ * Finish the tutorial: starts the game clock (the worker skips unfinished
+ * players) and pays TUTORIAL_REWARD exactly once. The conditional update is
+ * what makes it once — two racing calls cannot both match tutorialDoneAt null.
+ */
+router.post('/tutorial/complete', authenticate, asyncHandler(async (req, res) => {
+    const result = await prisma.gameState.updateMany({
+        where: { userId: req.user!.id, ...TUTORIAL_UNFINISHED },
+        data: {
+            tutorialDoneAt: new Date(),
+            gems: { increment: TUTORIAL_REWARD.gems },
+            xp: { increment: TUTORIAL_REWARD.xp },
+        },
+    });
+    res.json({
+        success: true,
+        data: { rewarded: result.count > 0, reward: result.count > 0 ? TUTORIAL_REWARD : null },
     });
 }));
 

@@ -10,12 +10,13 @@
  * opens them — knowing what is coming is part of the progression.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { ChevronLeft, Smartphone, X, Lock } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
+import { useOverlayStore } from '../../stores/overlay';
 import PhoneAppView from './PhoneApps';
 import { CLOSE_PHONE_EVENT } from '../../stores/activeJob';
-import { useGraphicsStore, GraphicsQuality } from '../../stores/graphics';
+import { usePhoneStore } from '../../stores/phone';
 
 export interface PhoneAppDef {
     id: string;
@@ -39,46 +40,43 @@ export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'advisor', name: 'Advisor', icon: '🤖', color: '#06b6d4', description: 'Feedback on the decisions you made', minLevel: 7 },
 ];
 
-const QUALITIES: { id: GraphicsQuality; label: string }[] = [
-    { id: 'low', label: 'Low' },
-    { id: 'medium', label: 'Medium' },
-];
-
-function GraphicsPicker() {
-    const quality = useGraphicsStore((s) => s.quality);
-    const setQuality = useGraphicsStore((s) => s.setQuality);
-    return (
-        <div className="mx-4 mb-4 flex items-center gap-2 rounded-xl bg-slate-800/70 p-1.5">
-            <span className="pl-1.5 text-[10px] font-bold text-slate-400">Graphics</span>
-            <div className="ml-auto flex gap-1">
-                {QUALITIES.map((q) => (
-                    <button
-                        key={q.id}
-                        onClick={() => setQuality(q.id)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
-                            quality === q.id ? 'bg-emerald-500 text-white' : 'text-slate-300 hover:bg-slate-700'
-                        }`}
-                    >
-                        {q.label}
-                    </button>
-                ))}
-            </div>
-        </div>
-    );
-}
-
 export default function Phone() {
-    const [open, setOpen] = useState(false);
-    const [appId, setAppId] = useState<string | null>(null);
+    const { open, appId, setOpen, setAppId } = usePhoneStore();
     const progression = useProgressionStore((s) => s.progression);
     const level = progression?.financeLevel ?? 0;
 
     // A side job that moves into the city (the Café, the dog walk) closes the phone.
     useEffect(() => {
-        const close = () => { setOpen(false); setAppId(null); };
+        const close = () => setOpen(false);
         window.addEventListener(CLOSE_PHONE_EVENT, close);
         return () => window.removeEventListener(CLOSE_PHONE_EVENT, close);
-    }, []);
+    }, [setOpen]);
+
+    // P toggles the phone from anywhere in the city.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key.toLowerCase() !== 'p' || e.repeat) return;
+            // Leave Cmd/Ctrl+P (print) and friends to the browser.
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            // Typing a "p" into a field (bank amount, profile name) is just typing.
+            const el = document.activeElement as HTMLElement | null;
+            if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+            // An open panel covers the Phone button too, so the key matches it.
+            if (useOverlayStore.getState().activeOverlay) return;
+
+            e.preventDefault();
+            if (open) {
+                setOpen(false);
+            } else {
+                // In free-look the mouse is captured; the phone needs a cursor.
+                // CityCanvas notices the lock dropping and resumes on a city click.
+                if (document.pointerLockElement) document.exitPointerLock();
+                setOpen(true);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, setOpen]);
 
     useEffect(() => {
         if (!open) return;
@@ -89,7 +87,7 @@ export default function Phone() {
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [open, appId]);
+    }, [open, appId, setOpen, setAppId]);
 
     const activeApp = appId ? PHONE_APPS.find((a) => a.id === appId) : null;
 
@@ -98,11 +96,15 @@ export default function Phone() {
             {/* Launcher */}
             <button
                 onClick={() => setOpen(true)}
-                title="Phone"
+                data-tutorial="phone-button"
+                title="Phone (P)"
                 className="absolute right-3 top-[7.25rem] z-20 pointer-events-auto w-[15.5rem] h-12 px-3 rounded-2xl bg-gradient-to-b from-fuchsia-500 to-pink-600 border border-pink-200/70 shadow-xl text-white flex items-center justify-center gap-2 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
                 <Smartphone className="w-5 h-5" />
                 <span className="text-sm font-bold">Phone</span>
+                <kbd className="ml-1 w-5 h-5 rounded-md bg-white/25 border border-white/40 flex items-center justify-center font-mono text-[10px] font-bold">
+                    P
+                </kbd>
             </button>
 
             {!open ? null : (
@@ -155,6 +157,7 @@ export default function Phone() {
                                             return (
                                                 <button
                                                     key={app.id}
+                                                    data-tutorial={`phone-app-${app.id}`}
                                                     disabled={locked}
                                                     onClick={() => setAppId(app.id)}
                                                     title={locked ? `Unlocks at Level ${app.minLevel}` : app.description}
@@ -183,7 +186,6 @@ export default function Phone() {
                                             );
                                         })}
                                     </div>
-                                    <GraphicsPicker />
                                     </>
                                 )}
                             </div>

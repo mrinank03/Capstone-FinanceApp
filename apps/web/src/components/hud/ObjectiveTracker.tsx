@@ -34,7 +34,7 @@ export default function ObjectiveTracker() {
     // a to-do list and becomes the badge.
     if (isComplete) {
         return (
-            <div className="absolute top-[7.25rem] left-3 z-20 pointer-events-auto">
+            <div data-tutorial="objectives" className="absolute top-[7.25rem] left-3 z-20 pointer-events-auto">
                 <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500/90 to-orange-500/90 backdrop-blur-md border border-amber-300/60 shadow-xl">
                     <Trophy className="w-5 h-5 text-white shrink-0" />
                     <div className="leading-tight">
@@ -49,7 +49,7 @@ export default function ObjectiveTracker() {
     }
 
     return (
-        <div className="absolute top-[7.25rem] left-3 z-20 pointer-events-auto w-[15.5rem]">
+        <div data-tutorial="objectives" className="absolute top-[7.25rem] left-3 z-20 pointer-events-auto w-[15.5rem]">
             <button
                 onClick={() => setOpen((v) => !v)}
                 className={`w-full h-12 flex items-center gap-2 px-3 rounded-2xl border shadow-xl text-white font-bold text-sm transition-all hover:scale-105 active:scale-95 cursor-pointer bg-gradient-to-r ${

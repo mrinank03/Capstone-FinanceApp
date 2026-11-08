@@ -22,6 +22,7 @@ import { useGameStore } from '../../stores/game';
 import { useProgressionStore } from '../../stores/progression';
 import { useNarratorStore } from '../../stores/narrator';
 import NarratorButton from '../narrator/NarratorButton';
+import { MONTH_LENGTH_MS, DAYS_PER_MONTH } from '../../game/clock';
 
 interface FDProduct {
     id: string;
@@ -80,6 +81,16 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
     };
 
     useEffect(() => { void load(); }, []);
+
+    // Interest, wages and expenses land once per in-game day. Fetching only on
+    // open meant the balances sat still while the panel was up, which is exactly
+    // when a Level 1 player is watching for their first interest to arrive.
+    useEffect(() => {
+        const id = setInterval(() => {
+            api.get('/api/bank/account').then((r) => setAccount(r.data.data)).catch(() => {});
+        }, MONTH_LENGTH_MS / DAYS_PER_MONTH);
+        return () => clearInterval(id);
+    }, []);
 
     // Quote every deposit against the amount typed, so the maturity figure is on
     // screen before the money is locked away rather than after.
@@ -163,7 +174,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
     return (
         <div className="space-y-4">
             {/* Balances */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" data-tutorial="bank-balances">
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Cash in pocket

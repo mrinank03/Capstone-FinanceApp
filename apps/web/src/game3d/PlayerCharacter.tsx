@@ -7,6 +7,7 @@ import { jobWorld } from '../stores/activeJob';
 import { PLAYER_SCALE, CAR_SCALE } from './traffic';
 import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
+import { cameraModeState } from './cameraMode';
 import { fuelState, depleteFuel, EMPTY_SPEED_FACTOR } from './fuelState';
 import { modelUrl } from './assets';
 import { useCustomizationStore } from '../stores/customization';
@@ -38,6 +39,14 @@ const VEHICLE_ACCEL = 26;
 // braking than a genuine skid.
 const VEHICLE_FRICTION = 34;
 const VEHICLE_REVERSE_FACTOR = 0.4; // reverse tops out well below forward speed
+// Fixed-camera (screen-relative) driving. The nose has to swing round to the
+// pressed direction before the car goes anywhere useful, so it turns faster
+// than tank steering does, keeps a little authority at rest so it can start
+// turning from a standstill, and never drops below a crawl mid-U-turn.
+// Snapping the heading instantly was tried and made the car uncontrollable.
+const FIXED_TURN_RATE = 4.2;
+const FIXED_MIN_TURN_SCALE = 0.4;
+const FIXED_MIN_SPEED_FACTOR = 0.25;
 const UP = new THREE.Vector3(0, 1, 0);
 
 // The player's car is the same size as the traffic. Kenney cars render 1.148
@@ -299,7 +308,55 @@ export default function PlayerCharacter({
         const k = keys.current;
         const dt = Math.min(delta, MAX_STEP_DELTA);
 
-        if (equippedVehicle) {
+        if (equippedVehicle && cameraModeState.mode === 'fixed') {
+            // Fixed camera: WASD is screen-relative, like a top-down racer. W
+            // drives up the screen, D to the right, and so on; diagonals work.
+            // The chase cams below keep tank controls because there "forward"
+            // already is the screen's up. A car still can't strafe, so instead
+            // of moving sideways it turns its nose toward the pressed direction
+            // at a capped rate and drives along its own heading — the same
+            // movement and collision code as the other modes, below.
+            const upInput = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+            const rightInput = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+            const maxForward = fuelState.fuel > 0 ? DRIVE_SPEED : DRIVE_SPEED * EMPTY_SPEED_FACTOR;
+
+            let targetSpeed = 0;
+            if (upInput !== 0 || rightInput !== 0) {
+                camera.getWorldDirection(forwardVec.current);
+                forwardVec.current.y = 0;
+                forwardVec.current.normalize();
+                rightVec.current.crossVectors(forwardVec.current, UP).normalize();
+                moveVec.current
+                    .copy(forwardVec.current)
+                    .multiplyScalar(upInput)
+                    .addScaledVector(rightVec.current, rightInput);
+
+                const desired = Math.atan2(moveVec.current.x, moveVec.current.z);
+                const heading = groupRef.current.rotation.y;
+                // Shortest signed angle from where the nose points to where the
+                // player wants to go, in (-PI, PI].
+                const diff = Math.atan2(Math.sin(desired - heading), Math.cos(desired - heading));
+
+                // Unlike tank steering this needs some authority at a standstill,
+                // or pressing a direction the car isn't facing would do nothing.
+                const turnScale = THREE.MathUtils.clamp(Math.abs(vehicleSpeed.current) / 1.2, FIXED_MIN_TURN_SCALE, 1);
+                const maxTurn = FIXED_TURN_RATE * turnScale * dt;
+                groupRef.current.rotation.y = heading + THREE.MathUtils.clamp(diff, -maxTurn, maxTurn);
+
+                // Full speed once roughly lined up; slower the further off the
+                // nose is, so a U-turn brakes into a tight arc rather than
+                // swinging wide at top speed. Never below a crawl, so it always
+                // makes progress round.
+                targetSpeed = maxForward * THREE.MathUtils.clamp(Math.cos(diff), FIXED_MIN_SPEED_FACTOR, 1);
+            }
+
+            // Accelerate toward the target, shed speed at the coasting rate.
+            const rate = vehicleSpeed.current < targetSpeed ? VEHICLE_ACCEL : VEHICLE_FRICTION;
+            const stepToTarget = rate * dt;
+            vehicleSpeed.current = vehicleSpeed.current < targetSpeed
+                ? Math.min(targetSpeed, vehicleSpeed.current + stepToTarget)
+                : Math.max(targetSpeed, vehicleSpeed.current - stepToTarget);
+        } else if (equippedVehicle) {
             // Real car controls: W/S is throttle along the car's *own*
             // heading (not the camera), A/D steers. This is deliberately not
             // the on-foot scheme below — a car doesn't strafe.
@@ -342,7 +399,11 @@ export default function PlayerCharacter({
                 const reverseMirror = Math.sign(vehicleSpeed.current) || 1;
                 groupRef.current.rotation.y += steerInput * reverseMirror * VEHICLE_TURN_RATE * steerScale * dt;
             }
+        }
 
+        if (equippedVehicle) {
+            // Both control schemes above only set heading and speed; moving,
+            // fuel and collision are the same whichever camera is active.
             const heading = groupRef.current.rotation.y;
             const dx = Math.sin(heading) * vehicleSpeed.current * dt;
             const dz = Math.cos(heading) * vehicleSpeed.current * dt;
@@ -446,6 +507,8 @@ export default function PlayerCharacter({
         // as the position above — read every frame, so a plain field beats a
         // React/zustand round trip.
         playerPosition.rot = groupRef.current.rotation.y;
+        // The walk bob, so anything held in the hand (the dog's lead) bobs too.
+        playerPosition.y = groupRef.current.position.y;
     });
 
     return (

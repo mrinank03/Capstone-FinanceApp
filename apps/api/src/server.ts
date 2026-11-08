@@ -59,8 +59,14 @@ app.use(cors({
     credentials: true,
 }));
 
-// Parse JSON bodies
-app.use(express.json({ limit: '10kb' }));
+// Parse JSON bodies. 10 KB everywhere except the profile-photo upload, which
+// carries a small image as a data: URL and gets a larger cap of its own rather
+// than raising the limit for every route.
+const jsonDefault = express.json({ limit: '10kb' });
+const jsonAvatar = express.json({ limit: '128kb' });
+app.use((req, res, next) =>
+    (req.path === '/api/user/avatar' ? jsonAvatar : jsonDefault)(req, res, next)
+);
 
 // Parse cookies
 app.use(cookieParser());

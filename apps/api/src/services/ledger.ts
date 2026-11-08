@@ -2,7 +2,28 @@
  * Ledger Service - Immutable Transaction Recording
  */
 
-import { prisma, TransactionType } from '@fincraft/database';
+import { prisma, Prisma, TransactionType } from '@fincraft/database';
+
+/**
+ * Mongo aborts a transaction whose document another writer touched mid-flight
+ * (Prisma P2034). The worker writes every player's GameState once per in-game
+ * day, so a click that lands on a tick boundary hits this; retrying is correct
+ * because the whole transaction re-reads and re-validates from scratch.
+ */
+const MAX_CONFLICT_RETRIES = 4;
+
+async function withConflictRetry<T>(run: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await run();
+        } catch (error) {
+            const conflict =
+                error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
+            if (!conflict || attempt >= MAX_CONFLICT_RETRIES) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 15 * attempt));
+        }
+    }
+}
 
 export interface TransactionInput {
     userId: string;
@@ -27,12 +48,17 @@ export interface TransactionResult {
 /**
  * Record a transaction in the immutable ledger
  * Also updates the user's game state (cash and net worth)
+ *
+ * `also` lets a caller move a second balance in the same transaction, so a
+ * transfer such as cash -> savings either happens in full or not at all. It
+ * receives the state read inside the transaction and may throw to abort.
  */
 export async function recordTransaction(
-    input: TransactionInput
+    input: TransactionInput,
+    also?: (gameState: { cash: number; savings: number }) => Prisma.GameStateUpdateInput
 ): Promise<TransactionResult> {
     // Use a transaction to ensure atomicity
-    return prisma.$transaction(async (tx) => {
+    return withConflictRetry(() => prisma.$transaction(async (tx) => {
         // Get current game state
         const gameState = await tx.gameState.findUnique({
             where: { userId: input.userId },
@@ -49,6 +75,8 @@ export async function recordTransaction(
         if (newCash < 0 && input.type !== 'loan') {
             throw new Error('Insufficient funds');
         }
+
+        const extra = also ? also(gameState) : {};
 
         // Create transaction record
         const transaction = await tx.transaction.create({
@@ -69,6 +97,7 @@ export async function recordTransaction(
         await tx.gameState.update({
             where: { userId: input.userId },
             data: {
+                ...extra,
                 cash: newCash,
                 // Net worth updates will be handled separately (includes investments)
             },
@@ -82,7 +111,7 @@ export async function recordTransaction(
             timestamp: transaction.timestamp,
             description: transaction.description || undefined,
         };
-    });
+    }));
 }
 
 /**
@@ -114,7 +143,9 @@ export async function calculateNetWorth(userId: string): Promise<number> {
         }
     }
 
-    return gameState.cash + investmentValue;
+    // Savings is the player's money as much as cash is; leaving it out made a
+    // deposit look like a loss to anything reading net worth.
+    return gameState.cash + gameState.savings + investmentValue;
 }
 
 /**

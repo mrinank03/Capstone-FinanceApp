@@ -10,11 +10,13 @@
 import {
     Briefcase,
     Building2,
+    ChevronRight,
     Compass,
     GraduationCap,
     Home,
     Landmark,
     LogOut,
+    Monitor,
     Repeat,
     Settings,
     ShoppingBag,
@@ -28,6 +30,13 @@ import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/auth';
 import { useGameStore } from '../../stores/game';
+import { useGraphicsStore, type GraphicsQuality } from '../../stores/graphics';
+import { useTutorialStore } from '../../stores/tutorial';
+
+const QUALITIES: { id: GraphicsQuality; label: string; hint: string }[] = [
+    { id: 'low', label: 'Low', hint: 'No shadows or effects. Smoothest on older laptops.' },
+    { id: 'medium', label: 'Medium', hint: 'Shadows and colour effects. The default.' },
+];
 import { useOverlayStore } from '../../stores/overlay';
 import { useProgressionStore, overlayMinLevel } from '../../stores/progression';
 import { BUILDING_CONFIG } from '../../game3d/config';
@@ -93,6 +102,9 @@ export default function BottomBar() {
     const { logout } = useAuthStore();
     const navigate = useNavigate();
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [graphicsOpen, setGraphicsOpen] = useState(false);
+    const quality = useGraphicsStore((s) => s.quality);
+    const setQuality = useGraphicsStore((s) => s.setQuality);
 
     const isUnlocked = (item: BottomBarItem) => {
         const buildingId = item.buildingId ?? item.gateBuildingId;
@@ -157,7 +169,53 @@ export default function BottomBar() {
                     </button>
 
                     {settingsOpen && (
-                        <div className="absolute right-0 bottom-full mb-2 w-44 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-1.5">
+                        <div className="absolute right-0 bottom-full mb-2 w-56 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-600/50 shadow-2xl p-1.5">
+                            {/* Graphics lives here rather than on the phone: it is a
+                                setting for the game, not something in the player's life. */}
+                            <button
+                                onClick={() => setGraphicsOpen((v) => !v)}
+                                aria-expanded={graphicsOpen}
+                                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-700/60 transition-colors cursor-pointer"
+                            >
+                                <Monitor className="w-4 h-4" /> Graphics
+                                <span className="ml-auto text-xs font-bold text-emerald-400">
+                                    {QUALITIES.find((q) => q.id === quality)?.label}
+                                </span>
+                                <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${graphicsOpen ? 'rotate-90' : ''}`} />
+                            </button>
+                            {graphicsOpen && (
+                                <div className="mx-1 mb-1 mt-0.5 space-y-1 rounded-lg bg-slate-800/70 p-1">
+                                    {QUALITIES.map((q) => (
+                                        <button
+                                            key={q.id}
+                                            onClick={() => setQuality(q.id)}
+                                            className={`w-full flex items-start gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer ${
+                                                quality === q.id ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-300 hover:bg-slate-700/70'
+                                            }`}
+                                        >
+                                            <span
+                                                className={`mt-1 w-2.5 h-2.5 rounded-full border shrink-0 ${
+                                                    quality === q.id ? 'bg-emerald-400 border-emerald-400' : 'border-slate-500'
+                                                }`}
+                                            />
+                                            <span>
+                                                <span className="block text-xs font-bold">{q.label}</span>
+                                                <span className="block text-[10px] text-slate-400 leading-snug">{q.hint}</span>
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            <button
+                                onClick={() => {
+                                    setSettingsOpen(false);
+                                    useTutorialStore.getState().start(0, true);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-700/60 transition-colors cursor-pointer"
+                            >
+                                <GraduationCap className="w-4 h-4" /> Replay tutorial
+                            </button>
+                            <div className="my-1 h-px bg-slate-700/70" />
                             <button
                                 onClick={handleLogout}
                                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer"

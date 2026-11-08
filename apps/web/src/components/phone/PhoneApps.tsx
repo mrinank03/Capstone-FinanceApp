@@ -154,7 +154,9 @@ function FinancesApp() {
                 <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                     Ask Fin
                 </p>
-                <NarratorButton dialogueId="l0_income" label="What am I actually earning?" />
+                <div data-tutorial="ask-income">
+                    <NarratorButton dialogueId="l0_income" label="What am I actually earning?" />
+                </div>
                 <NarratorButton dialogueId="l0_expenses" label="What are these fixed expenses?" />
                 <NarratorButton dialogueId="l0_tax" label="Why is tax coming out already?" />
             </div>

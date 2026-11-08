@@ -30,6 +30,10 @@ model User {
   email         String      @unique
   passwordHash  String
   displayName   String
+  // Profile photo as a small data: URL (the client crops and resizes to a
+  // 160px JPEG first, ~10 KB). Null means draw the default avatar face.
+  // Never selected by the auth middleware, which runs on every request.
+  avatar        String?
   role          UserRole
   parentId      String?     @db.ObjectId
   parent        User?       @relation("ParentChild", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -105,11 +109,23 @@ model GameState {
   passedQuizLevels    Int[]     @default([])
   seenDialogues       String[]  @default([])
 
+  // ---- First-run tutorial ----
+  // tutorialStep is the index of the step to resume at, so a reload or another
+  // device picks up mid-tutorial. tutorialDoneAt null means not finished; the
+  // worker does not advance game time until it is set. Accounts that existed
+  // before the tutorial were backfilled as done.
+  tutorialStep        Int       @default(0)
+  tutorialDoneAt      DateTime?
+
   // ---- Banking ----
   // Savings is deliberately a separate balance from `cash`. The Level 1 lesson is
   // that money in a pocket earns nothing, which needs somewhere for it to not be.
   savings             Int       @default(0)
   interestEarned      Int       @default(0)
+  // The fraction of a coin of savings interest not yet credited. Daily interest
+  // on a small balance is less than one coin; rounding each day threw it away
+  // (or invented it), so the remainder carries forward instead.
+  savingsInterestCarry Float    @default(0)
   creditCardBalance   Int       @default(0)
   creditCardInterest  Int       @default(0)
 

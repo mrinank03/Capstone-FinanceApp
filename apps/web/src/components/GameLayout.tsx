@@ -18,9 +18,34 @@ import NarratorPanel from './narrator/NarratorPanel';
 import NarratorTriggers from './narrator/NarratorTriggers';
 import Phone from './phone/Phone';
 import FuelGauge from './hud/FuelGauge';
+import Tutorial, { useHudVisible } from './tutorial/Tutorial';
+import type { HudPiece } from './tutorial/steps';
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
 import { useNarratorStore } from '../stores/narrator';
+
+/**
+ * Hides a HUD piece while the tutorial has not introduced it yet.
+ *
+ * The children stay mounted (GameHUD, for one, loads the game state), and the
+ * wrapper itself is not positioned, so the pieces keep their own z-index.
+ * `visibility` rather than pointer-events, because the pieces set
+ * pointer-events-auto on themselves and would override an inherited `none`.
+ */
+function HudSlot({ piece, children }: { piece: HudPiece; children: React.ReactNode }) {
+    const visible = useHudVisible(piece);
+    return (
+        <div
+            style={{
+                opacity: visible ? 1 : 0,
+                visibility: visible ? 'visible' : 'hidden',
+                transition: 'opacity 0.5s ease, visibility 0.5s',
+            }}
+        >
+            {children}
+        </div>
+    );
+}
 
 export default function GameLayout() {
     const [gameReady, setGameReady] = useState(false);
@@ -29,7 +54,6 @@ export default function GameLayout() {
     const fetchProgression = useProgressionStore((s) => s.fetch);
     const heartbeat = useProgressionStore((s) => s.heartbeat);
     const loadNarrators = useNarratorStore((s) => s.load);
-    const sayOnce = useNarratorStore((s) => s.sayOnce);
 
     // Owned property decides which decorative houses are the player's, so the
     // city needs it before the buildings render their plaques.
@@ -54,27 +78,16 @@ export default function GameLayout() {
     }, [heartbeat]);
 
     /**
-     * Start the tutorial.
+     * Narrators and progression, loaded together.
      *
-     * A brand-new account is on financeLevel 0 with nothing read, so Fin opens
-     * the game unprompted. `sayOnce` suppresses it afterwards.
-     *
-     * The two loads are awaited **in order, not in parallel**. `sayOnce` decides
-     * whether a script has been read by looking at progression.seenDialogues, and
-     * running them concurrently meant the check usually ran while progression was
-     * still null — which reads as "never seen", so returning players were made to
-     * sit through the welcome on every single reload.
+     * Fin's old corner welcome used to fire from here; the first-run tutorial
+     * (components/tutorial) replaced it, and finishing that is what starts a new
+     * player's game.
      */
     useEffect(() => {
-        let cancelled = false;
-
-        void (async () => {
-            await Promise.all([loadNarrators(), fetchProgression()]);
-            if (!cancelled) sayOnce('l0_welcome');
-        })();
-
-        return () => { cancelled = true; };
-    }, [loadNarrators, sayOnce, fetchProgression]);
+        void loadNarrators();
+        void fetchProgression();
+    }, [loadNarrators, fetchProgression]);
 
     return (
         <div className="fixed inset-0 overflow-hidden bg-slate-900">
@@ -95,15 +108,18 @@ export default function GameLayout() {
             {/* HUD layer (z-20) */}
             {gameReady && (
                 <>
-                    <GameHUD />
-                    <ObjectiveTracker />
-                    <BuildingCompass />
-                    <CameraModeHint />
-                    <Phone />
-                    <ActiveJobHUD />
-                    <StatusPanels />
-                    <FuelGauge />
-                    <BottomBar />
+                    {/* Each piece fades in as the first-run tutorial introduces it. */}
+                    <HudSlot piece="top"><GameHUD /></HudSlot>
+                    <HudSlot piece="objectives"><ObjectiveTracker /></HudSlot>
+                    <HudSlot piece="compass"><BuildingCompass /></HudSlot>
+                    <HudSlot piece="camera"><CameraModeHint /></HudSlot>
+                    <HudSlot piece="phone"><Phone /></HudSlot>
+                    <HudSlot piece="status">
+                        <ActiveJobHUD />
+                        <StatusPanels />
+                        <FuelGauge />
+                    </HudSlot>
+                    <HudSlot piece="bottom"><BottomBar /></HudSlot>
                 </>
             )}
 
@@ -127,6 +143,8 @@ export default function GameLayout() {
                     <AwaySummary />
                 </>
             )}
+            {/* First-run tutorial (z-60): above everything it spotlights. */}
+            {gameReady && <Tutorial />}
         </div>
     );
 }

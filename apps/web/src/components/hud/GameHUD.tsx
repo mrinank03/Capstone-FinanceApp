@@ -9,7 +9,9 @@ import { Star, Heart, TrendingUp, Plus, Gem } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
 import { useAuthStore } from '../../stores/auth';
 import { useOverlayStore } from '../../stores/overlay';
-import { useCustomizationStore } from '../../stores/customization';
+import { useProgressionStore } from '../../stores/progression';
+import { useProfileStore } from '../../stores/profile';
+import PlayerAvatar from '../PlayerAvatar';
 import { GAME_EVENTS, dispatchGameEvent, type GameStateUpdateDetail } from '../../game3d/events';
 import CoinCounter from './CoinCounter';
 
@@ -17,33 +19,24 @@ import CoinCounter from './CoinCounter';
 const SIDE_PANEL = 'sm:w-[15.5rem] h-[4.25rem]';
 const panel = 'pointer-events-auto bg-slate-900/85 backdrop-blur-md rounded-2xl border border-slate-600/40 shadow-xl';
 
-// Little Roblox-ish face on the player's shirt colour
-function AvatarFace({ color }: { color: string }) {
-    return (
-        <div
-            className="w-11 h-11 rounded-xl flex items-center justify-center shadow-md shrink-0"
-            style={{ background: `linear-gradient(160deg, ${color}, ${color}cc)` }}
-        >
-            <svg viewBox="0 0 40 40" className="w-8 h-8">
-                <circle cx="14" cy="16" r="3.2" fill="#0f172a" />
-                <circle cx="26" cy="16" r="3.2" fill="#0f172a" />
-                <path d="M12 25 Q20 32 28 25" stroke="#0f172a" strokeWidth="3" fill="none" strokeLinecap="round" />
-            </svg>
-        </div>
-    );
-}
 
 export default function GameHUD() {
     const { gameState, fetchGameState, refreshGameState } = useGameStore();
     const { user } = useAuthStore();
     const { openOverlay } = useOverlayStore();
-    const bodyColor = useCustomizationStore((s) => s.bodyColor);
+    // "Level" means the curriculum level everywhere else (phone, objectives, every
+    // lock message). gameState.level is the XP level, which starts at 1 and is
+    // shown on the XP pill instead, so the two never read as the same number.
+    const financeLevel = useProgressionStore((s) => s.progression?.financeLevel ?? 0);
+    const profile = useProfileStore((s) => s.profile);
+    const fetchProfile = useProfileStore((s) => s.fetch);
 
     useEffect(() => {
+        fetchProfile();
         fetchGameState();
         const interval = setInterval(() => refreshGameState(), 30000);
         return () => clearInterval(interval);
-    }, [fetchGameState, refreshGameState]);
+    }, [fetchGameState, refreshGameState, fetchProfile]);
 
     useEffect(() => {
         if (!gameState) return;
@@ -79,15 +72,23 @@ export default function GameHUD() {
         <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
             <div className="flex items-start justify-between p-3 gap-2">
                 {/* LEFT — player card */}
-                <div className={`${panel} ${SIDE_PANEL} px-3 flex items-center gap-3`}>
-                    <AvatarFace color={bodyColor} />
+                {/* Opens the profile panel. A button rather than a div so it is
+                    reachable by keyboard and reads as clickable. */}
+                <button
+                    type="button"
+                    onClick={() => openOverlay('profile')}
+                    data-tutorial="player-card"
+                    title="View your profile"
+                    className={`${panel} ${SIDE_PANEL} px-3 flex items-center gap-3 text-left cursor-pointer hover:bg-slate-800/90 hover:border-slate-500/60 transition-colors`}
+                >
+                    <PlayerAvatar photo={profile?.avatar} />
                     <div className="hidden sm:block min-w-0">
                         <p className="text-white font-bold text-sm leading-tight truncate max-w-[120px]">
-                            {user?.displayName || 'Player'}
+                            {profile?.displayName || user?.displayName || 'Player'}
                         </p>
                         <div className="flex items-center gap-1 mt-0.5">
                             <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                            <span className="text-amber-400 text-xs font-bold">Level {gameState.level}</span>
+                            <span className="text-amber-400 text-xs font-bold">Level {financeLevel}</span>
                         </div>
                         {/* XP pill */}
                         <div className="mt-1 relative h-4 w-32 rounded-full bg-slate-800 overflow-hidden border border-slate-600/50">
@@ -96,14 +97,14 @@ export default function GameHUD() {
                                 style={{ width: `${levelInfo.progress}%` }}
                             />
                             <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-white drop-shadow">
-                                {Math.round(levelInfo.xpInLevel)} / {levelInfo.xpNeeded} XP
+                                Lv {gameState.level} · {Math.round(levelInfo.xpInLevel)} / {levelInfo.xpNeeded} XP
                             </span>
                         </div>
                     </div>
-                </div>
+                </button>
 
                 {/* CENTER — currency */}
-                <div className={`${panel} absolute left-1/2 -translate-x-1/2 px-4 py-2.5 flex items-center gap-4`}>
+                <div data-tutorial="currency" className={`${panel} absolute left-1/2 -translate-x-1/2 px-4 py-2.5 flex items-center gap-4`}>
                     <CoinCounter value={gameState.cash} />
                     <div className="w-px h-6 bg-slate-600" />
                     <div className="flex items-center gap-1.5">
@@ -111,9 +112,11 @@ export default function GameHUD() {
                         <span className="font-display font-bold text-cyan-300 text-sm tabular-nums">
                             {gameState.gems ?? 0}
                         </span>
+                        {/* Opens the coin & gem store (coming soon), not the
+                            clothes shop it used to borrow. */}
                         <button
-                            onClick={() => openOverlay('shop')}
-                            title="Get more"
+                            onClick={() => openOverlay('currency_store')}
+                            title="Get coins & gems"
                             className="ml-1 w-5 h-5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-white flex items-center justify-center transition-colors cursor-pointer"
                         >
                             <Plus className="w-3.5 h-3.5" />
