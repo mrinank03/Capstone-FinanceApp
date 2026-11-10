@@ -22,6 +22,7 @@ import { useGameStore } from '../../stores/game';
 import { useActiveJobStore, jobWorld } from '../../stores/activeJob';
 import { onHudFrame } from '../../game3d/hudLoop';
 import { ShiftScreen, PayslipCard, errorMessage, type Payslip } from '../jobs/JobsApp';
+import { ContractPicker, GigOffer, GigTask, PhotoShoot, PhotoWrapup, PropertyStatement, TenantVisit } from '../jobs/CityTasks';
 
 function useJobWorldTicker() {
     const [snap, setSnap] = useState({ nearest: 0, walked: 0, inVehicle: false, targets: 0 });
@@ -70,6 +71,8 @@ function FullScreen({ children, onClose }: { children: React.ReactNode; onClose?
 function OnSite() {
     const { job, clear, beginRound } = useActiveJobStore();
     const [shift, setShift] = useState<{ runId: string; round: any; startedAt: number } | null>(null);
+    // Express: the round waits here until a contract is signed.
+    const [pending, setPending] = useState<{ runId: string; round: any } | null>(null);
     const [slip, setSlip] = useState<Payslip | null>(null);
     const [error, setError] = useState<string | null>(null);
     const started = useRef(false);
@@ -80,13 +83,30 @@ function OnSite() {
         api.post(`/api/jobs/${job.id}/start`)
             .then((r) => {
                 const { runId, round } = r.data.data;
-                if (job.inWorld) beginRound(runId, round);
+                if (job.inWorld && round.contracts) setPending({ runId, round });
+                else if (job.inWorld) beginRound(runId, round);
                 else setShift({ runId, round, startedAt: Date.now() });
             })
             .catch((e) => setError(errorMessage(e)));
     }, [job, beginRound]);
 
     if (!job) return null;
+
+    // Express: pick a contract; the clock starts when it is signed.
+    if (pending) {
+        // Walking away before signing costs nothing: no contract, no penalty.
+        const walkAway = () => {
+            api.post(`/api/jobs/runs/${pending.runId}/abandon`).catch(() => undefined).finally(clear);
+        };
+        return (
+            <FullScreen onClose={walkAway}>
+                <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-4">
+                    <ContractPicker round={pending.round} runId={pending.runId}
+                        onSigned={(c) => beginRound(pending.runId, { ...pending.round, allowance: c.allowance, contract: c })} />
+                </div>
+            </FullScreen>
+        );
+    }
 
     // Depot jobs: a short hand-over card, then straight back to the city.
     if (job.inWorld) {
@@ -107,8 +127,21 @@ function OnSite() {
         );
     }
 
+    // Leaving a step-based shift part-way settles it as it stands, so walking
+    // out on a signed loan or a half-run market still counts.
+    const leave = async () => {
+        if (!shift || !job.stepped) { clear(); return; }
+        try {
+            const r = await api.post(`/api/jobs/runs/${shift.runId}/abandon`);
+            setSlip(r.data.data);
+            useGameStore.getState().refreshGameState();
+        } catch {
+            clear();
+        }
+    };
+
     return (
-        <FullScreen onClose={slip ? undefined : clear}>
+        <FullScreen onClose={slip ? undefined : leave}>
             <div className="text-center mb-5">
                 <p className="text-[11px] font-bold tracking-widest text-amber-300 uppercase">{job.employer}</p>
                 <p className="text-white font-display font-extrabold text-2xl">{job.title}</p>
@@ -131,7 +164,7 @@ function OnSite() {
 
 /** An in-city job finished: submit what happened, show the payslip. */
 function InWorldPayslip() {
-    const { job, runId, delivered, clear } = useActiveJobStore();
+    const { job, runId, delivered, extra, quitting, clear } = useActiveJobStore();
     const refreshGameState = useGameStore((s) => s.refreshGameState);
     const [slip, setSlip] = useState<Payslip | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -140,11 +173,18 @@ function InWorldPayslip() {
     useEffect(() => {
         if (!runId || !job || sent.current) return;
         sent.current = true;
-        const answers = job.kind === 'delivery' ? { order: delivered } : { walked: Math.round(jobWorld.walked) };
-        api.post(`/api/jobs/runs/${runId}/submit`, { answers })
+        // Quitting settles the shift as it stands (and charges any penalty).
+        const request = quitting
+            ? api.post(`/api/jobs/runs/${runId}/abandon`)
+            : api.post(`/api/jobs/runs/${runId}/submit`, {
+                answers:
+                    extra.submission ??
+                    (job.kind === 'delivery' ? { order: delivered } : job.kind === 'dog_walker' ? { walked: Math.round(jobWorld.walked) } : {}),
+            });
+        request
             .then((r) => { setSlip(r.data.data); refreshGameState(); })
             .catch((e) => setError(errorMessage(e)));
-    }, [runId, job, delivered, refreshGameState]);
+    }, [runId, job, delivered, extra.submission, quitting, refreshGameState]);
 
     if (!job) return null;
     return (
@@ -271,8 +311,31 @@ function DirectionArrow({ color }: { color: string }) {
 // PANEL
 // ===========================================
 
+/** The full-screen task for whichever stop the player has just reached. */
+function RouteScreen() {
+    const { job, phase, activeStop } = useActiveJobStore();
+    if (!job) return null;
+    let body: React.ReactNode = null;
+    if (phase === 'task' && activeStop) {
+        body = job.kind === 'gig_board' ? <GigTask stopId={activeStop} />
+            : job.kind === 'property_helper' ? <TenantVisit stopId={activeStop} />
+            : job.kind === 'photographer' ? <PhotoShoot stopId={activeStop} />
+            : null;
+    } else if (phase === 'decision') {
+        body = <GigOffer />;
+    } else if (phase === 'wrapup') {
+        body = job.kind === 'property_helper' ? <PropertyStatement /> : job.kind === 'photographer' ? <PhotoWrapup /> : null;
+    }
+    if (!body) return null;
+    return (
+        <FullScreen>
+            <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-4">{body}</div>
+        </FullScreen>
+    );
+}
+
 export default function ActiveJobHUD() {
-    const { job, phase, round, startedAt, delivered, clear } = useActiveJobStore();
+    const { job, phase, round, startedAt, delivered, route, routeDone, routeOrdered, runId, extra, clear, quit } = useActiveJobStore();
     const { nearest, walked, inVehicle } = useJobWorldTicker();
     const [now, setNow] = useState(Date.now());
     useEffect(() => {
@@ -284,16 +347,21 @@ export default function ActiveJobHUD() {
     if (!job || !phase) return null;
     if (phase === 'onsite') return <OnSite />;
     if (phase === 'done') return <InWorldPayslip />;
+    if (phase === 'task' || phase === 'decision' || phase === 'wrapup') return <RouteScreen />;
 
     const isDog = job.kind === 'dog_walker';
     const isDelivery = job.kind === 'delivery';
+    const isRoute = phase === 'route';
     const steps = isDog
         ? ['Pick up', 'Walk', 'Drop off']
         : isDelivery
             ? ['Go to the Depot', 'Deliver']
-            : ['Go to work', 'Work the shift'];
-    const stepIndex =
-        phase === 'travel' || phase === 'to_pickup' ? 0 : phase === 'walking' || phase === 'delivering' ? 1 : 2;
+            : isRoute
+                ? route.map((r) => r.label)
+                : ['Go to work', 'Work the shift'];
+    const stepIndex = isRoute
+        ? routeDone.length
+        : phase === 'travel' || phase === 'to_pickup' ? 0 : phase === 'walking' || phase === 'delivering' ? 1 : 2;
 
     let title = '';
     let warning: string | null = null;
@@ -316,6 +384,16 @@ export default function ActiveJobHUD() {
             left: Math.max(0, round.allowance - Math.round((now - startedAt) / 1000)),
             lateText: round.express ? 'Late — only the standard rate now.' : 'Late — pay is halved now.',
         };
+    } else if (isRoute) {
+        const open = route.filter((r) => !routeDone.includes(r.id));
+        const shown = routeOrdered ? open.slice(0, 1) : open;
+        const noun = job.kind === 'gig_board' ? 'gig' : job.kind === 'property_helper' ? 'tenant' : 'event';
+        title = routeOrdered && shown[0]
+            ? `${shown[0].emoji} ${shown[0].label}`
+            : `Visit ${open.length} more ${noun}${open.length === 1 ? '' : 's'} — any order`;
+        progress = { value: routeDone.length, max: route.length, unit: job.kind === 'gig_board' ? 'gigs worked' : job.kind === 'property_helper' ? 'tenants visited' : 'events shot' };
+        chips = route.map((r) => ({ label: `${r.emoji} ${r.label}`, done: routeDone.includes(r.id) }));
+        shown.forEach((r) => pins.push({ id: `route:${r.id}`, label: `${r.emoji} ${r.label}` }));
     } else if (isDog && round) {
         const dog = round.dog;
         clock = {
@@ -352,7 +430,8 @@ export default function ActiveJobHUD() {
                                     className={`h-1.5 w-6 rounded-full ${i < stepIndex ? 'bg-emerald-400' : i === stepIndex ? 'bg-white' : 'bg-slate-600'}`} />
                             ))}
                         </div>
-                        <button onClick={clear} title={phase === 'travel' ? 'Cancel' : 'Quit (the shift is still used)'}
+                        <button onClick={runId ? quit : clear}
+                            title={!runId ? 'Cancel' : job.stepped ? 'Quit — work done is paid, broken commitments cost a penalty' : 'Quit (the shift is still used)'}
                             className="ml-1 p-1 rounded-md text-slate-300 hover:text-rose-300 hover:bg-slate-800 cursor-pointer">
                             <X className="w-3.5 h-3.5" />
                         </button>
@@ -395,6 +474,11 @@ export default function ActiveJobHUD() {
                     )}
 
                     {/* Footer: warnings and the clock */}
+                    {isRoute && job.kind === 'gig_board' && (
+                        <div className="px-3 py-1.5 border-t border-slate-800 text-[11px] text-slate-400">
+                            {extra.plan === 'contract' ? '🔒 Week contract: finish all three for the bonus.' : '🔓 Flexible: paid gig by gig.'}
+                        </div>
+                    )}
                     {(warning || clock || phase === 'travel') && (
                         <div className="px-3 py-1.5 border-t border-slate-800 text-[11px] flex items-center gap-2">
                             {warning ? (

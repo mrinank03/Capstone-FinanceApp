@@ -29,7 +29,7 @@ export type HudPiece = 'top' | 'objectives' | 'compass' | 'camera' | 'phone' | '
 export const ALL_HUD: HudPiece[] = ['top', 'objectives', 'compass', 'camera', 'phone', 'bottom', 'status'];
 
 export interface TutorialLine {
-    speaker: 'fin' | 'benny';
+    speaker: 'fin' | 'benny' | 'milo';
     text: string;
 }
 
@@ -58,7 +58,7 @@ export interface TutorialStep {
     done?: (ctx: StepContext) => boolean;
 }
 
-const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+export const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
 /** How far the player walks to finish the movement step, in world units. */
 const MOVE_DISTANCE = 12;
 
@@ -70,14 +70,14 @@ export function buildingSpot(buildingId: string) {
     return { x: p.cx, z: p.cz, radius: Math.max(p.w, p.d) / 2 + 3 };
 }
 
-function distanceTo(buildingId: string) {
+export function distanceTo(buildingId: string) {
     const spot = buildingSpot(buildingId);
     if (!spot) return { d: Infinity, near: false };
     const d = Math.hypot(spot.x - playerPosition.x, spot.z - playerPosition.z);
     return { d, near: d < spot.radius };
 }
 
-function walkPrompt(buildingId: string, name: string) {
+export function walkPrompt(buildingId: string, name: string) {
     return () => {
         const { d, near } = distanceTo(buildingId);
         return near
@@ -86,9 +86,9 @@ function walkPrompt(buildingId: string, name: string) {
     };
 }
 
-const overlayIs = (id: string) => useOverlayStore.getState().activeOverlay === id;
+export const overlayIs = (id: string) => useOverlayStore.getState().activeOverlay === id;
 
-function openPhoneTo(appId: string | null) {
+export function openPhoneTo(appId: string | null) {
     const phone = usePhoneStore.getState();
     useOverlayStore.getState().closeOverlay();
     phone.setOpen(true);

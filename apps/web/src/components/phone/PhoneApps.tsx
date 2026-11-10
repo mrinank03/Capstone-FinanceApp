@@ -184,7 +184,7 @@ function QuestsApp() {
                         label={o.label}
                         value={o.complete ? 'Done' : 'To do'}
                         tone={o.complete ? 'positive' : 'neutral'}
-                        hint={o.complete ? undefined : o.hint}
+                        hint={o.complete ? undefined : o.progress ? `${o.hint} ${o.progress}` : o.hint}
                     />
                 ))}
             </Section>
@@ -222,6 +222,8 @@ function QuestsApp() {
 function BankingApp() {
     const { data: bank, loading } = useEndpoint<any>('/api/bank/account');
     const { data: loans } = useEndpoint<any[]>('/api/loans');
+    const { openOverlay } = useOverlayStore();
+    const canLoans = useProgressionStore((s) => s.canOpenOverlay('loans'));
 
     if (loading) return <Loading />;
     if (!bank) return <Empty text="Could not reach the bank." />;
@@ -274,6 +276,26 @@ function BankingApp() {
                     ))
                 )}
             </Section>
+
+            {/* The bank and loans used to be bottom-bar buttons; they open from here now. */}
+            <div className={`px-3 pb-4 grid gap-2 ${canLoans ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                <button
+                    data-tutorial="phone-open-bank"
+                    onClick={() => openOverlay('bank', 'bank')}
+                    className="py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-sm transition-colors cursor-pointer"
+                >
+                    Open the bank
+                </button>
+                {canLoans && (
+                    <button
+                        data-tutorial="phone-open-loans"
+                        onClick={() => openOverlay('loans')}
+                        className="py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition-colors cursor-pointer"
+                    >
+                        Loans
+                    </button>
+                )}
+            </div>
         </>
     );
 }
@@ -377,6 +399,7 @@ function PropertyApp() {
 
 function TaxApp() {
     const { data, loading } = useEndpoint<any>('/api/tax/summary');
+    const { openOverlay } = useOverlayStore();
     if (loading) return <Loading />;
     if (!data) return <Empty text="No tax information." />;
 
@@ -428,6 +451,16 @@ function TaxApp() {
                     </Section>
                 </>
             )}
+            {/* The Tax Office panel had no way in; it opens from here. */}
+            <div className="px-3 pb-4">
+                <button
+                    data-tutorial="phone-open-tax"
+                    onClick={() => openOverlay('tax')}
+                    className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition-colors cursor-pointer"
+                >
+                    Open the tax office
+                </button>
+            </div>
         </>
     );
 }
@@ -491,12 +524,21 @@ function MarketApp() {
                 )}
             </div>
 
-            <div className="px-3 pb-4">
+            {/* Holdings (stocks and fixed deposits) used to be a bottom-bar button. */}
+            <div className="px-3 pb-4 grid grid-cols-2 gap-2">
                 <button
+                    data-tutorial="phone-open-market"
                     onClick={() => openOverlay('stock_market')}
-                    className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-sm transition-colors cursor-pointer"
+                    className="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-sm transition-colors cursor-pointer"
                 >
                     Go to the market
+                </button>
+                <button
+                    data-tutorial="phone-open-portfolio"
+                    onClick={() => openOverlay('portfolio')}
+                    className="py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition-colors cursor-pointer"
+                >
+                    Full portfolio
                 </button>
             </div>
         </>

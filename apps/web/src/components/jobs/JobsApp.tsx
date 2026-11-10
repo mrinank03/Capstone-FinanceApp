@@ -16,7 +16,7 @@ import { Clock, ChevronLeft, Briefcase, MapPin } from 'lucide-react';
 import { api, formatCoins } from '../../services/api';
 import { useGameStore } from '../../stores/game';
 import { useOverlayStore } from '../../stores/overlay';
-import { useActiveJobStore, CLOSE_PHONE_EVENT, type ActiveJobListing } from '../../stores/activeJob';
+import { useActiveJobStore, CLOSE_PHONE_EVENT, type ActiveJobListing, type RouteStop } from '../../stores/activeJob';
 import { GAMES } from './JobGames';
 
 export interface JobListing extends ActiveJobListing {
@@ -41,8 +41,11 @@ export interface Payslip {
     gross: number;
     speedBonus: number;
     tax: number;
+    /** Contract penalty or unpaid debt, charged on top of tax. */
+    penalty?: number;
     net: number;
     late: boolean;
+    abandoned?: boolean;
     xp: number;
     elapsedSec: number;
     lesson: string;
@@ -99,6 +102,11 @@ export function ShiftScreen({ job, runId, round, startedAt, onDone }: {
     const [error, setError] = useState<string | null>(null);
     const Game = GAMES[job.kind];
 
+    const step = async (action: Record<string, unknown>) => {
+        const r = await api.post(`/api/jobs/runs/${runId}/step`, { action });
+        return r.data.data as { reveal: any; done: boolean };
+    };
+
     const submit = async (answers: Record<string, unknown>) => {
         setBusy(true);
         setError(null);
@@ -124,7 +132,7 @@ export function ShiftScreen({ job, runId, round, startedAt, onDone }: {
             </div>
             {job.timeLimit > 0 && <Timer limit={job.timeLimit} startedAt={startedAt} />}
             {error && <p className="mb-3 text-[12px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">{error}</p>}
-            {Game ? <Game round={round} onSubmit={submit} busy={busy} /> : <p className="text-slate-500 text-xs">This job is not available.</p>}
+            {Game ? <Game round={round} onSubmit={submit} busy={busy} step={step} runId={runId} job={job} /> : <p className="text-slate-500 text-xs">This job is not available.</p>}
         </div>
     );
 }
@@ -137,7 +145,9 @@ export function PayslipCard({ job, slip, onClose, closeLabel = 'Back to employer
     const t = TIER_STYLE[slip.tier];
     const heading = byDistance
         ? { emoji: slip.net > 0 ? '🐕' : '😕', label: slip.net > 0 ? 'Walk complete' : 'Walk unfinished', cls: slip.net > 0 ? 'text-amber-300' : 'text-slate-400' }
-        : { emoji: t.emoji, label: `${t.label} shift`, cls: t.cls };
+        : slip.abandoned
+            ? { emoji: '🚪', label: 'Shift quit', cls: 'text-slate-300' }
+            : { emoji: t.emoji, label: `${t.label} shift`, cls: t.cls };
 
     return (
         <div className="space-y-3">
@@ -153,6 +163,7 @@ export function PayslipCard({ job, slip, onClose, closeLabel = 'Back to employer
                     [byDistance ? 'Walk pay' : 'Gross pay', `+${formatCoins(slip.gross)}`, 'text-white'],
                     ...(slip.speedBonus ? [[byDistance ? 'On-time bonus' : 'Speed tip', `+${formatCoins(slip.speedBonus)}`, 'text-emerald-400']] : []),
                     ['Tax (10%)', `−${formatCoins(slip.tax)}`, 'text-rose-400'],
+                    ...(slip.penalty ? [['Penalty', `−${formatCoins(slip.penalty)}`, 'text-rose-400']] : []),
                 ].map(([label, value, cls]) => (
                     <div key={label} className="flex justify-between px-3 py-1.5 text-[13px] border-b border-slate-800">
                         <span className="text-slate-300">{label}</span><span className={`font-bold tabular-nums ${cls}`}>{value}</span>
@@ -160,7 +171,7 @@ export function PayslipCard({ job, slip, onClose, closeLabel = 'Back to employer
                 ))}
                 <div className="flex justify-between px-3 py-2 text-[14px] bg-emerald-500/10">
                     <span className="text-white font-bold">Take-home</span>
-                    <span className="text-emerald-400 font-extrabold tabular-nums">+{formatCoins(slip.net)}</span>
+                    <span className={`font-extrabold tabular-nums ${slip.net < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>{slip.net < 0 ? '−' : '+'}{formatCoins(Math.abs(slip.net))}</span>
                 </div>
                 {slip.late && (
                     <p className="px-3 py-1.5 text-[11px] text-amber-300">
@@ -208,7 +219,14 @@ export default function JobsApp() {
     const [error, setError] = useState<string | null>(null);
     const active = useActiveJobStore((s) => s.job);
     const activePhase = useActiveJobStore((s) => s.phase);
-    const { beginTravel, beginDogWalk, clear } = useActiveJobStore.getState();
+    const activeRunId = useActiveJobStore((s) => s.runId);
+    const { beginTravel, beginDogWalk, beginRoute, clear, quit } = useActiveJobStore.getState();
+
+    // A phone shift that moved out into the city (the Gig Board, once booked)
+    // should not still be on the phone when it is next opened.
+    useEffect(() => {
+        if (view.name === 'shift' && activeRunId === view.runId) setView({ name: 'list' });
+    }, [activeRunId, view]);
 
     const load = useCallback(() => {
         api.get('/api/jobs')
@@ -231,10 +249,26 @@ export default function JobsApp() {
         try {
             const r = await api.post(`/api/jobs/${job.id}/start`);
             const d = r.data.data;
-            if (job.inWorld) {
+            if (job.kind === 'dog_walker') {
                 beginDogWalk(job, d.runId, d.round);
                 leaveForTheCity();
+            } else if (job.kind === 'property_helper' || job.kind === 'photographer') {
+                // Straight out into the city: every tenant / event on the map at once.
+                const places = (job.kind === 'property_helper' ? d.round.tenants : d.round.events) as {
+                    id: string; name?: string; title?: string; emoji?: string; spot: { col: number; row: number; label: string };
+                }[];
+                const stops: RouteStop[] = places.map((p) => ({
+                    id: p.id,
+                    col: p.spot.col,
+                    row: p.spot.row,
+                    label: job.kind === 'property_helper' ? p.spot.label : `${p.title} · ${p.spot.label}`,
+                    emoji: job.kind === 'property_helper' ? '🏠' : p.emoji ?? '📸',
+                }));
+                beginRoute(job, d.runId, d.round, stops, false);
+                leaveForTheCity();
             } else {
+                // Phone screens, including the Gig Board's booking, which hands
+                // over to the city itself once the week is booked.
                 setView({ name: 'shift', job, runId: d.runId, round: d.round, startedAt: Date.now() });
             }
             load();
@@ -282,11 +316,15 @@ export default function JobsApp() {
                     ? 'Starting…'
                     : job.location
                         ? `📍 Go to ${job.location.name}`
-                        : job.inWorld
+                        : job.kind === 'dog_walker'
                             ? '🐕 Start the walk (uses 1 shift)'
-                            : 'Start shift (uses 1 shift)';
+                            : job.kind === 'gig_board'
+                                ? '📋 Open the gig board (uses 1 shift)'
+                                : job.inWorld
+                                    ? '🌆 Head out (uses 1 shift)'
+                                    : 'Start shift (uses 1 shift)';
         return (
-            <div className="p-3 space-y-3">
+            <div className="p-3 space-y-3" data-tutorial="gig-brief">
                 {back}
                 <div className="rounded-xl p-4 border" style={{ background: `${job.color}1f`, borderColor: `${job.color}66` }}>
                     <div className="flex items-center gap-3">
@@ -310,7 +348,9 @@ export default function JobsApp() {
                 <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 text-[11px] text-slate-400">
                     {job.kind === 'dog_walker'
                         ? '🐕 Paid by distance walked, plus extra cash for finishing on time. 10% tax comes off every payslip.'
-                        : job.kind === 'delivery'
+                        : job.stepped
+                            ? `💰 Pay follows what you actually earn in the shift, up to ${formatCoins(job.basePay)}. Broken commitments cost a penalty. 10% tax comes off every payslip.`
+                            : job.kind === 'delivery'
                             ? '🥇 The closer your route is to the shortest one, the higher the pay. Arrive late and the rate drops. 10% tax comes off every payslip.'
                             : '🥇 Gold pays 100% · 🥈 Silver 70% · 🥉 Bronze 40% · 10% tax comes off every payslip.'}
                     {job.location && ' The shift (and one of your shifts) starts when you arrive.'}
@@ -346,7 +386,7 @@ export default function JobsApp() {
                         <p className="text-[10px] text-slate-400">{activePhase === 'travel' ? `Head to ${active.location?.name}` : 'Follow the marker in the city'}</p>
                     </div>
                     <button onClick={() => { leaveForTheCity(); }} className="text-[11px] font-bold text-sky-300 cursor-pointer">Go</button>
-                    <button onClick={clear} className="text-[11px] font-bold text-slate-500 hover:text-rose-300 cursor-pointer">Quit</button>
+                    <button onClick={activeRunId ? () => { quit(); leaveForTheCity(); } : clear} className="text-[11px] font-bold text-slate-500 hover:text-rose-300 cursor-pointer">Quit</button>
                 </div>
             )}
 
@@ -371,7 +411,7 @@ export default function JobsApp() {
                         {jobs.map((j) => {
                             const best = TIER_STYLE[j.stats.bestTier];
                             return (
-                                <button key={j.id} onClick={() => { setError(null); setView({ name: 'brief', job: j }); }}
+                                <button key={j.id} data-tutorial={`gig-${j.id}`} onClick={() => { setError(null); setView({ name: 'brief', job: j }); }}
                                     className="w-full text-left rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-600 p-3 flex items-center gap-3 transition-colors cursor-pointer">
                                     <span className="w-11 h-11 rounded-xl flex items-center justify-center text-2xl shrink-0"
                                         style={{ background: `${j.color}2e`, border: `1.5px solid ${j.color}` }}>{j.icon}</span>

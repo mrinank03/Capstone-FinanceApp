@@ -245,7 +245,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                 </div>
 
                 {level >= 1 && (
-                    <div className="mt-2 space-y-1">
+                    <div className="mt-2 space-y-1" data-tutorial="bank-rate-question">
                         <NarratorButton
                             dialogueId="l1_rate"
                             label="What does this interest rate actually mean?"
@@ -261,7 +261,7 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
             </section>
 
             {/* Fixed deposits */}
-            <section className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
+            <section data-tutorial="bank-fd" className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
                 <div className="flex items-center gap-2 mb-1">
                     <Clock className="w-5 h-5 text-emerald-500" />
                     <h3 className="font-display font-bold text-slate-900 dark:text-white">Fixed deposits</h3>

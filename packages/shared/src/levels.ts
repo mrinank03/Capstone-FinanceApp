@@ -454,7 +454,7 @@ export const LEVELS: LevelDefinition[] = [
             {
                 id: 'l7_diversify',
                 label: 'Hold four different asset classes',
-                hint: 'Not four holdings — four kinds. That is what diversification means.',
+                hint: 'Four kinds, not four holdings: cash & savings, fixed deposits, property, stocks, funds, bonds, commodities, crypto.',
                 kind: 'state',
                 check: 'distinct_categories_at_least',
                 threshold: 4,

@@ -60,22 +60,13 @@ export default function PropertiesOverlay({ onClose: _onClose }: { onClose: () =
             const downPayment = Math.round(selected.price * downPaymentRatio);
             const principal = selected.price - downPayment;
 
-            // The loan is taken first and then attached, so a refused loan never
-            // leaves a half-bought property behind.
-            let loanId: string | undefined;
-            if (principal > 0) {
-                const loan = await api.post('/api/loans/apply', {
-                    productId: 'LOAN_HOME',
-                    principal,
-                    months: tenure,
-                });
-                loanId = loan.data.data.loan.id;
-            }
-
+            // One request: the server takes the home loan and buys the property
+            // together. Taking the loan first (as this used to) left a disbursed,
+            // unattached loan behind whenever the purchase was then refused.
             await api.post('/api/property/buy', {
                 listingId: selected.id,
                 downPayment,
-                loanId,
+                ...(principal > 0 ? { financeMonths: tenure } : {}),
             });
 
             setDone(`${selected.name} is yours.`);

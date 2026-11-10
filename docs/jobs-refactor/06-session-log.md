@@ -111,3 +111,36 @@ The session in order, so the reasoning behind each step can be followed later.
 
 8. **Walking 25% slower** (9.4 to 7.05). Delivery allowances grew with it: Delivery
    38–52 s, Express 25–30 s. Dog pace stayed at 5.
+
+# Session Log — 2026-11-10
+
+1. **Brief: "implement the rest of the levels, immersive like L0 and L1, in the
+   phone app, make no mistake."** The team's 07-refactor-plan.md was the spec.
+   Its designs were built as written, with concrete numbers chosen during the
+   build.
+2. **Shared work first.**
+   - The engine split into `jobs-core.ts`, `jobs.ts` and `jobs-advanced.ts`.
+   - `stepJobRound` plus `POST /runs/:id/step`, `progress`/`steps` on `JobRun`,
+     `POST /runs/:id/abandon`, and pay that follows `earned`.
+   - The real maths is passed in (`JobMath`) because shared cannot import
+     simulation.
+3. **Seven jobs built:** Express contracts, Gig Board (phone, then city, with a
+   forecast and offer), Bike Mechanic (a real loan), Property (door to door,
+   then a statement), Photographer (a timing shutter, then slab maths), Market
+   (odds and capital gains), Café Manager (SIP) and Drop-Shipping (shock and
+   rebalance).
+4. **Two buildings:** the warehouse plot became the Bike Workshop and an office
+   plot became the Sunday Market.
+5. **Strategy tests found two real design problems, both fixed:**
+   - **Café, fixed amount vs "just what you need":** buying a fixed amount ran
+     out in dear months and paid the mark-up, so it lost to buying exactly what
+     was needed. The fix: a 15 kg buffer, 25 kg storage, 0.5% fund interest,
+     and comparing against "buy just what you need". Steady buying now beats
+     timing, and the lesson text matches.
+   - **Bike, basic kit:** "always basic" earned Gold 56% of the time. Brake jobs
+     in brake-heavy areas went from 55% to 65%; fixed rules now earn 50–53%,
+     and following the hint 80%.
+6. **Checks.**
+   - Every job was played end to end over the live API.
+   - Type checks, the build and tests all pass.
+   - Not yet played in a browser.

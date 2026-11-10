@@ -6,26 +6,38 @@
  * round. On submit the round is regenerated from that seed and the player's
  * picks are scored against answers that never left the server, so a shift
  * cannot be "won" by posting a perfect score.
+ *
+ * L2+ jobs are step-based: POST /runs/:id/step applies one commitment (sign a
+ * contract, buy crates, run a month of repairs) and reveals only what follows
+ * from it. Progress is kept on JobRun.progress, written only here. A shift can
+ * also be quit (POST /runs/:id/abandon), which settles it as it stands —
+ * including any penalty for breaking a commitment.
  */
 
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '@fincraft/database';
+import { prisma, Prisma } from '@fincraft/database';
 import {
     JOB_BY_ID,
     JOB_RUN_EXPIRY_SEC,
     JOB_SHIFTS_PER_MONTH,
     DAYS_PER_MONTH,
+    JobStepError,
     computeJobPay,
-    dogWalkMinSeconds,
-    deliveryMinSeconds,
     generateJobRound,
     generateSeed,
+    jobMinSeconds,
     jobsAt,
     nextJobUnlockLevel,
     publicJob,
     scoreJobRound,
+    stepJobRound,
+    type JobDef,
+    type JobMath,
+    type JobProgress,
+    type ScoreResult,
 } from '@fincraft/shared';
+import { calculateEMI, computeIncomeTax, computeCapitalGains } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction } from '../services/ledger';
@@ -34,13 +46,42 @@ const router = Router();
 
 const XP_BY_TIER: Record<string, number> = { gold: 15, silver: 10, bronze: 5, none: 0 };
 
+/** The real finance maths, passed into the job engine (shared cannot import simulation). */
+const math: JobMath = {
+    calculateEMI,
+    computeIncomeTax: (income) => computeIncomeTax(income),
+    computeCapitalGains,
+};
+
 const simMonthOf = (simDay: number) => Math.floor(simDay / DAYS_PER_MONTH);
 const isExpired = (startedAt: Date) => Date.now() - startedAt.getTime() > JOB_RUN_EXPIRY_SEC * 1000;
+const progressOf = (raw: unknown): JobProgress =>
+    raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as JobProgress) : {};
+
+/** A refused step or submission is the player's mistake, not a server error. */
+function asClientError<T>(fn: () => T): T {
+    try {
+        return fn();
+    } catch (e) {
+        if (e instanceof JobStepError) throw createError(e.message, 400, 'STEP_REFUSED');
+        throw e;
+    }
+}
 
 async function loadState(userId: string) {
     const gameState = await prisma.gameState.findUnique({ where: { userId } });
     if (!gameState) throw createError('Game state not found', 404, 'NOT_FOUND');
     return gameState;
+}
+
+async function loadOpenRun(userId: string, runId: string) {
+    const run = await prisma.jobRun.findUnique({ where: { id: runId } });
+    if (!run || run.userId !== userId) throw createError('Shift not found', 404, 'RUN_NOT_FOUND');
+    if (run.submittedAt) throw createError('This shift is already finished.', 409, 'RUN_DONE');
+    if (isExpired(run.startedAt)) throw createError('This shift has expired.', 410, 'RUN_EXPIRED');
+    const job = JOB_BY_ID[run.jobId];
+    if (!job) throw createError('Unknown job', 404, 'JOB_NOT_FOUND');
+    return { run, job };
 }
 
 /**
@@ -84,8 +125,8 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
 
 /**
  * POST /api/jobs/:id/start
- * Begin a shift. Re-opening a job with an unfinished, unexpired shift resumes it
- * instead of spending a second shift.
+ * Begin a shift. Re-opening an untimed phone job with an unfinished shift
+ * resumes it instead of spending a second shift.
  */
 router.post('/:id/start', authenticate, requireConsent, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
@@ -102,9 +143,10 @@ router.post('/:id/start', authenticate, requireConsent, asyncHandler(async (req,
         orderBy: { startedAt: 'desc' },
     });
 
-    // Only untimed screen jobs resume; anything with a clock (timed games,
-    // the walks and deliveries in the city) gets a fresh start time.
-    let run = open && !isExpired(open.startedAt) && !job.timeLimit && !job.inWorld ? open : null;
+    // Only untimed one-screen jobs resume. Anything with a clock, anything in
+    // the city, and every step-based job (whose saved progress the client
+    // would not have) gets a fresh run.
+    let run = open && !isExpired(open.startedAt) && !job.timeLimit && !job.inWorld && !job.stepped ? open : null;
 
     if (!run) {
         const simMonth = simMonthOf(gameState.simDay);
@@ -115,16 +157,131 @@ router.post('/:id/start', authenticate, requireConsent, asyncHandler(async (req,
         run = await prisma.jobRun.create({
             // submittedAt is written as an explicit null: on MongoDB an unset field
             // does not match a `submittedAt: null` filter, and the submit claim relies on it.
-            data: { userId, jobId: job.id, seed: generateSeed(), simMonth, submittedAt: null },
+            data: { userId, jobId: job.id, seed: generateSeed(), simMonth, submittedAt: null, progress: {}, steps: 0 },
         });
     }
 
-    const { round } = generateJobRound(job, run.seed);
+    const { round } = generateJobRound(job, run.seed, { math });
     res.json({
         success: true,
         data: { runId: run.id, job: publicJob(job), round, startedAt: run.startedAt },
     });
 }));
+
+const stepSchema = z.object({
+    action: z.record(z.unknown()),
+});
+
+/**
+ * POST /api/jobs/runs/:runId/step
+ * Apply one commitment and reveal only what follows from it.
+ */
+router.post('/runs/:runId/step', authenticate, requireConsent, asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+    const { action } = stepSchema.parse(req.body);
+    const { run, job } = await loadOpenRun(userId, req.params.runId);
+    if (!job.stepped) throw createError('This job has no steps.', 400, 'NOT_STEPPED');
+
+    const before = progressOf(run.progress);
+    const out = asClientError(() => stepJobRound(job, run.seed, action, { math, progress: before, now: Date.now() }));
+
+    // Only write if nobody else stepped in between (a double-click, two tabs).
+    const steps = run.steps ?? 0;
+    const saved = await prisma.jobRun.updateMany({
+        where: { id: run.id, submittedAt: null, steps },
+        data: { progress: out.progress as Prisma.InputJsonValue, steps: steps + 1 },
+    });
+    if (saved.count === 0) throw createError('That step was already taken.', 409, 'STEP_CONFLICT');
+
+    res.json({ success: true, data: { reveal: out.reveal, done: out.done } });
+}));
+
+/**
+ * Score a run and pay it: gross in, tax out, any penalty out — all through the
+ * ledger. Shared by submit (finished) and abandon (quit).
+ */
+async function settle(userId: string, run: { id: string; seed: string; startedAt: Date; progress: unknown }, job: JobDef, answers: Record<string, unknown>, abandoned: boolean) {
+    const progress = progressOf(run.progress);
+    // Jobs with a contract start their clock at signing, not at the Depot door.
+    const clockStart = typeof progress.clockAt === 'number' ? progress.clockAt : run.startedAt.getTime();
+    const elapsedSec = (Date.now() - clockStart) / 1000;
+    const { round } = generateJobRound(job, run.seed, { math });
+
+    if (!abandoned && elapsedSec < jobMinSeconds(job, round, answers)) {
+        throw createError(
+            job.kind === 'dog_walker'
+                ? 'That walk was faster than any dog can go.'
+                : job.kind === 'delivery'
+                    ? 'Those parcels arrived faster than any courier could drive.'
+                    : 'That was faster than the job can be done.',
+            400,
+            'TOO_FAST',
+        );
+    }
+
+    const result: ScoreResult = asClientError(() =>
+        scoreJobRound(job, run.seed, answers, { math, progress, abandoned, elapsedSec }),
+    );
+    const pay = computeJobPay(job, result.fraction, elapsedSec, round, result.earned !== undefined ? result : undefined);
+    const grossTotal = pay.gross + pay.speedBonus;
+
+    // Claim the run first so a double-submit cannot pay twice.
+    const claimed = await prisma.jobRun.updateMany({
+        where: { id: run.id, submittedAt: null },
+        data: {
+            submittedAt: new Date(),
+            abandoned,
+            fraction: result.fraction,
+            scoreLabel: result.scoreLabel,
+            tier: pay.tier,
+            gross: grossTotal,
+            tax: pay.tax,
+            net: pay.net,
+        },
+    });
+    if (claimed.count === 0) throw createError('This shift is already finished.', 409, 'RUN_DONE');
+
+    if (grossTotal > 0) {
+        await recordTransaction({ userId, type: 'income', amount: grossTotal, description: `${job.employer} — ${job.title} shift` });
+        if (pay.tax > 0) {
+            await recordTransaction({ userId, type: 'tax', amount: -pay.tax, description: `Tax on ${job.employer} shift` });
+        }
+    }
+
+    // A penalty never pushes the player's cash below zero.
+    let penaltyCharged = 0;
+    if (pay.penalty > 0) {
+        const state = await prisma.gameState.findUnique({ where: { userId }, select: { cash: true } });
+        penaltyCharged = Math.min(pay.penalty, Math.max(0, state?.cash ?? 0));
+        if (penaltyCharged > 0) {
+            await recordTransaction({
+                userId,
+                type: 'fee',
+                amount: -penaltyCharged,
+                description: `${job.employer} — ${abandoned ? 'penalty for quitting' : 'penalty'}`,
+            });
+        }
+    }
+
+    await prisma.gameState.update({
+        where: { userId },
+        data: {
+            xp: { increment: abandoned ? 0 : XP_BY_TIER[pay.tier] ?? 0 },
+            ...(pay.tax > 0 ? { taxPaidThisYear: { increment: pay.tax } } : {}),
+        },
+    });
+
+    return {
+        ...result,
+        ...pay,
+        penalty: penaltyCharged,
+        net: grossTotal - pay.tax - penaltyCharged,
+        abandoned,
+        xp: abandoned ? 0 : XP_BY_TIER[pay.tier] ?? 0,
+        elapsedSec: Math.round(elapsedSec),
+        lesson: job.lesson,
+    };
+}
 
 const submitSchema = z.object({
     answers: z.record(z.unknown()),
@@ -132,86 +289,24 @@ const submitSchema = z.object({
 
 /**
  * POST /api/jobs/runs/:runId/submit
- * Score the shift and pay it: gross in, tax out, both in the ledger.
+ * Finish the shift: score it and pay it.
  */
 router.post('/runs/:runId/submit', authenticate, requireConsent, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
     const { answers } = submitSchema.parse(req.body);
+    const { run, job } = await loadOpenRun(userId, req.params.runId);
+    res.json({ success: true, data: await settle(userId, run, job, answers, false) });
+}));
 
-    const run = await prisma.jobRun.findUnique({ where: { id: req.params.runId } });
-    if (!run || run.userId !== userId) throw createError('Shift not found', 404, 'RUN_NOT_FOUND');
-    if (run.submittedAt) throw createError('This shift is already finished.', 409, 'RUN_DONE');
-    if (isExpired(run.startedAt)) throw createError('This shift has expired.', 410, 'RUN_EXPIRED');
-
-    const job = JOB_BY_ID[run.jobId];
-    if (!job) throw createError('Unknown job', 404, 'JOB_NOT_FOUND');
-
-    const elapsedSec = (Date.now() - run.startedAt.getTime()) / 1000;
-    const { round } = generateJobRound(job, run.seed);
-    // The dog walk is reported by the client, so sanity-check it against the
-    // fastest a dog on a lead could have covered the distance.
-    if (job.kind === 'dog_walker' && elapsedSec < dogWalkMinSeconds(round)) {
-        throw createError('That walk was faster than any dog can go.', 400, 'TOO_FAST');
-    }
-    if (job.kind === 'delivery') {
-        const order = Array.isArray(answers.order) ? (answers.order as unknown[]).map(Number) : [];
-        if (elapsedSec < deliveryMinSeconds(round, order)) {
-            throw createError('Those parcels arrived faster than any courier could drive.', 400, 'TOO_FAST');
-        }
-    }
-    const result = scoreJobRound(job, run.seed, answers);
-    const pay = computeJobPay(job, result.fraction, elapsedSec, round);
-
-    // Claim the run first so a double-submit cannot pay twice.
-    const claimed = await prisma.jobRun.updateMany({
-        where: { id: run.id, submittedAt: null },
-        data: {
-            submittedAt: new Date(),
-            fraction: result.fraction,
-            scoreLabel: result.scoreLabel,
-            tier: pay.tier,
-            gross: pay.gross + pay.speedBonus,
-            tax: pay.tax,
-            net: pay.net,
-        },
-    });
-    if (claimed.count === 0) throw createError('This shift is already finished.', 409, 'RUN_DONE');
-
-    const grossTotal = pay.gross + pay.speedBonus;
-    if (grossTotal > 0) {
-        await recordTransaction({
-            userId,
-            type: 'income',
-            amount: grossTotal,
-            description: `${job.employer} — ${job.title} shift`,
-        });
-        if (pay.tax > 0) {
-            await recordTransaction({
-                userId,
-                type: 'tax',
-                amount: -pay.tax,
-                description: `Tax on ${job.employer} shift`,
-            });
-        }
-    }
-    await prisma.gameState.update({
-        where: { userId },
-        data: {
-            xp: { increment: XP_BY_TIER[pay.tier] ?? 0 },
-            ...(pay.tax > 0 ? { taxPaidThisYear: { increment: pay.tax } } : {}),
-        },
-    });
-
-    res.json({
-        success: true,
-        data: {
-            ...result,
-            ...pay,
-            xp: XP_BY_TIER[pay.tier] ?? 0,
-            elapsedSec: Math.round(elapsedSec),
-            lesson: job.lesson,
-        },
-    });
+/**
+ * POST /api/jobs/runs/:runId/abandon
+ * Quit the shift. It is settled as it stands: work done is paid, and breaking a
+ * signed commitment (Express contract, week contract, an unpaid loan) costs.
+ */
+router.post('/runs/:runId/abandon', authenticate, requireConsent, asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+    const { run, job } = await loadOpenRun(userId, req.params.runId);
+    res.json({ success: true, data: await settle(userId, run, job, {}, true) });
 }));
 
 export default router;

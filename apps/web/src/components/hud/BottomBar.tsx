@@ -8,23 +8,16 @@
  */
 
 import {
-    Briefcase,
     Building2,
     ChevronRight,
-    Compass,
     GraduationCap,
     Home,
-    Landmark,
     LogOut,
     Monitor,
     Repeat,
     Settings,
     ShoppingBag,
-    Store,
-    Target,
-    TrendingUp,
     Trophy,
-    Wallet,
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -54,38 +47,24 @@ interface BottomBarItem {
 }
 
 // buildingId values must match ids in BUILDING_CONFIG or navigation warns.
+//
+// Only actions with no home on the phone live here. Side quests, the bank and
+// loans, stocks and holdings, property and the advisor each have a phone app
+// that opens the same panel (Quests, Banking, Market, Property, Advisor), so
+// they were removed from the bar to stop it duplicating the phone.
 const GROUPS: BottomBarItem[][] = [
     [
-        // These two always opened the quiz and the AI advisor; only the labels were
-        // borrowed from a generic RPG rail and never matched what they actually do.
         { id: 'quiz', icon: GraduationCap, label: 'Quiz', overlayId: 'quiz', gateBuildingId: 'quiz' },
-        // Daily Reward was a "coming soon" button with nothing behind it — no panel,
-        // no route, no model. Side quests are the optional-content slot the level
-        // design actually calls for, so the rail points at those instead.
-        { id: 'quests', icon: Target, label: 'Side Quests', overlayId: 'side_quest' },
-    ],
-    [
-        { id: 'bank', icon: Landmark, label: 'Bank', overlayId: 'bank', buildingId: 'bank' },
-        { id: 'loans', icon: Wallet, label: 'Loans', overlayId: 'loans' },
         { id: 'sip', icon: Repeat, label: 'SIP', overlayId: 'sip' },
-        { id: 'stocks', icon: TrendingUp, label: 'Stocks', overlayId: 'stock_market', buildingId: 'stock_market' },
-        // Holdings opens the portfolio (stocks + fixed deposits), not the house.
-        { id: 'holdings', icon: Briefcase, label: 'Holdings', overlayId: 'portfolio' },
     ],
     [
         { id: 'home', icon: Home, label: 'Home', overlayId: 'house', buildingId: 'house' },
-        // Property now means the estate agency — real property with a purchase
-        // price, a loan, rent and tax — rather than the shop's property-category
-        // items, which were a passive-income cosmetic and could not carry any of
-        // that.
-        { id: 'property', icon: Store, label: 'Property', overlayId: 'properties' },
         // City Mall is the Style Studio building (BUILDING_CONFIG id 'shop'), so this
         // both opens the overlay and walks the player to the mall itself.
         { id: 'mall', icon: ShoppingBag, label: 'City Mall', overlayId: 'shop', buildingId: 'shop' },
         { id: 'business', icon: Building2, label: 'Business', overlayId: 'business', buildingId: 'business' },
     ],
     [
-        { id: 'advice', icon: Compass, label: 'Advice', overlayId: 'advisor' },
         // Achievements were marked "coming soon" while the panel already existed and
         // was already registered in OverlayContainer. The flag was the only thing
         // stopping it opening.
@@ -136,6 +115,7 @@ export default function BottomBar() {
                         {group.map((item) => (
                             <button
                                 key={item.id}
+                                data-tutorial={`bar-${item.id}`}
                                 onClick={() => handleClick(item)}
                                 title={item.label}
                                 className={`${buttonBase} ${

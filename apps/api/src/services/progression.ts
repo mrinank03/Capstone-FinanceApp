@@ -31,6 +31,8 @@ export interface ObjectiveStatus {
     kind: string;
     target?: string;
     complete: boolean;
+    /** Live progress for state objectives that are not obvious, e.g. which asset classes count so far. */
+    progress?: string;
 }
 
 export interface ProgressionState {
@@ -77,6 +79,39 @@ interface ProgressFacts {
     hasActiveSip: boolean;
     categories: Set<string>;
     topHoldingSharePercent: number;
+    /** Which class the largest holding is, for the rebalance readout. */
+    topCategory: string | null;
+}
+
+/** How each asset class is named to the player. */
+const CATEGORY_LABEL: Record<string, string> = {
+    cash: 'Cash & savings',
+    fd: 'Fixed deposits',
+    stock: 'Stocks',
+    index_fund: 'Index funds',
+    mutual_fund: 'Mutual funds',
+    commodity: 'Commodities',
+    bond: 'Bonds',
+    crypto: 'Crypto',
+    property: 'Property',
+};
+const labelOf = (c: string) => CATEGORY_LABEL[c] ?? c;
+
+/** A line under the objective saying where the player stands, where that is not obvious. */
+function progressFor(objective: Objective, facts: ProgressFacts): string | undefined {
+    const t = objective.threshold ?? 0;
+    switch (objective.check) {
+        case 'distinct_categories_at_least': {
+            const held = [...facts.categories].map(labelOf);
+            return `You hold ${held.length} of ${t}: ${held.join(', ') || 'nothing yet'}.`;
+        }
+        case 'top_holding_share_below':
+            return facts.topCategory
+                ? `Largest: ${labelOf(facts.topCategory)} at ${Math.round(facts.topHoldingSharePercent)}% — get it under ${t}%.`
+                : undefined;
+        default:
+            return undefined;
+    }
 }
 
 async function gatherFacts(userId: string): Promise<ProgressFacts> {
@@ -91,28 +126,40 @@ async function gatherFacts(userId: string): Promise<ProgressFacts> {
     ]);
 
     const categories = new Set<string>();
-    let totalValue = 0;
-    let topValue = 0;
+    // Value per class, so the largest holding is a class (all your stocks), not one position.
+    const byCategory = new Map<string, number>();
+    const add = (category: string, value: number) => {
+        if (value <= 0) return;
+        categories.add(category);
+        byCategory.set(category, (byCategory.get(category) ?? 0) + value);
+    };
 
     for (const inv of investments) {
         const value =
             inv.asset.category === 'fd'
                 ? inv.principal ?? 0
                 : Math.round(inv.quantity * inv.asset.currentPrice);
-        if (value <= 0) continue;
-        categories.add(inv.asset.category);
-        totalValue += value;
-        if (value > topValue) topValue = value;
+        add(inv.asset.category, value);
+    }
+
+    // Property is an asset class too: what you own of it, i.e. its value minus
+    // the loan still owed on it.
+    for (const p of properties) {
+        const owed = loans.find((l) => l.id === p.loanId || l.propertyId === p.id)?.outstanding ?? 0;
+        add('property', p.currentValue - owed);
     }
 
     // Cash and savings count as an asset class for diversification: a player who
     // is 90% in equities and 10% cash is not diversified, and the check should
     // say so rather than flattering them.
-    const liquid = (gameState?.cash ?? 0) + (gameState?.savings ?? 0);
-    if (liquid > 0) {
-        categories.add('cash');
-        totalValue += liquid;
-        if (liquid > topValue) topValue = liquid;
+    add('cash', (gameState?.cash ?? 0) + (gameState?.savings ?? 0));
+
+    let totalValue = 0;
+    let topValue = 0;
+    let topCategory: string | null = null;
+    for (const [category, value] of byCategory) {
+        totalValue += value;
+        if (value > topValue) { topValue = value; topCategory = category; }
     }
 
     return {
@@ -128,6 +175,7 @@ async function gatherFacts(userId: string): Promise<ProgressFacts> {
         hasActiveSip: sips > 0,
         categories,
         topHoldingSharePercent: totalValue > 0 ? (topValue / totalValue) * 100 : 0,
+        topCategory,
     };
 }
 
@@ -262,14 +310,20 @@ export async function getProgression(userId: string): Promise<ProgressionState> 
     if (!gameState) throw new Error('Game state not found');
 
     const level = getLevel(gameState.financeLevel);
-    const objectives: ObjectiveStatus[] = level.objectives.map((o) => ({
-        id: o.id,
-        label: o.label,
-        hint: o.hint,
-        kind: o.kind,
-        target: o.target,
-        complete: gameState.completedObjectives.includes(o.id),
-    }));
+    const needsFacts = level.objectives.some((o) => o.check === 'distinct_categories_at_least' || o.check === 'top_holding_share_below');
+    const facts = needsFacts ? await gatherFacts(userId) : null;
+    const objectives: ObjectiveStatus[] = level.objectives.map((o) => {
+        const complete = gameState.completedObjectives.includes(o.id);
+        return {
+            id: o.id,
+            label: o.label,
+            hint: o.hint,
+            kind: o.kind,
+            target: o.target,
+            complete,
+            progress: !complete && facts ? progressFor(o, facts) : undefined,
+        };
+    });
 
     const done = objectives.filter((o) => o.complete).length;
     const quizPassed = gameState.passedQuizLevels.includes(level.level);

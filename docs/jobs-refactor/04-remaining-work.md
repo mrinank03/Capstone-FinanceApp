@@ -1,79 +1,67 @@
 # Remaining Work
 
-## Main focus: make L2 onward interactive, and make them teach their level
+## Status (2026-11-10)
 
-The plan, the 12-job line-up and the order of work are in
-[07-refactor-plan.md](07-refactor-plan.md). L0 and L1 are good and stay as they are.
+All 12 jobs are built. L2–L7 were rebuilt to the designs in
+[07-refactor-plan.md](07-refactor-plan.md):
+- they play over server steps, with outcomes revealed only after each commit;
+- they pay what they earn;
+- each level's concept is calculated in the game (FD-style contracts, a real
+  EMI, tax on rent and the slabs, capital gains, SIP averaging, diversification).
 
-The assessment below was made before the line-up changed, so it shows each job at
-its old level. Gig Board is now L2, Café Manager L6 and Drop-Shipping L7. All 7
-jobs are built and scored
-correctly, but they are one-screen forms on the phone. Most are solved by reading
-the screen, and most teach a general idea rather than what their level is about.
-Each one needs two questions answered:
+See 02-job-catalogue.md for every job's numbers and strategy check, and
+03-implementation.md for the architecture.
 
-1. **Is it interactive?** The player should make decisions with consequences, not
-   fill in a form.
-2. **Does it teach this level?** The level's concept should be the mechanic itself.
-   A sentence in the `lesson` text does not count.
+### Checked
 
-### State of the jobs (assessed 2026-11-06)
+- All packages type-check, `turbo build` passes, and the 22 engine tests pass.
+- Live API, every new job played end to end on `tester@fincraft.dev`:
+  - Express: quitting after signing charged the 6.00 penalty.
+  - Gig Board: the offer appeared only after Wednesday, and a kept contract
+    paid its bonus.
+  - Bike: missed EMIs added fees, and unpaid debt was charged.
+  - Property: a submit faster than 15 s was refused.
+  - Market: sales taxed.
+  - Café: six months run.
+  - Drop-Shipping: the shock and news came after week 1.
+  - Double steps and double submits were refused.
 
-"Trivial strategy" is the best no-thought rule found, run over 3000 seeds.
-Tier cut-offs are Gold ≥ 90%, Silver ≥ 60%, Bronze ≥ 30%.
+### Not checked yet
 
-| Lvl | Level is about | Job | How it plays | Trivial strategy | Teaches the level? |
-|---|---|---|---|---|---|
-| L3 | Loans, EMIs, affordability | Weekly Gig Board | Tick gigs against an hours limit | Highest pay that fits: 90% Gold | **Weak.** Overcommitting echoes affordability, but nothing is repaid over time. Due days change nothing unless overbooked |
-| L3 | | Bike Mechanic | Pick a kit, match symptoms to fixes | Pro only if brakes are needed: 100% Gold | **Partly.** The real decision is fee vs earnings, but a flat rental is not a loan: no interest, tenure or EMI |
-| L4 | Tax slabs, rental income | Property Assistant | 3 multiple-choice sums | None, but it is arithmetic only | **Partly.** Rent is not profit fits. Tax on rent is in the lesson text and never calculated |
-| L4 | | Event Photographer | Tick photos by caption | Skip captions saying blurry, dark etc.: 100% Gold | **No.** No tax at all, and the camera fee is paid whatever the player does, so it drives no decision |
-| L5 | Index funds, commodities, capital gains | Drop-Shipping Store | Pick 2 of 5 products | Best unit margin: 75% Gold. Formula on screen: 100% | **No.** Teaches margins, not investing |
-| L5 | | Café Manager | Pick 1 of 3 cup prices, 3 times | Always 5.00: 67% average | **Contradicts itself.** The lesson says the highest price is not the best, but 5.00 is right on about 2 days in 3 and 3.00 almost never |
-| L5 | | Market Vendor | Pick 1 of 3 fruits, 3 times | Pick the good headline: 100% Gold | **Misleading.** Commodity prices do move, but here news guarantees the result, so there is no risk at all |
+- **Nothing new has been played in a browser.** That covers:
+  - the contract picker;
+  - the gig tasks and offer;
+  - tenant visits and the statement;
+  - the photo shutter and delivery;
+  - the workshop, market and café screens;
+  - drop-shipping;
+  - the route pins;
+  - the two new buildings' signs.
 
-Across all 7:
+### Next up
 
-- **Weakest:** Event Photographer, Market Vendor, Drop-Shipping Store.
-- **Best base to build on:** Bike Mechanic and Property Assistant, since each
-  has a real link to its level.
-- **Bug-level problem:** Café Manager's numbers disprove its own lesson. Fix this
-  whatever else changes.
-- **Common gap:** no job at L3–L5 has uncertainty or carries a result from one
-  decision to the next. Those are the ideas these levels are about.
+1. **Play-test L2–L7 in the browser** with level 2–7 test accounts, one level
+   at a time, and fix what turns up.
+2. **Balance after play-testing:**
+   - Express Rush on foot;
+   - the photographer's shutter window (sharp = centred within about ±13% of
+     the sway);
+   - Café pay (base 35.00);
+   - Market target (36.00).
+3. **The tax decision below** (flat 10% vs slabs on the payslip).
 
-### Definition of done for each job
+### Design notes worth knowing
 
-- It takes more than one screen of ticking, and a choice early on affects what
-  happens later.
-- No simple rule earns mostly Gold. Re-run the strategy check above after changes.
-- The level's concept is calculated in the game, for example real interest on
-  borrowed money at L3 or tax on rent at L4.
-- The lesson text describes what the player just did and matches the numbers.
-
-## Next up (in the agreed order)
-
-The pattern so far is to go level by level, move each job into the city where
-it fits, then play-test.
-
-1. **Play-test L0 and L1 in the browser.** Nothing in the 3D or HUD layer has
-   been checked visually yet: beacons, pins at edges, the dog, the parcel stack,
-   the full-screen views. Use `tester-l1@fincraft.dev`.
-2. **L2 pass.** Refactor Express Courier and Weekly Gig Board, see
-   07-refactor-plan.md.
-3. **L3 to L7 pass.** Redesign one job at a time, offering ideas first. Modes are
-   set in 07-refactor-plan.md, which replaces the older candidates here:
-
-   | Job | Possible move |
-   |---|---|
-   | Bike Mechanic | New workshop building |
-   | Property Assistant | Visit the tenants' houses |
-   | Event Photographer | Go to an event location |
-   | Market Vendor | New market building |
-   | Café Manager | The Café |
-   | Gig Board | Phone to book, then City |
-   | Drop Shipping | Stays on the phone, since it is an online store |
-
+- **About half by design.** Gig Board and Bike Mechanic hinge on a 50/50 hidden
+  state (quiet or busy week; brake-heavy or not), so any fixed rule gets Gold
+  about half the time (47–56%). Following the forecast or hint gets about 80%.
+  This is the closest a fixed rule can get to "not mostly".
+- **L6 rewards steadiness, honestly.** Fixed-amount and just-what-you-need
+  buying come out about even. Both clearly beat waiting and dip-chasing. The
+  lesson text says exactly that.
+- **Players can lose money.** A broken contract or an unpaid loan charges a
+  penalty, never taking cash below zero. Watch whether this feels fair to
+  12-year-olds.
 
 ## Not built yet (from the plans)
 
@@ -102,24 +90,27 @@ it fits, then play-test.
 - **The dog walk's on-time allowance starts at the API start**, which happens
   before the player reaches the pickup. The 60 s base allows for that; check in
   play-testing.
-- **A shift is spent even when abandoned.** This is intended, but players are
-  not warned beyond the button text "(uses 1 shift)" and the quit tooltip.
+- **A shift is spent even when abandoned.** Quitting a started shift now
+  settles it through `/abandon`, which pays work done and charges any broken
+  commitment. The quit tooltip says so.
 - **Two copies of the phone app list:** `packages/shared/src/phone.ts` and the
   mirror in `apps/web/src/components/phone/Phone.tsx`. This predates the
   refactor, but Gigs had to be added to both.
 - **Constants duplicated in the web app**, because it does not import
-  `@fincraft/shared`. `PLAYER_WALK_SPEED = 7.05` in `JobWorld.tsx` must match
+  `@fincraft/shared`. `PLAYER_WALK_SPEED = 5` in `JobWorld.tsx` must match
   `WALK_SPEED` in `PlayerCharacter.tsx`, and the server's `CITY_WALK_SPEED` and
   `CITY_DRIVE_SPEED`.
 - **The L0 objective `l0_visit_job` still targets `job_center`.** That still
   works, since the building opens Gigs, but the objective text ("The Job Centre
   is where your salary comes from") may need rewording.
-- **No automated tests for jobs.** `apps/api` has no test files at all, so
-  `npm test` fails there regardless. Generator and scorer fuzzing was done with
-  throwaway scripts (see 05-working-agreement.md). A proper
-  `packages/shared/src/__tests__/jobs.test.ts` is worth adding.
-- **Schema change.** `JobRun` is new. Anyone pulling `side-gigs` must run
-  `npm run db:generate` and `npm run db:push` (or `./start.sh`, which pushes).
+- **Job tests live in simulation**
+  (`packages/simulation/src/__tests__/jobs.test.ts`), not shared, because they
+  need the real maths. `apps/api` still has no test files, so `npm test` fails
+  there regardless.
+- **Schema change.** `JobRun` gained `progress`, `steps` and `abandoned`.
+  Anyone pulling must run `npm run db:generate` and `npm run db:push` (or
+  `./start.sh`), then rebuild `@fincraft/shared` and `@fincraft/simulation`
+  and restart the API.
 
 ## Open questions for the user
 

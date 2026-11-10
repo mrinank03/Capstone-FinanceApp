@@ -1,8 +1,10 @@
 # Refactor Plan
 
-Status: line-up approved on 2026-11-06, and its moves are built. The designs below
-are still proposals, and each is confirmed with the user before it is built, as
-the working agreement requires.
+Status: **built on 2026-11-10.** The user asked for all remaining levels to be
+implemented, so the designs below were built as written, with the concrete
+numbers in 02-job-catalogue.md. Shared work steps 2 (step route, pay follows
+result, tests, two buildings) are done. What is left is play-testing in the
+browser (see 04-remaining-work.md).
 
 ## Limits
 

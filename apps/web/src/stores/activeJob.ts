@@ -24,6 +24,17 @@ export interface ActiveJobListing {
     basePay: number;
     location: { buildingId: string; name: string } | null;
     inWorld: boolean;
+    /** Played over several server steps (L2+). */
+    stepped?: boolean;
+}
+
+/** A stop on a city route: a gig, a tenant, an event to shoot. */
+export interface RouteStop {
+    id: string;
+    col: number;
+    row: number;
+    label: string;
+    emoji: string;
 }
 
 export type ActiveJobPhase =
@@ -39,6 +50,14 @@ export type ActiveJobPhase =
     | 'to_dropoff'
     /** Delivery: parcels collected at the Depot, stops on the map. */
     | 'delivering'
+    /** Route job (gigs, tenants, events): heading to the next stop(s). */
+    | 'route'
+    /** Route job: at a stop, its task open full screen. */
+    | 'task'
+    /** Route job: a decision to make before carrying on (the surprise gig). */
+    | 'decision'
+    /** Route job: every stop done; the closing screen (statement, delivery). */
+    | 'wrapup'
     /** In-city job finished: submitted, payslip showing. */
     | 'done';
 
@@ -50,6 +69,15 @@ interface ActiveJobState {
     startedAt: number;
     /** Delivery: stop indexes in the order they were delivered. */
     delivered: number[];
+    /** Route jobs: the stops, which are done, and whether order matters. */
+    route: RouteStop[];
+    routeDone: string[];
+    routeOrdered: boolean;
+    activeStop: string | null;
+    /** Job-specific state revealed along the way (the offer, the shots). */
+    extra: Record<string, any>;
+    /** Set when the player quits a started shift: settle it as it stands. */
+    quitting: boolean;
 
     beginTravel: (job: ActiveJobListing) => void;
     arrive: () => void;
@@ -57,6 +85,15 @@ interface ActiveJobState {
     /** An in-city job that started on arrival (the Depot): round in hand, go. */
     beginRound: (runId: string, round: any) => void;
     markDelivered: (stop: number) => void;
+    /** Start a route job in the city (shift already started on the server). */
+    beginRoute: (job: ActiveJobListing, runId: string, round: any, stops: RouteStop[], ordered: boolean, extra?: Record<string, any>) => void;
+    arriveStop: (id: string) => void;
+    /** Finish the open stop; moves on to `next`, or to the route/wrap-up. */
+    completeStop: (id: string, next?: ActiveJobPhase) => void;
+    setRoute: (stops: RouteStop[]) => void;
+    setExtra: (patch: Record<string, any>) => void;
+    /** Quit a started shift: the payslip screen settles it with the server. */
+    quit: () => void;
     setPhase: (phase: ActiveJobPhase) => void;
     clear: () => void;
 }
@@ -68,14 +105,32 @@ export const useActiveJobStore = create<ActiveJobState>((set) => ({
     round: null,
     startedAt: 0,
     delivered: [],
+    route: [],
+    routeDone: [],
+    routeOrdered: false,
+    activeStop: null,
+    extra: {},
+    quitting: false,
 
-    beginTravel: (job) => set({ job, phase: 'travel', runId: null, round: null, startedAt: Date.now(), delivered: [] }),
+    beginTravel: (job) => set({ ...EMPTY_RUN, job, phase: 'travel', startedAt: Date.now() }),
     arrive: () => set({ phase: 'onsite' }),
     beginDogWalk: (job, runId, round) => {
         jobWorld.walked = 0;
-        set({ job, phase: 'to_pickup', runId, round, startedAt: Date.now(), delivered: [] });
+        set({ ...EMPTY_RUN, job, phase: 'to_pickup', runId, round, startedAt: Date.now() });
     },
     beginRound: (runId, round) => set({ phase: 'delivering', runId, round, startedAt: Date.now(), delivered: [] }),
+    beginRoute: (job, runId, round, stops, ordered, extra = {}) =>
+        set({ ...EMPTY_RUN, job, phase: 'route', runId, round, startedAt: Date.now(), route: stops, routeOrdered: ordered, extra }),
+    arriveStop: (id) => set((s) => (s.phase === 'route' ? { phase: 'task', activeStop: id } : s)),
+    completeStop: (id, next) =>
+        set((s) => {
+            const routeDone = s.routeDone.includes(id) ? s.routeDone : [...s.routeDone, id];
+            const allDone = s.route.every((r) => routeDone.includes(r.id));
+            return { routeDone, activeStop: null, phase: next ?? (allDone ? 'wrapup' : 'route') };
+        }),
+    setRoute: (stops) => set({ route: stops }),
+    setExtra: (patch) => set((s) => ({ extra: { ...s.extra, ...patch } })),
+    quit: () => set((s) => (s.runId ? { phase: 'done', quitting: true } : s)),
     markDelivered: (stop) =>
         set((s) => {
             if (s.delivered.includes(stop)) return s;
@@ -88,9 +143,22 @@ export const useActiveJobStore = create<ActiveJobState>((set) => ({
         jobWorld.targets = [];
         jobWorld.walkSpeedFactor = 1;
         jobWorld.walked = 0;
-        set({ job: null, phase: null, runId: null, round: null, startedAt: 0, delivered: [] });
+        set({ ...EMPTY_RUN, job: null, phase: null });
     },
 }));
+
+const EMPTY_RUN = {
+    runId: null,
+    round: null,
+    startedAt: 0,
+    delivered: [] as number[],
+    route: [] as RouteStop[],
+    routeDone: [] as string[],
+    routeOrdered: false,
+    activeStop: null,
+    extra: {} as Record<string, any>,
+    quitting: false,
+};
 
 export interface JobTarget {
     id: string;

@@ -267,8 +267,9 @@ const BUILDINGS_RAW: BuildingConfig[] = [
 
     // ---- Industrial / mixed (row 25) ----
     { id: 'factory',   name: 'Factory',    type: 'decorative', col: 3,  row: 25, color: '#64748b', model: 'buildings/building-i.glb',            scale: B, feature: 'smokestacks' },
-    { id: 'warehouse', name: 'Warehouse',  type: 'decorative', col: 10, row: 25, color: '#64748b', model: 'buildings/low-detail-building-wide-a.glb', scale: B },
-    { id: 'office-4',  name: 'Office',     type: 'decorative', col: 17, row: 25, color: '#64748b', model: 'buildings/building-l.glb',            scale: B },
+    // Side-job venues: decorative (you walk up to them for a shift; they open no panel).
+    { id: 'workshop',  name: 'Bike Workshop', type: 'decorative', col: 10, row: 25, color: '#14b8a6', model: 'buildings/low-detail-building-wide-a.glb', scale: B, signText: 'BIKES' },
+    { id: 'market',    name: 'Sunday Market', type: 'decorative', col: 17, row: 25, color: '#84cc16', model: 'buildings/building-l.glb',            scale: B, signText: 'MARKET', extra: 'awning' },
     { id: 'house-2',   name: 'House',      type: 'decorative', col: 31, row: 25, color: '#94a3b8', model: 'houses/building-type-b.glb',          scale: H, extra: 'yard' },
     { id: 'house-3',   name: 'House',      type: 'decorative', col: 38, row: 25, color: '#94a3b8', model: 'houses/building-type-c.glb',          scale: H, extra: 'yard' },
 

@@ -16,11 +16,13 @@ import { useActiveJobStore, jobWorld, type JobTarget } from '../stores/activeJob
 import { useCustomizationStore } from '../stores/customization';
 
 /** Matches WALK_SPEED in PlayerCharacter. */
-const PLAYER_WALK_SPEED = 7.05;
+const PLAYER_WALK_SPEED = 5;
 const PICKUP_RADIUS = 2.5;
 const DROPOFF_RADIUS = 2.5;
 /** Generous, so a car can deliver without stopping dead on the spot. */
 const DELIVERY_RADIUS = 3;
+/** Close enough to a gig, a tenant's door or an event, on foot or by car. */
+const ROUTE_RADIUS = 3;
 /** How far behind the player the dog trots. */
 const DOG_FOLLOW_GAP = 1.1;
 // ---- The lead ----
@@ -134,7 +136,7 @@ export default function JobWorld() {
 
     useFrame((_, dt) => {
         t.current += dt;
-        const { job, phase, round, delivered, arrive, setPhase, markDelivered } = useActiveJobStore.getState();
+        const { job, phase, round, delivered, arrive, setPhase, markDelivered, route, routeDone, routeOrdered, arriveStop } = useActiveJobStore.getState();
         const inVehicle = Boolean(useCustomizationStore.getState().vehicle);
         jobWorld.inVehicle = inVehicle;
 
@@ -159,6 +161,20 @@ export default function JobWorld() {
                 targets.push({ id: `stop${i}`, ...p, radius: DELIVERY_RADIUS, label: `${s.emoji} ${s.label}`, color: job.color });
                 if (near(p, DELIVERY_RADIUS)) markDelivered(i);
             });
+        } else if (job && phase === 'route') {
+            // Route jobs: an ordered route shows only the next stop (the week's
+            // gigs come one day at a time); an unordered one shows them all.
+            const open = route.filter((r) => !routeDone.includes(r.id));
+            const shown = routeOrdered ? open.slice(0, 1) : open;
+            for (const stop of shown) {
+                const p = spotWorld(stop);
+                targets.push({ id: `route:${stop.id}`, ...p, radius: ROUTE_RADIUS, label: `${stop.emoji} ${stop.label}`, color: job.color });
+            }
+            const reached = shown.find((stop) => near(spotWorld(stop), ROUTE_RADIUS));
+            if (reached) {
+                targets = [];
+                arriveStop(reached.id);
+            }
         } else if (job && round && (phase === 'to_pickup' || phase === 'walking' || phase === 'to_dropoff')) {
             const pickup = spotWorld(round.pickup);
             const dropoff = spotWorld(round.dropoff);

@@ -665,6 +665,12 @@ model JobRun {
   simMonth    Int       // floor(simDay / DAYS_PER_MONTH) when the shift started
   startedAt   DateTime  @default(now())
   submittedAt DateTime?
+  // Step-based jobs (L2+): what the player has committed to so far. Written
+  // only by the server, between POST /api/jobs/runs/:id/step calls.
+  progress    Json?
+  // Steps applied so far; guards against two steps racing (double-click, two tabs).
+  steps       Int?
+  abandoned   Boolean?
 
   fraction    Float?
   scoreLabel  String?

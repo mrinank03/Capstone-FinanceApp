@@ -168,7 +168,7 @@ export default function SIPOverlay({ onClose: _onClose }: { onClose: () => void 
                                 ))}
                             </div>
 
-                            <div className="space-y-2 pt-1">
+                            <div className="space-y-2 pt-1" data-tutorial="sip-calc-question">
                                 <NarratorButton
                                     dialogueId="l6_sip_calc"
                                     label="Milo: why does the long horizon pull so far ahead?"

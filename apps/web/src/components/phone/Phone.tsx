@@ -52,6 +52,12 @@ export default function Phone() {
         return () => window.removeEventListener(CLOSE_PHONE_EVENT, close);
     }, [setOpen]);
 
+    // Any panel opening (from an app's button, a building, the bottom bar)
+    // puts the phone away, or the panel would open behind it.
+    useEffect(() => useOverlayStore.subscribe((s, prev) => {
+        if (s.activeOverlay && s.activeOverlay !== prev.activeOverlay) setOpen(false);
+    }), [setOpen]);
+
     // P toggles the phone from anywhere in the city.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {

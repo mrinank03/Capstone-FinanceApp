@@ -16,8 +16,11 @@ import AvatarModel from './AvatarModel';
 // Movement is in world units per second (frame-rate independent) and is resolved
 // against the camera's own basis, so W is always "up the screen" no matter what
 // angle the fixed camera sits at.
-const WALK_SPEED = 7.05;
-const DRIVE_SPEED = 15.6;
+// Both ~30% slower than before (7.05 / 15.6): the city is small and it was
+// crossed too quickly. Job allowances and speed checks in @fincraft/shared
+// (CITY_WALK_SPEED, CITY_DRIVE_SPEED, DOG_WALK_SPEED) are tuned to these.
+const WALK_SPEED = 5;
+const DRIVE_SPEED = 11;
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 // Radians/second the vehicle's heading is allowed to change by. On foot the
 // avatar snaps straight to its new heading every frame — a pedestrian
@@ -32,12 +35,13 @@ const VEHICLE_TURN_RATE = 2.4;
 // it read as an ice-rink drift rather than a car. Now W/S is throttle along
 // the car's *own* heading and A/D is steering; VEHICLE_FRICTION is how fast
 // it coasts back to a stop with no throttle held, rather than snapping to 0.
-const VEHICLE_ACCEL = 26;
+// Scaled with DRIVE_SPEED so it still reaches top speed in about the same time.
+const VEHICLE_ACCEL = 18;
 // Was 18 — releasing the throttle at top speed took the best part of a second
 // to actually stop, which read as coasting on ice rather than a car with any
-// rolling resistance. At 34 it sheds DRIVE_SPEED in ~0.46s, closer to engine
-// braking than a genuine skid.
-const VEHICLE_FRICTION = 34;
+// rolling resistance. Scaled with DRIVE_SPEED, it still sheds top speed in
+// ~0.46s, closer to engine braking than a genuine skid.
+const VEHICLE_FRICTION = 24;
 const VEHICLE_REVERSE_FACTOR = 0.4; // reverse tops out well below forward speed
 // Fixed-camera (screen-relative) driving. The nose has to swing round to the
 // pressed direction before the car goes anywhere useful, so it turns faster

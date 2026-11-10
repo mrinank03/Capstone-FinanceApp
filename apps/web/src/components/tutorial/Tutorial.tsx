@@ -14,11 +14,19 @@
  *   - Panels: any overlay the step does not list is closed the moment it opens.
  *
  * The step list is steps.ts; state is stores/tutorial.ts.
+ *
+ * The same director runs the per-level guides (levelGuides.ts): once the
+ * first-run tutorial is done, reaching a level with an unseen guide starts it
+ * — when nothing else needs the screen (no level-up banner, panel or job).
+ * Guides can be skipped.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Gem, Sparkles, X } from 'lucide-react';
 import { TUTORIAL_STEPS, ALL_HUD, buildingSpot, type HudPiece, type StepContext, type TutorialStep } from './steps';
+import { guideFor } from './levelGuides';
+import { useActiveJobStore } from '../../stores/activeJob';
+import { usePhoneStore } from '../../stores/phone';
 import { useTutorialStore } from '../../stores/tutorial';
 import { useGameStore } from '../../stores/game';
 import { useOverlayStore } from '../../stores/overlay';
@@ -39,7 +47,13 @@ const BEACON_COLOR = '#fbbf24';
 const SPEAKERS = {
     fin: { name: 'Fin', role: 'Your financial mentor', fallback: '🦉', color: '#10b981' },
     benny: { name: 'Benny', role: 'Your banker', fallback: '🏦', color: '#3b82f6' },
+    milo: { name: 'Milo', role: 'Your investing guide', fallback: '🦊', color: '#f59e0b' },
 };
+
+/** The script that is running: the first-run tutorial, or a level's guide. */
+function stepsOf(guide: number | null): TutorialStep[] {
+    return guide === null ? TUTORIAL_STEPS : guideFor(guide) ?? [];
+}
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -47,7 +61,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 export function useHudVisible(piece: HudPiece): boolean {
     return useTutorialStore((s) => {
         if (!s.active) return true;
-        const step = TUTORIAL_STEPS[s.step];
+        const step = stepsOf(s.guide)[s.step];
         return (step?.hud ?? ALL_HUD).includes(piece);
     });
 }
@@ -233,6 +247,7 @@ function WasdWidget({ progress }: { progress: number }) {
 function CompleteCard({ onDone }: { onDone: () => void }) {
     const reward = useTutorialStore((s) => s.reward);
     const replay = useTutorialStore((s) => s.replay);
+    const guide = useTutorialStore((s) => s.guide);
     return (
         <div className="absolute inset-0 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm pointer-events-auto animate-fadeIn">
             <div className="w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-slate-900 border-2 border-amber-400/70 shadow-2xl p-6 text-center">
@@ -240,12 +255,14 @@ function CompleteCard({ onDone }: { onDone: () => void }) {
                     <Sparkles className="w-8 h-8 text-white" />
                 </div>
                 <h2 className="mt-4 text-2xl font-display font-extrabold text-white">
-                    {replay ? 'Tutorial replayed' : "You're all set!"}
+                    {guide !== null ? `Level ${guide}: over to you` : replay ? 'Tutorial replayed' : "You're all set!"}
                 </h2>
                 <p className="mt-2 text-sm text-slate-300 leading-relaxed">
-                    {replay
-                        ? 'That is the whole tour. Back to it.'
-                        : 'The city clock starts now: payday, bills and interest all begin. Finish your Level 0 list and pass the quiz to move up.'}
+                    {guide !== null
+                        ? `Work through your Level ${guide} list — it is always in the Objectives panel — then pass the quiz to move up. Your new gigs are waiting in the Gigs app.`
+                        : replay
+                            ? 'That is the whole tour. Back to it.'
+                            : 'The city clock starts now: payday, bills and interest all begin. Finish your Level 0 list and pass the quiz to move up.'}
                 </p>
                 {reward && (
                     <div className="mt-4 flex items-center justify-center gap-2">
@@ -273,9 +290,18 @@ function CompleteCard({ onDone }: { onDone: () => void }) {
 // ---------------------------------------------------------------------------
 
 export default function Tutorial() {
-    const { active, replay, step: stepIndex, line, phase } = useTutorialStore();
+    const { active, replay, guide, step: stepIndex, line, phase } = useTutorialStore();
     const gameState = useGameStore((s) => s.gameState);
-    const step = active ? TUTORIAL_STEPS[stepIndex] : null;
+    const steps = stepsOf(guide);
+    const step = active ? steps[stepIndex] ?? null : null;
+    const progression = useProgressionStore((s) => s.progression);
+    const pendingLevelUp = useProgressionStore((s) => s.pendingLevelUp);
+    const activeOverlay = useOverlayStore((s) => s.activeOverlay);
+    const jobRunning = useActiveJobStore((s) => Boolean(s.job));
+    const phoneOpen = usePhoneStore((s) => s.open);
+    // Guides already started (or skipped) this session, so a slow server write
+    // cannot start the same one twice.
+    const guidesStarted = useRef<Set<number>>(new Set());
 
     const [rect, setRect] = useState<Rect | null>(null);
     const [prompt, setPrompt] = useState('');
@@ -298,6 +324,18 @@ export default function Tutorial() {
         const resumeAt = Math.min(gameState.tutorialStep ?? 0, TUTORIAL_STEPS.length - 1);
         useTutorialStore.getState().start(resumeAt, false);
     }, [gameState]);
+
+    // ---- Level guides: start the current level's guide once, when the screen is free ----
+    useEffect(() => {
+        if (active || !gameState?.tutorialDone || !progression) return;
+        const level = progression.financeLevel;
+        if (!guideFor(level) || guidesStarted.current.has(level)) return;
+        if (progression.seenDialogues.includes(`guide_l${level}`)) return;
+        // Wait for the level-up banner, any open panel, the phone and any job.
+        if (pendingLevelUp || activeOverlay || phoneOpen || jobRunning) return;
+        guidesStarted.current.add(level);
+        useTutorialStore.getState().start(0, false, level);
+    }, [active, gameState?.tutorialDone, progression, pendingLevelUp, activeOverlay, phoneOpen, jobRunning]);
 
     // ---- Entering a step ----
     useEffect(() => {
@@ -331,7 +369,7 @@ export default function Tutorial() {
 
     const finishStep = () => {
         const s = useTutorialStore.getState();
-        if (s.step + 1 < TUTORIAL_STEPS.length) s.goTo(s.step + 1);
+        if (s.step + 1 < stepsOf(s.guide).length) s.goTo(s.step + 1);
     };
 
     const continueLines = () => {
@@ -344,6 +382,8 @@ export default function Tutorial() {
 
     const finishTutorial = async () => {
         const s = useTutorialStore.getState();
+        // A guide is marked seen whether it was finished or skipped.
+        if (s.guide !== null && step?.widget !== 'complete') void s.complete();
         s.close();
         await Promise.all([
             useGameStore.getState().refreshGameState(),
@@ -361,7 +401,7 @@ export default function Tutorial() {
             if (import.meta.env.DEV && e.shiftKey && key === 'escape') {
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                useTutorialStore.getState().goTo(TUTORIAL_STEPS.length - 1);
+                useTutorialStore.getState().goTo(stepsOf(useTutorialStore.getState().guide).length - 1);
                 return;
             }
             if (step.widget === 'complete') {
@@ -577,13 +617,13 @@ export default function Tutorial() {
                 />
             )}
 
-            {/* ---- Replays can be left; the first run cannot ---- */}
-            {replay && step.widget !== 'complete' && (
+            {/* ---- Replays and level guides can be left; the first run cannot ---- */}
+            {(replay || guide !== null) && step.widget !== 'complete' && (
                 <button
                     onClick={() => void finishTutorial()}
                     className="absolute top-4 right-4 pointer-events-auto flex items-center gap-1.5 rounded-xl bg-slate-900/90 border border-slate-600 px-3 py-2 text-sm font-bold text-slate-200 hover:bg-slate-800 cursor-pointer"
                 >
-                    <X className="w-4 h-4" /> Exit replay
+                    <X className="w-4 h-4" /> {guide !== null ? 'Skip guide' : 'Exit replay'}
                 </button>
             )}
         </div>

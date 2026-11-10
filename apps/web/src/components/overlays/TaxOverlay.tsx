@@ -144,7 +144,7 @@ export default function TaxOverlay({ onClose: _onClose }: { onClose: () => void 
                         </div>
                     )}
 
-                    <div className="space-y-2">
+                    <div className="space-y-2" data-tutorial="tax-slabs-question">
                         <NarratorButton
                             dialogueId="l4_slabs"
                             label="Fin: walk me through how the bands work"

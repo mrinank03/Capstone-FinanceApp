@@ -106,6 +106,11 @@ export default function ObjectiveTracker() {
                                             {objective.hint}
                                         </p>
                                     )}
+                                    {!objective.complete && objective.progress && (
+                                        <p className="text-[11px] text-amber-300 font-semibold leading-snug mt-0.5">
+                                            {objective.progress}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         ))}

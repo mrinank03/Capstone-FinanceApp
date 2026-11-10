@@ -25,8 +25,8 @@ Where a job is played:
 - **Play:**
   1. The phone closes and a beam and pin mark the pickup, one of 12 city spots.
   2. Reach it **on foot**. In a car, the panel says to press F.
-  3. The dog follows on its lead, and the player slows to dog pace (5 m/s
-     against the normal 7.05).
+  3. The dog follows on its lead, and the player slows to dog pace (3.5 m/s
+     against the normal 5).
   4. Walk 60–120 m anywhere; the odometer counts on foot only.
   5. The drop-off then appears. Reaching it opens the payslip.
 - **Pay:** **15 coins per metre** of the required distance, plus a **30% on-time
@@ -56,69 +56,164 @@ Where a job is played:
   speed tip.
 - **Lesson:** skills are income.
 
-## Level 2 — commitments
+## Level 2 — commitments (FD logic)
 
-### 🚀 Express Courier — QuickDrop Express · Location (Depot), then City · up to 42.00
-- **Play:** the same as Delivery Runner, but **4 parcels** and a tighter clock
-  (25–30 s). The shortest route is always at least 70 m, so it is hard on foot
-  and easier by car.
-- **Late:** paid the *standard* delivery rate instead of express.
-- **Lesson:** bigger rewards come with bigger commitments.
+L2 and up are **step-based**: the server reveals each outcome only after the
+player commits, and **pay follows what the shift earned**, capped at "up to".
 
-### 📋 Weekly Gig Board — GigHub · Phone · up to 45.00
-- **Play:** 4 gigs, each with hours, pay and a due day, against 8, 10 or
-  12 hours this week. Pick which to take.
-- **Overbooking:** gigs are worked in due-day order. Any gig that no longer fits
-  is missed, earns nothing and carries a 10.00 late fee.
-- **Scoring:** your earnings ÷ the best feasible earnings.
-- **Lesson:** do not overcommit; the same applies to EMIs.
+### 🚀 Express Courier — QuickDrop Express · Location (Depot), then City · up to 56.00
+- **Play:** at the Depot, sign one of three contracts for 4 parcels:
 
-## Level 3 — borrow to earn
+  | Contract | Clock | Pay |
+  |---|---|---|
+  | Relaxed | 20 s + 2.6 × walking time | 30.00 |
+  | Standard | 12 s + 1.8 × walking time | 42.00 |
+  | Rush | 6 s + 1.2 × walking time (easier by car) | 56.00 |
 
-### 🚲 Bike Mechanic — Spoke & Chain · Phone · up to 45.00
-- **Play:** see 3 bikes and their symptoms, then rent a kit. Basic costs 10.00
-  and cannot fix brakes. Pro costs 20.00. Then pick a fix per bike.
-- **Scoring:** net (15.00 per correct fix − kit fee) ÷ the best possible net.
-- **Lesson:** borrowing to earn works only if earnings beat the cost.
+  The clock starts at signing. Then deliver in any order, as in Delivery Runner.
+- **Late:** only the plain rate of 25.00.
+- **Quit after signing:** a 6.00 penalty (premature withdrawal).
+- **Lesson:** longer commitment, higher rate; breaking it costs.
 
-## Level 4 — costs of doing business
+### 📋 Weekly Gig Board — GigHub · Phone to book, then City · up to 60.00
+- **Book on the phone.** 3 gigs (Mon/Wed/Fri, 10.00–15.00 each) at city spots,
+  plus a forecast: quiet or busy, right 4 times in 5.
+- **Choose a plan:**
+  - Flexible: paid gig by gig.
+  - Week contract: +30% bonus if all three are done; −30% of the week's value
+    if broken.
+- **Work it in the city.** Each gig is a short tap task (scrub spots, rake
+  leaves, post flyers…). Gigs come one day at a time.
+- **The surprise.** After Wednesday a last-minute Friday gig is offered:
+  - in a busy week it is worth 50–100% of the week;
+  - in a quiet week, 0–12%.
+  Taking it under a contract breaks the contract.
+- **Strategy check (2,000 seeds):**
 
-### 🏠 Property Assistant — CityNest Lettings · Phone · up to 60.00
-- **Play:** read a rent sheet (3 tenants, one paid half, plus one repair).
-  Answer 3 questions: rent collected, the 10% agency fee, and what the owner
-  keeps.
-- **Lesson:** rent is not profit.
+  | Rule | Gold |
+  |---|---|
+  | Always flexible + take | 53% |
+  | Always contract | 47% |
+  | Contract, always break | 0% |
+  | Follow the forecast | 80% |
 
-### 📸 Event Photographer — SnapStudio Events · Phone · up to 60.00
-- **Play:** 8 photos with captions. Send only the good ones.
-- **Pay:** +12.00 per good photo, −8.00 per bad one, −20.00 camera rental.
-- **Lesson:** profit = earnings − costs. The rental is paid regardless.
+### 🚲 Bike Mechanic — Spoke & Chain · Location (Bike Workshop) · up to 65.00
+- **The loan.** Pick a kit and a tenure; offers are at 30% a year, EMI from the
+  real `calculateEMI`:
 
-## Level 5 — prices that move
+  | Kit | Borrow | Fixes | Tenures |
+  |---|---|---|---|
+  | Basic | 30.00 | tyres and chains | 2 or 4 months |
+  | Pro | 60.00 | also brakes | 2 or 4 months |
 
-### 🥭 Market Vendor — Sunday Market · Phone · up to 80.00
-- **Play:** 3 days. Spend a 60.00 budget on one of 3 fruits. A headline moves the
-  evening price: good ≈ +60%, none ≈ +20%, bad ≈ −20%.
-- **Scoring:** your profit ÷ the best possible profit.
-- **Lesson:** read the news and do the arithmetic.
+  A hint from last season ("lots of brake jobs" or "mostly punctures") is right
+  4 times in 5.
+- **Each month,** 4 in all:
+  - 3 bikes arrive, revealed only after the previous month closes;
+  - each correct fix pays 8.00, and you can turn away a bike you can't fix;
+  - the EMI is then taken from takings;
+  - a missed EMI adds a 3.00 fee and the shortfall carries over.
+- **At the end,** debt the shop can't clear is charged to the player as a
+  penalty.
+- **Strategy check (perfect fixes, 2,000 seeds):**
 
-## Level 6 — buying steadily
+  | Fixed loan choice | Gold |
+  |---|---|
+  | Basic, 2 months | 51% |
+  | Basic, 4 months | 53% |
+  | Pro, 2 months | 0% (the EMI squeezes every month) |
+  | Pro, 4 months | 50% |
+  | Follow the hint | 80% |
 
-### 🥛 Café Manager — Bean There Café · Phone · up to 80.00
-- **Play:** 3 days. Each day the milk cost moves. Pick the cup price (3.00, 4.00
-  or 5.00), where each price comes with a customer count.
-- **Scoring:** best-profit days out of 3.
-- **Lesson:** the best price earns the most in total, not the highest one.
+## Level 4 — tax and rental income
+
+### 🏠 Property Assistant — CityNest Lettings · City, then statement · up to 60.00
+- **Play:**
+  1. Visit 3 tenants at houses around the city, in any order. One pays short,
+     one flat is empty, and one pays in full but needs a repair, paid from the
+     rent.
+  2. Write the owner's statement: rent collected; what the owner keeps after
+     the repair and the 10% agency fee; and the extra income tax a year of this
+     rent adds.
+- **The tax question** uses the owner's salary, 70% of the rent as taxable
+  (`RENTAL_TAXABLE_SHARE`), and the real `computeIncomeTax`. The payslip notes
+  show the marginal band and how the effective rate moves.
+- **Pay:** 10.00 per visit, plus the agency fee for each correct line.
+- **Too-fast floor:** 15 s.
+
+### 📸 Event Photographer — SnapStudio Events · City · up to 60.00
+- **Shoot.** 3 events at city spots, 3 shots each. The subject sways side to
+  side and you press the shutter when it is centred. The server scores
+  sharpness from the tap times (1 − |sin|) on the same curve the client draws.
+  It refuses a shot claimed later than the time that has passed.
+- **Deliver.** Pick which shots to send: +5.00 for each sharp one (≥ 80%), −4.00
+  for each blurry one.
+- **The extra booking.**
+  - Your year's income sits just under the 7,000.00 slab line.
+  - The booking pays 20–35, minus a deductible camera rental of 8–40.
+  - Answer the extra tax correctly (+3.00), then take the booking or turn it
+    down. It is worth taking only if pay > rental.
+- **Lesson:** a higher slab taxes only the part above the line, and expenses
+  come off first.
+
+## Level 5 — odds, not certainties
+
+### 🥭 Market Vendor — Sunday Market · Location (Sunday Market) · up to 80.00
+- **Play:** 3 days, 3 commodities, a 300.00 budget.
+  - **Morning:** read the headlines and buy whole crates, spreading or going
+    all-in.
+  - **Evening:** the price is revealed. Sell each holding or hold it.
+  - The last evening sells everything.
+- **Odds** (shown on screen):
+
+  | News | Chance of a rise | Rise | Otherwise |
+  |---|---|---|---|
+  | Good | 65% | +12% | −10% |
+  | None | 50% | +8% | −7% |
+  | Bad | 35% | +6% | −12% |
+
+- **Tax:** each profitable sale pays 15% capital gains tax, via the real
+  `computeCapitalGains`.
+- **Medal:** relative to a 36.00 target profit; pay = the profit.
+
+## Level 6 — buying steadily (SIP)
+
+### ☕ Café Manager — Bean There Café · Location (Café) · up to 50.00
+- **Play:** 6 months, prices revealed month by month. The café uses 10 kg a
+  month. 50.00 goes into a bean fund each month, earning 0.5% a month,
+  compounding. Each month, choose:
+  - Fixed amount (50.00, the SIP);
+  - Just what we need;
+  - Wait for a dip;
+  - Stock up (100.00; the store room holds 25 kg).
+  Running out means buying at +50%.
+- **Pay:** a 35.00 base plus what you saved against "buy just what you need"
+  (or minus what you lost).
+- **Strategy check:** steady buying (fixed amount or just-what-you-need) beats
+  waiting and dip-chasing on average. Waiting and stocking up never earn mostly
+  Gold. The fixed amount always buys the most kilos in the cheapest month.
+- **Honest note:** fixed amount and just-what-you-need come out about even.
+  The lesson text says "steady beats timing", which is what the numbers
+  support. (The old "highest price is wrong" contradiction is gone.)
 
 ## Level 7 — spreading risk
 
-### 🛍️ Drop-Shipping Store — ShipIt Online · Phone · up to 80.00
-- **Play:** 5 products, each with a price, today's supplier cost (with its %
-  change), shipping and expected sales. List the best 2.
-- **Profit per product:** (price − cost − shipping) × sales.
-- **Lesson:** a high price is not a high profit.
+### 🛍️ Drop-Shipping Store — ShipIt Online · Phone · up to 90.00
+- **Play:** split 12 listing slots across 4 product lines. Each line has a
+  margin of 3.00–9.00 and sells 3–6 a week. Every listed unit costs 1.50.
+- **The shock.** After week 1, a supplier strike, shipping delay or viral bad
+  review cuts one line to 1 sale. Half of all shocks hit the 🔥 trending line.
+  The news then says honestly whether it continues; it does 60% of the time.
+- **Week 2:** rebalance.
+- **Strategy check:**
 
-## City spots (for the dog walk and deliveries)
+  | Rule | Gold |
+  |---|---|
+  | All-in on the trending line | under 10% |
+  | Fill by margin, never rebalance | under 60% |
+  | Fill by margin, rebalance on the news | earns more |
+
+## City spots (for every city job)
 
 Defined as `CITY_SPOTS` in `jobs.ts`. These are grid tiles on the road network,
 including the city margin, and every one was checked with `isRoad` and

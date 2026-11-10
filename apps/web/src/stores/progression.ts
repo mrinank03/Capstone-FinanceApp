@@ -21,6 +21,8 @@ export interface ObjectiveStatus {
     kind: string;
     target?: string;
     complete: boolean;
+    /** Live readout under the hint, e.g. which asset classes count so far. */
+    progress?: string;
 }
 
 export interface Progression {

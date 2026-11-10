@@ -6,10 +6,10 @@
 // the same way the old FPS monitor did.
 export const FUEL_MAX = 100;
 
-/** Fuel spent per world unit driven. At DRIVE_SPEED (15.6 u/s, see
+/** Fuel spent per world unit driven. At DRIVE_SPEED (11 u/s, see
  *  PlayerCharacter.tsx) a full tank is ~130s of continuous driving — long
  *  enough that a refuel is an occasional errand, not a constant nag. */
-export const FUEL_PER_UNIT = 0.05;
+export const FUEL_PER_UNIT = 0.07;
 
 /** Below this, the vehicle is running on fumes: DRIVE_SPEED is cut rather
  *  than stopped dead, so the player can always limp back to the pump instead

@@ -148,7 +148,9 @@ router.post('/apply', authenticate, requireConsent, asyncHandler(async (req, res
             annualRate: product.annualRate,
             tenureMonths: data.months,
             emi,
-            propertyId: data.propertyId,
+            // Written explicitly: an unset field would not match the
+            // `propertyId: null` lookups used to attach a loan later.
+            propertyId: data.propertyId ?? null,
         },
     });
 

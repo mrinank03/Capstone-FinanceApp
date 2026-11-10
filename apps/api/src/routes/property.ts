@@ -19,7 +19,10 @@ import {
     monthlyFixedExpenses,
     RENTAL_YIELD,
     VACANCY_RATE,
+    LOAN_PRODUCTS,
+    MAX_EMI_TO_INCOME_RATIO,
 } from '@fincraft/shared';
+import { calculateEMI, isAffordable } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction } from '../services/ledger';
@@ -100,9 +103,18 @@ const buySchema = z.object({
     listingId: z.string(),
     /** Cash paid up front. The rest must be covered by a loan the player has taken. */
     downPayment: z.number().int().min(0),
+    /** An already-disbursed loan to attach. Prefer `financeMonths`. */
     loanId: z.string().optional(),
+    /**
+     * Finance the rest with a home loan over this many months, taken in the same
+     * request. The loan goes straight to the seller rather than into cash, and a
+     * refused purchase never leaves a loan behind.
+     */
+    financeMonths: z.number().int().positive().optional(),
     isPrimary: z.boolean().optional(),
 });
+
+const HOME_LOAN = LOAN_PRODUCTS.find((p) => p.id === 'LOAN_HOME')!;
 
 /**
  * POST /api/property/buy
@@ -137,16 +149,54 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
         throw createError('This property cannot be your primary home', 400, 'NOT_PRIMARY_ELIGIBLE');
     }
 
-    // The loan, if any, must already be disbursed and unattached.
-    let loan: Awaited<ReturnType<typeof prisma.loan.findFirst>> = null;
-    if (data.loanId) {
-        loan = await prisma.loan.findFirst({
-            where: { id: data.loanId, userId, isClosed: false, propertyId: null },
-        });
-        if (!loan) throw createError('Loan not found or already used', 404, 'LOAN_NOT_FOUND');
+    if (data.downPayment > listing.price) {
+        throw createError('The down payment cannot be more than the price.', 400, 'OVERPAID');
     }
 
-    const covered = data.downPayment + (loan?.principal ?? 0);
+    // ---- Financing ----
+    // Either a loan taken here (financeMonths), or one disbursed earlier
+    // (loanId). An earlier loan's money already sits in cash, so it is paid
+    // over from there along with the down payment.
+    let loan: Awaited<ReturnType<typeof prisma.loan.findFirst>> = null;
+    let newLoan: { principal: number; months: number; emi: number } | null = null;
+    let cashNeeded = data.downPayment;
+
+    if (data.financeMonths) {
+        const principal = listing.price - data.downPayment;
+        if (principal <= 0) throw createError('Nothing left to borrow — pay in full instead.', 400, 'NOTHING_TO_FINANCE');
+        if (!HOME_LOAN.tenures.includes(data.financeMonths)) {
+            throw createError(`Available tenures: ${HOME_LOAN.tenures.join(', ')} months`, 400, 'INVALID_TENURE');
+        }
+        if (principal > HOME_LOAN.maxPrincipal) {
+            throw createError(`A home loan lends at most ${HOME_LOAN.maxPrincipal / 100}. Put more down.`, 400, 'OVER_LIMIT');
+        }
+        const minDown = Math.ceil(listing.price * HOME_LOAN.minDownPaymentRatio);
+        if (data.downPayment < minDown) {
+            throw createError(`A home loan needs at least ${Math.round(HOME_LOAN.minDownPaymentRatio * 100)}% down (${minDown / 100}).`, 400, 'DOWN_PAYMENT_TOO_LOW');
+        }
+        const emi = calculateEMI(principal, HOME_LOAN.annualRate, data.financeMonths);
+        const existingLoans = await prisma.loan.findMany({ where: { userId, isClosed: false } });
+        const committed = existingLoans.reduce((sum, l) => sum + l.emi, 0);
+        const affordability = isAffordable(gameState.monthlyIncome, committed, emi);
+        if (!affordability.affordable) {
+            throw createError(
+                `The bank refused: repayments would be ${Math.round(affordability.ratio * 100)}% of your income; the limit is ${Math.round(MAX_EMI_TO_INCOME_RATIO * 100)}%. Put more down, or borrow over a longer tenure.`,
+                400,
+                'UNAFFORDABLE'
+            );
+        }
+        newLoan = { principal, months: data.financeMonths, emi };
+    } else if (data.loanId) {
+        // Loans created before propertyId was written explicitly have the field
+        // unset, which a `propertyId: null` filter does not match on MongoDB.
+        loan = await prisma.loan.findFirst({
+            where: { id: data.loanId, userId, isClosed: false, OR: [{ propertyId: null }, { propertyId: { isSet: false } }] },
+        });
+        if (!loan) throw createError('Loan not found or already used', 404, 'LOAN_NOT_FOUND');
+        cashNeeded += loan.principal;
+    }
+
+    const covered = data.downPayment + (newLoan?.principal ?? loan?.principal ?? 0);
     if (covered < listing.price) {
         throw createError(
             `Short by ${(listing.price - covered) / 100}. Increase your down payment or borrow more.`,
@@ -154,8 +204,8 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
             'INSUFFICIENT_FUNDING'
         );
     }
-    if (gameState.cash < data.downPayment) {
-        throw createError('Insufficient cash for the down payment', 400, 'INSUFFICIENT_FUNDS');
+    if (gameState.cash < cashNeeded) {
+        throw createError('Not enough cash for the down payment.', 400, 'INSUFFICIENT_FUNDS');
     }
 
     // Slots are handed out in purchase order against the city's claimable
@@ -176,16 +226,35 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
         },
     });
 
-    if (loan) {
+    let loanId = loan?.id ?? null;
+    if (newLoan) {
+        const created = await prisma.loan.create({
+            data: {
+                userId,
+                productId: HOME_LOAN.id,
+                kind: HOME_LOAN.kind,
+                principal: newLoan.principal,
+                outstanding: newLoan.principal,
+                annualRate: HOME_LOAN.annualRate,
+                tenureMonths: newLoan.months,
+                emi: newLoan.emi,
+                propertyId: property.id,
+            },
+        });
+        loanId = created.id;
+        await prisma.property.update({ where: { id: property.id }, data: { loanId } });
+    } else if (loan) {
         await prisma.loan.update({ where: { id: loan.id }, data: { propertyId: property.id } });
     }
 
-    if (data.downPayment > 0) {
+    if (cashNeeded > 0) {
         await recordTransaction({
             userId,
             type: 'property_buy',
-            amount: -data.downPayment,
-            description: `Down payment on ${listing.name}`,
+            amount: -cashNeeded,
+            description: loan
+                ? `${listing.name}: down payment plus the loan you took earlier`
+                : `Down payment on ${listing.name}`,
         });
     }
 
@@ -211,7 +280,8 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
                 slot: property.slot,
             },
             downPayment: data.downPayment,
-            financed: loan?.principal ?? 0,
+            financed: newLoan?.principal ?? loan?.principal ?? 0,
+            loan: newLoan ? { id: loanId, emi: newLoan.emi, months: newLoan.months } : null,
             newMonthlyExpenses: isPrimary ? monthlyFixedExpenses(true) : gameState.monthlyExpenses,
         },
     });

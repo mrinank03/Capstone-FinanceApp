@@ -8,6 +8,7 @@ import { prisma } from '@fincraft/database';
 import { ACHIEVEMENTS, getLevel, TUTORIAL_REWARD, TUTORIAL_MAX_STEP } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireParent } from '../middleware/auth';
+import { markDialogueSeen } from '../services/progression';
 
 const router = Router();
 
@@ -220,6 +221,19 @@ router.post('/tutorial/complete', authenticate, asyncHandler(async (req, res) =>
         success: true,
         data: { rewarded: result.count > 0, reward: result.count > 0 ? TUTORIAL_REWARD : null },
     });
+}));
+
+/**
+ * POST /api/user/guide/:level
+ * Record that the player has been through (or skipped) the walkthrough for a
+ * level, so it never starts again. Stored alongside read narrator scripts as
+ * `guide_l<level>` — the progression snapshot already returns that list.
+ */
+router.post('/guide/:level', authenticate, asyncHandler(async (req, res) => {
+    const level = Number(req.params.level);
+    if (!Number.isInteger(level) || level < 1 || level > 7) throw createError('Unknown guide', 400, 'BAD_GUIDE');
+    await markDialogueSeen(req.user!.id, `guide_l${level}`);
+    res.json({ success: true, data: { level } });
 }));
 
 /**
