@@ -1,5 +1,6 @@
 /**
- * Gigs — the side-jobs app on the phone (also shown inside the Job Centre).
+ * Gigs — the side-jobs app. Phone only: the Job Centre is for collecting the
+ * monthly salary (PaydayPanel), which reuses the same jobs via launchJob().
  *
  * Listing → brief → shift → payslip. Only employers the player has unlocked are
  * listed; a single line says when the next ones arrive. The server owns the
@@ -18,6 +19,7 @@ import { useGameStore } from '../../stores/game';
 import { useOverlayStore } from '../../stores/overlay';
 import { useActiveJobStore, CLOSE_PHONE_EVENT, type ActiveJobListing, type RouteStop } from '../../stores/activeJob';
 import { GAMES } from './JobGames';
+import SalaryComplete, { type SalaryResult } from './SalaryComplete';
 
 export interface JobListing extends ActiveJobListing {
     minLevel: number;
@@ -49,6 +51,8 @@ export interface Payslip {
     xp: number;
     elapsedSec: number;
     lesson: string;
+    /** Present when this was the monthly salary shift: what the month paid. */
+    salary?: SalaryResult;
 }
 
 const TIER_STYLE: Record<string, { label: string; emoji: string; cls: string }> = {
@@ -66,6 +70,57 @@ export function errorMessage(e: any) {
 function leaveForTheCity() {
     window.dispatchEvent(new Event(CLOSE_PHONE_EVENT));
     useOverlayStore.getState().closeOverlay();
+}
+
+/**
+ * Start a job, as a side gig (salary false) or as the month's salary shift.
+ *
+ * Gigs keep their phone flow: location jobs send the player to the building,
+ * city jobs head out, and one-screen jobs come back as `phone` for the app to
+ * show. A salary shift never plays on the phone. It runs full screen where the
+ * player stands (the Job Centre), with no walk to the employer; jobs that
+ * happen in the city still head out into it.
+ */
+export async function launchJob(job: ActiveJobListing, salary: boolean): Promise<{ phone?: { runId: string; round: any } }> {
+    const store = useActiveJobStore.getState();
+    store.setSalary(salary);
+
+    const routeJob = job.kind === 'property_helper' || job.kind === 'photographer';
+    const startsInCity = job.kind === 'dog_walker' || routeJob;
+
+    if (job.location || (salary && !startsInCity)) {
+        if (salary) store.beginOnsite(job);
+        else store.beginTravel(job);
+        leaveForTheCity();
+        return {};
+    }
+
+    const r = await api.post(`/api/jobs/${job.id}/start`, salary ? { purpose: 'salary' } : undefined);
+    const d = r.data.data;
+    if (job.kind === 'dog_walker') {
+        store.beginDogWalk(job, d.runId, d.round);
+        leaveForTheCity();
+        return {};
+    }
+    if (routeJob) {
+        // Straight out into the city: every tenant / event on the map at once.
+        const places = (job.kind === 'property_helper' ? d.round.tenants : d.round.events) as {
+            id: string; name?: string; title?: string; emoji?: string; spot: { col: number; row: number; label: string };
+        }[];
+        const stops: RouteStop[] = places.map((p) => ({
+            id: p.id,
+            col: p.spot.col,
+            row: p.spot.row,
+            label: job.kind === 'property_helper' ? p.spot.label : `${p.title} · ${p.spot.label}`,
+            emoji: job.kind === 'property_helper' ? '🏠' : p.emoji ?? '📸',
+        }));
+        store.beginRoute(job, d.runId, d.round, stops, false);
+        leaveForTheCity();
+        return {};
+    }
+    // Phone screens, including the Gig Board's booking, which hands over to
+    // the city itself once the week is booked.
+    return { phone: { runId: d.runId, round: d.round } };
 }
 
 // ===========================================
@@ -140,6 +195,7 @@ export function ShiftScreen({ job, runId, round, startedAt, onDone }: {
 export function PayslipCard({ job, slip, onClose, closeLabel = 'Back to employers' }: {
     job: ActiveJobListing; slip: Payslip; onClose: () => void; closeLabel?: string;
 }) {
+    if (slip.salary) return <SalaryComplete result={slip.salary} jobTitle={job.title} onClose={onClose} />;
     // Paid by distance, not by medal.
     const byDistance = job.kind === 'dog_walker';
     const t = TIER_STYLE[slip.tier];
@@ -220,7 +276,7 @@ export default function JobsApp() {
     const active = useActiveJobStore((s) => s.job);
     const activePhase = useActiveJobStore((s) => s.phase);
     const activeRunId = useActiveJobStore((s) => s.runId);
-    const { beginTravel, beginDogWalk, beginRoute, clear, quit } = useActiveJobStore.getState();
+    const { clear, quit } = useActiveJobStore.getState();
 
     // A phone shift that moved out into the city (the Gig Board, once booked)
     // should not still be on the phone when it is next opened.
@@ -238,39 +294,10 @@ export default function JobsApp() {
     const start = async (job: JobListing) => {
         setError(null);
 
-        // Location jobs: the shift only starts once the player is there.
-        if (job.location) {
-            beginTravel(job);
-            leaveForTheCity();
-            return;
-        }
-
         setBusy(true);
         try {
-            const r = await api.post(`/api/jobs/${job.id}/start`);
-            const d = r.data.data;
-            if (job.kind === 'dog_walker') {
-                beginDogWalk(job, d.runId, d.round);
-                leaveForTheCity();
-            } else if (job.kind === 'property_helper' || job.kind === 'photographer') {
-                // Straight out into the city: every tenant / event on the map at once.
-                const places = (job.kind === 'property_helper' ? d.round.tenants : d.round.events) as {
-                    id: string; name?: string; title?: string; emoji?: string; spot: { col: number; row: number; label: string };
-                }[];
-                const stops: RouteStop[] = places.map((p) => ({
-                    id: p.id,
-                    col: p.spot.col,
-                    row: p.spot.row,
-                    label: job.kind === 'property_helper' ? p.spot.label : `${p.title} · ${p.spot.label}`,
-                    emoji: job.kind === 'property_helper' ? '🏠' : p.emoji ?? '📸',
-                }));
-                beginRoute(job, d.runId, d.round, stops, false);
-                leaveForTheCity();
-            } else {
-                // Phone screens, including the Gig Board's booking, which hands
-                // over to the city itself once the week is booked.
-                setView({ name: 'shift', job, runId: d.runId, round: d.round, startedAt: Date.now() });
-            }
+            const { phone } = await launchJob(job, false);
+            if (phone) setView({ name: 'shift', job, runId: phone.runId, round: phone.round, startedAt: Date.now() });
             load();
         } catch (e) {
             setError(errorMessage(e));

@@ -25,6 +25,8 @@ interface GameState {
     monthlyExpenses: number;
     /** In-game days elapsed, shown instead of a wall clock. */
     simDay: number;
+    /** This month's salary has not been collected at the Job Centre yet. */
+    salaryDue?: boolean;
     /** First-run tutorial: the step to resume at, and whether it is finished. */
     tutorialStep: number;
     tutorialDone: boolean;

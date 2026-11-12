@@ -69,26 +69,29 @@ function FullScreen({ children, onClose }: { children: React.ReactNode; onClose?
  * then either plays it full screen or, for a Depot job, hands over the round.
  */
 function OnSite() {
-    const { job, clear, beginRound } = useActiveJobStore();
+    const { job, clear, beginRound, salary } = useActiveJobStore();
     const [shift, setShift] = useState<{ runId: string; round: any; startedAt: number } | null>(null);
     // Express: the round waits here until a contract is signed.
     const [pending, setPending] = useState<{ runId: string; round: any } | null>(null);
     const [slip, setSlip] = useState<Payslip | null>(null);
     const [error, setError] = useState<string | null>(null);
     const started = useRef(false);
+    const depotJob = Boolean(job?.inWorld && job?.location);
 
     useEffect(() => {
         if (!job || started.current) return;
         started.current = true;
-        api.post(`/api/jobs/${job.id}/start`)
+        api.post(`/api/jobs/${job.id}/start`, salary ? { purpose: 'salary' } : undefined)
             .then((r) => {
                 const { runId, round } = r.data.data;
-                if (job.inWorld && round.contracts) setPending({ runId, round });
-                else if (job.inWorld) beginRound(runId, round);
+                // Depot jobs hand over a round for the city. Other in-world jobs
+                // started here (the Gig Board, on salary day) open on screen first.
+                if (depotJob && round.contracts) setPending({ runId, round });
+                else if (depotJob) beginRound(runId, round);
                 else setShift({ runId, round, startedAt: Date.now() });
             })
             .catch((e) => setError(errorMessage(e)));
-    }, [job, beginRound]);
+    }, [job, beginRound, salary, depotJob]);
 
     if (!job) return null;
 
@@ -109,7 +112,7 @@ function OnSite() {
     }
 
     // Depot jobs: a short hand-over card, then straight back to the city.
-    if (job.inWorld) {
+    if (depotJob) {
         return (
             <FullScreen>
                 <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 text-center space-y-3">

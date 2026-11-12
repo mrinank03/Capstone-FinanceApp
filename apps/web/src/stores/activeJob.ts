@@ -78,7 +78,16 @@ interface ActiveJobState {
     extra: Record<string, any>;
     /** Set when the player quits a started shift: settle it as it stands. */
     quitting: boolean;
+    /**
+     * This run is the monthly salary shift from the Job Centre, not a gig. Set
+     * before the run begins and kept across its phases; cleared by clear().
+     */
+    salary: boolean;
 
+    /** Mark the next run as a salary shift (true) or a gig (false). */
+    setSalary: (salary: boolean) => void;
+    /** Start straight on site, with no walk there (salary shifts at the Job Centre). */
+    beginOnsite: (job: ActiveJobListing) => void;
     beginTravel: (job: ActiveJobListing) => void;
     arrive: () => void;
     beginDogWalk: (job: ActiveJobListing, runId: string, round: any) => void;
@@ -111,7 +120,10 @@ export const useActiveJobStore = create<ActiveJobState>((set) => ({
     activeStop: null,
     extra: {},
     quitting: false,
+    salary: false,
 
+    setSalary: (salary) => set({ salary }),
+    beginOnsite: (job) => set({ ...EMPTY_RUN, job, phase: 'onsite', startedAt: Date.now() }),
     beginTravel: (job) => set({ ...EMPTY_RUN, job, phase: 'travel', startedAt: Date.now() }),
     arrive: () => set({ phase: 'onsite' }),
     beginDogWalk: (job, runId, round) => {
@@ -143,7 +155,7 @@ export const useActiveJobStore = create<ActiveJobState>((set) => ({
         jobWorld.targets = [];
         jobWorld.walkSpeedFactor = 1;
         jobWorld.walked = 0;
-        set({ ...EMPTY_RUN, job: null, phase: null });
+        set({ ...EMPTY_RUN, job: null, phase: null, salary: false });
     },
 }));
 

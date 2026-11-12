@@ -58,6 +58,8 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
                 creditCardBalance: user.gameState.creditCardBalance,
                 monthlyExpenses: user.gameState.monthlyExpenses,
                 simDay: user.gameState.simDay,
+                // This month's salary is waiting at the Job Centre (see routes/jobs.ts).
+                salaryDue: user.gameState.salaryPaidMonth !== Math.floor(user.gameState.simDay / 30),
                 tutorialStep: user.gameState.tutorialStep,
                 tutorialDone: user.gameState.tutorialDoneAt != null,
             } : null,

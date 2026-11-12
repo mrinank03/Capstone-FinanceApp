@@ -252,21 +252,22 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     const rentedProperties = properties.filter((p) => p.isRented);
     const annualRent = rentedProperties.reduce((sum, p) => sum + p.monthlyRent, 0) * 12;
 
-    // ---- Income, tax and fixed expenses ----
+    // ---- Tax and fixed expenses ----
     //
-    // All three are paid daily at a thirtieth of the monthly figure. At one real
-    // minute per in-game day a monthly cadence would mean half an hour of nothing
-    // happening, and the Level 0 lesson needs the player to see income arrive and
-    // tax and expenses leave in the same breath.
-    const dailyIncome = Math.round(state.monthlyIncome / 30);
-    if (dailyIncome > 0) {
-        entries.push({ type: 'income', amount: dailyIncome, description: 'Daily income' });
-    }
-
-    const annualTaxable = state.monthlyIncome * 12 + taxableRentalIncome(annualRent);
-    const dailyTax = Math.round(monthlyTaxDeduction(annualTaxable) / 30);
+    // Salary is NOT paid here. The player collects it once a month by working a
+    // shift at the Job Centre (POST /api/jobs/:id/start with purpose 'salary'),
+    // and income tax on it comes off that payslip.
+    //
+    // What is left daily is the tax on rental income only: the extra tax the
+    // rent adds on top of the salary (salary + rent taxed together, minus salary
+    // taxed alone). Together with the payslip that is still the whole year's tax.
+    // Fixed expenses still leave daily at a thirtieth of the monthly figure.
+    const salaryAnnual = state.monthlyIncome * 12;
+    const rentTaxMonthly =
+        monthlyTaxDeduction(salaryAnnual + taxableRentalIncome(annualRent)) - monthlyTaxDeduction(salaryAnnual);
+    const dailyTax = Math.round(rentTaxMonthly / 30);
     if (dailyTax > 0) {
-        entries.push({ type: 'tax', amount: -dailyTax, description: 'Income tax' });
+        entries.push({ type: 'tax', amount: -dailyTax, description: 'Income tax on rent' });
     }
 
     const monthlyExpenses = monthlyFixedExpenses(ownsHome);

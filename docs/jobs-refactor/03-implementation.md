@@ -217,3 +217,25 @@ panel. No React state changes per frame.
 `JobWorld` sets that to `round.walkSpeed / 5` while the dog is on the lead.
 The walk speed comes from the server round, so the client and the "too fast"
 check agree.
+
+## Salary day (FIN-12-NNN, fix 8)
+
+The Job Centre no longer opens the Gigs app. It is now where the monthly salary
+is collected, and it reuses this job engine.
+
+- **Starting:** `POST /api/jobs/:id/start` with `{ purpose: 'salary' }` creates a
+  `JobRun` with `purpose: 'salary'`. Gig runs are stored with `purpose: 'gig'`.
+  A salary run never resumes an open gig. It doesn't count towards
+  `JOB_SHIFTS_PER_MONTH`, and it is refused (`SALARY_PAID`) once the month is paid.
+- **Settling:** `settle()` hands salary runs to `settleSalary()`. That scores the
+  job as usual (for the record and the XP) but pays the month's salary instead
+  of gig pay: gross `monthlyIncome`, minus `monthlyTaxDeduction(monthlyIncome × 12)`.
+  The month is claimed atomically through `GameState.salaryPaidMonth`. Quitting
+  pays nothing, costs nothing, and the month stays open.
+- **Client:** `launchJob(job, salary)` in `JobsApp.tsx` is shared by the Gigs app
+  and `PaydayPanel`. A salary shift starts on site (`beginOnsite`), with no walk
+  to the employer, and plays full screen. City jobs (dog walk, property,
+  photographer) still head out into the city. `PayslipCard` renders
+  `SalaryComplete` whenever the settled run carries `salary`.
+- **Worker:** no more daily salary. The daily tax line is now only the extra tax
+  rent adds on top of the salary.

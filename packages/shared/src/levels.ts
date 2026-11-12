@@ -130,7 +130,7 @@ export const LEVELS: LevelDefinition[] = [
             {
                 id: 'l0_visit_job',
                 label: 'Go to work',
-                hint: 'The Job Centre is where your salary comes from.',
+                hint: 'Your salary is collected here: work one shift at the Job Centre each month to get paid.',
                 kind: 'visit',
                 target: 'job_center',
             },
