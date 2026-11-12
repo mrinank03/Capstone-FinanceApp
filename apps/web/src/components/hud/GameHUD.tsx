@@ -1,11 +1,11 @@
 /**
  * Game HUD — top bar, mirrored around the centre of the screen:
  * left = avatar + name + level + XP pill, center = coins + gems,
- * right = passive income + hearts, the same size as the left card.
+ * right = passive income, the same size as the left card.
  */
 
 import { useEffect, useCallback } from 'react';
-import { Star, Heart, TrendingUp, Plus, Gem } from 'lucide-react';
+import { Star, TrendingUp, Plus, Gem } from 'lucide-react';
 import { useGameStore } from '../../stores/game';
 import { useAuthStore } from '../../stores/auth';
 import { useOverlayStore } from '../../stores/overlay';
@@ -124,9 +124,9 @@ export default function GameHUD() {
                     </div>
                 </div>
 
-                {/* RIGHT — passive income + hearts */}
-                <div className={`${panel} ${SIDE_PANEL} px-3 flex items-center justify-between gap-2`}>
-                    <div className="hidden sm:flex items-center gap-1.5">
+                {/* RIGHT — passive income */}
+                <div className={`${panel} ${SIDE_PANEL} px-3 flex items-center justify-center gap-2`}>
+                    <div className="flex items-center gap-1.5">
                         <TrendingUp className="w-4 h-4 text-emerald-400" />
                         <div>
                             <p className="text-[10px] text-slate-400 leading-tight">Passive</p>
@@ -134,15 +134,6 @@ export default function GameHUD() {
                                 ${(gameState.monthlyIncome / 100 / 30).toFixed(0)}/day
                             </p>
                         </div>
-                    </div>
-                    <div className="hidden sm:block w-px h-6 bg-slate-600" />
-                    <div className="flex items-center gap-0.5">
-                        {[...Array(7)].map((_, i) => (
-                            <Heart
-                                key={i}
-                                className={`w-4 h-4 ${i < gameState.hearts ? 'text-rose-400 fill-rose-400' : 'text-slate-600'}`}
-                            />
-                        ))}
                     </div>
                 </div>
             </div>

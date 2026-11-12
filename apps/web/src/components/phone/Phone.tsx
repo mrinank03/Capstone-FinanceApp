@@ -11,7 +11,7 @@
  */
 
 import { useEffect } from 'react';
-import { ChevronLeft, Smartphone, X, Lock } from 'lucide-react';
+import { ChevronLeft, X, Lock } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
 import { useOverlayStore } from '../../stores/overlay';
 import PhoneAppView from './PhoneApps';
@@ -39,6 +39,17 @@ export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'stocks', name: 'Market', icon: '📈', color: '#f59e0b', description: 'Prices, holdings and charts', minLevel: 5 },
     { id: 'advisor', name: 'Advisor', icon: '🤖', color: '#06b6d4', description: 'Feedback on the decisions you made', minLevel: 7 },
 ];
+
+/** iPhone outline for the launcher: rounded body, Dynamic Island, home indicator. */
+function IPhoneGlyph() {
+    return (
+        <svg viewBox="0 0 24 24" className="w-8 h-8" fill="none" aria-hidden>
+            <rect x="6" y="1.75" width="12" height="20.5" rx="3" fill="rgba(15,23,42,0.35)" stroke="currentColor" strokeWidth="1.6" />
+            <rect x="10" y="3.6" width="4" height="1.3" rx="0.65" fill="currentColor" />
+            <rect x="10.25" y="19.4" width="3.5" height="0.8" rx="0.4" fill="currentColor" opacity="0.85" />
+        </svg>
+    );
+}
 
 export default function Phone() {
     const { open, appId, setOpen, setAppId } = usePhoneStore();
@@ -104,11 +115,12 @@ export default function Phone() {
                 onClick={() => setOpen(true)}
                 data-tutorial="phone-button"
                 title="Phone (P)"
-                className="absolute right-3 top-[7.25rem] z-20 pointer-events-auto w-[15.5rem] h-12 px-3 rounded-2xl bg-gradient-to-b from-fuchsia-500 to-pink-600 border border-pink-200/70 shadow-xl text-white flex items-center justify-center gap-2 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                aria-label="Phone (P)"
+                // Compact app-icon launcher: an iPhone glyph on a rounded tile, P badge in the corner.
+                className="absolute right-3 top-[7.25rem] z-20 pointer-events-auto w-14 h-14 rounded-2xl bg-gradient-to-b from-fuchsia-500 to-pink-600 border border-pink-200/70 shadow-xl text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
-                <Smartphone className="w-5 h-5" />
-                <span className="text-sm font-bold">Phone</span>
-                <kbd className="ml-1 w-5 h-5 rounded-md bg-white/25 border border-white/40 flex items-center justify-center font-mono text-[10px] font-bold">
+                <IPhoneGlyph />
+                <kbd className="absolute -bottom-1.5 -right-1.5 w-5 h-5 rounded-md bg-slate-900 border border-white/40 flex items-center justify-center font-mono text-[10px] font-bold">
                     P
                 </kbd>
             </button>

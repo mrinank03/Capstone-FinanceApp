@@ -1,8 +1,9 @@
 /**
  * The yellow "go here" pointer drawn over a world beacon (TutorialBeacon.tsx).
  *
- * On screen it is a bouncing hand above the beacon; off screen it is an amber
- * disc pinned to the edge with an arrow turned toward the target. Shared by the
+ * Off screen it is an amber disc pinned to the edge with an arrow turned toward
+ * the target. On screen it draws nothing: the beacon's light pillar is the
+ * marker, and a bouncing hand over it looked bad. Shared by the
  * first-run tutorial and free-roam navigation (NavigationPointer.tsx), which
  * both read the target's screen position from tutorialWorld.screen.
  */
@@ -12,13 +13,7 @@ export const BEACON_COLOR = '#fbbf24';
 export type ArrowPos = { x: number; y: number; onScreen: boolean };
 
 export default function BeaconArrow({ arrow }: { arrow: ArrowPos }) {
-    if (arrow.onScreen) {
-        return (
-            <div className="absolute text-4xl animate-bounce drop-shadow-lg pointer-events-none" style={{ left: arrow.x - 18, top: arrow.y - 70 }}>
-                👇
-            </div>
-        );
-    }
+    if (arrow.onScreen) return null;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     return (
