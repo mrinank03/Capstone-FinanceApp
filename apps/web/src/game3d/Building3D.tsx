@@ -31,6 +31,57 @@ const FADE_OPACITY = 0.2;    // how transparent an occluding building becomes
 /** Clearance left between a building and the kerb, in world units. */
 const PLOT_MARGIN = 0.3;
 
+/*
+ * Night emissive mask.
+ *
+ * Every building and house model is coloured from one 512x512 palette atlas
+ * (16 swatches across, 4 bands down, each swatch 32x128). Glass is always the
+ * light-blue swatch pair in band 1, columns 10-11, so lighting that region
+ * lights every window without touching the models. The rest of the atlas is
+ * kept at a low fraction of its own colour, which is the faint wall glow.
+ */
+const ATLAS_SWATCH_W = 1 / 16;
+const ATLAS_BAND_H = 1 / 4;
+const GLASS = { col0: 10, col1: 12, band: 1 };
+const WINDOW_LIGHT = '#ffcf7a';
+const WALL_GLOW = 0.12;
+const nightMasks = new Map<string, THREE.Texture>();
+
+function nightMask(map: THREE.Texture): THREE.Texture {
+    const cached = nightMasks.get(map.uuid);
+    if (cached) return cached;
+    const img = map.image as CanvasImageSource & { width: number; height: number };
+    const w = img.width;
+    const h = img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = WALL_GLOW;
+    g.drawImage(img, 0, 0, w, h);
+    g.globalAlpha = 1;
+    g.fillStyle = WINDOW_LIGHT;
+    g.fillRect(
+        GLASS.col0 * ATLAS_SWATCH_W * w,
+        GLASS.band * ATLAS_BAND_H * h,
+        (GLASS.col1 - GLASS.col0) * ATLAS_SWATCH_W * w,
+        ATLAS_BAND_H * h,
+    );
+    const tex = new THREE.CanvasTexture(canvas);
+    // Match the source so the mask lines up texel for texel.
+    tex.flipY = map.flipY;
+    tex.colorSpace = map.colorSpace;
+    tex.wrapS = map.wrapS;
+    tex.wrapT = map.wrapT;
+    tex.magFilter = map.magFilter;
+    tex.minFilter = map.minFilter;
+    tex.channel = map.channel;
+    nightMasks.set(map.uuid, tex);
+    return tex;
+}
+
 /** Raycast that never hits, used while a building is faded out of the way. */
 const NO_RAYCAST = () => {};
 const FADE_SPEED = 0.15;     // lerp factor per 60th of a second, so it dissolves rather than snaps
@@ -129,13 +180,14 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
         };
     }, [scene, requestedScale, plot.w, plot.d, config.rotation, config.heightScale]);
 
-    // Night: the building lights itself faintly from its own texture, so windows,
-    // signs and walls read against the dark instead of going flat black.
-    // Landmarks glow a little more than filler blocks. Ground pools of light
+    // Night: windows light up warm, the rest of the building glows faintly from
+    // its own texture so walls and signs still read against the dark. Both come
+    // from one emissive mask built off the shared colormap (nightMask below).
+    // Landmarks burn a little brighter than filler blocks. Ground pools of light
     // around each plot come from StreetLights.tsx.
     const night = useGraphicsStore((s) => s.night);
     useEffect(() => {
-        const glow = config.type === 'interactive' ? 0.16 : 0.09;
+        const glow = config.type === 'interactive' ? 1 : 0.75;
         for (const m of materials) {
             const mat = m as THREE.MeshStandardMaterial;
             if (!mat.isMeshStandardMaterial) continue;
@@ -147,10 +199,10 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
                 };
             }
             const day = mat.userData.dayEmissive;
-            const nextMap = night ? mat.map ?? day.map : day.map;
+            const nextMap = night ? (mat.map ? nightMask(mat.map) : day.map) : day.map;
             if (nextMap !== mat.emissiveMap) mat.needsUpdate = true;
             if (night) {
-                mat.emissive.set('#ffe2b8');
+                mat.emissive.set('#ffffff');
                 mat.emissiveMap = nextMap;
                 mat.emissiveIntensity = glow;
             } else {
