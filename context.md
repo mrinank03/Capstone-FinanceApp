@@ -81,11 +81,16 @@ mid-level, which teaches nothing.
 
 ### Quizzes
 
-`packages/shared/src/levelquiz.ts` holds eight quizzes of five MCQs each. Correct answers
-never leave the server — the client receives questions without them and posts back
-indices to be marked. 80% passes, which is four of five. Failing costs nothing but the retry, and every question
-returns its explanation either way. The reward pays once; retaking a passed quiz for
-practice pays nothing.
+`packages/shared/src/levelquiz.ts` holds eight quizzes of five MCQs each. The level quiz
+is played full screen, one question at a time (`LevelQuizOverlay`,
+`POST /api/progression/quiz/start` and `/answer`). The level's narrator introduces it. Each
+pick is marked instantly, green or red. A wrong pick costs one of 3 hearts and the player
+stays on the question until they find the right answer; the explanation shows once they do.
+Running out of hearts fails the attempt and closes the quiz, and it can be retried any time.
+Options are shuffled per attempt. The shuffle lives on the server (`GameState.levelQuizRun`),
+so the client only sends an on-screen position and correct answers never leave the server.
+Clearing every question passes. The reward pays once; retaking a passed quiz for practice
+pays nothing.
 
 ---
 

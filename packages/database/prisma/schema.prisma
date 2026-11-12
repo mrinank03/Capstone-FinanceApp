@@ -89,6 +89,10 @@ model GameState {
   // arrives, by the worker or the career route, whichever sees it first.
   pendingCareerJobId String?
   pendingCareerMonth Int?
+  // The level quiz attempt in progress (routes/progression.ts): level, the
+  // shuffled option order per question, hearts left, current question, and
+  // mistakes so far. Null when no attempt is running.
+  levelQuizRun    Json?
   // Salary is collected, not paid automatically: once per in-game month the
   // player clicks Work at the Job Centre. This is the sim month
   // (floor(simDay / 30)) last paid; -1 = never. A month not collected before
