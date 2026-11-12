@@ -19,6 +19,7 @@ import NarratorTriggers from './narrator/NarratorTriggers';
 import Phone from './phone/Phone';
 import FuelGauge from './hud/FuelGauge';
 import Tutorial, { useHudVisible } from './tutorial/Tutorial';
+import NavigationPointer from './hud/NavigationPointer';
 import type { HudPiece } from './tutorial/steps';
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
@@ -143,6 +144,8 @@ export default function GameLayout() {
                     <AwaySummary />
                 </>
             )}
+            {/* Free-roam route to the building picked in Navigation. */}
+            {gameReady && <NavigationPointer />}
             {/* First-run tutorial (z-60): above everything it spotlights. */}
             {gameReady && <Tutorial />}
         </div>

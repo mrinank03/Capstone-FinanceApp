@@ -45,6 +45,8 @@ export interface TutorialStep {
     widget?: 'intro' | 'wasd' | 'complete';
     /** data-tutorial id of the element to spotlight. Clicks pass through only there. */
     spotlight?: string;
+    /** First line (0-based) during which the spotlight shows; earlier lines dim everything. */
+    spotlightFromLine?: number;
     /** Mark a building with a beacon and an off-screen arrow; the city is clickable. */
     world?: string;
     /** Keys (KeyboardEvent.key, lower-case) the action phase lets through. */
@@ -150,6 +152,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
             { speaker: 'fin', text: 'Next: your phone. Everything you want to look at — balances, bills, news — lives on it.' },
         ],
         spotlight: 'phone-button',
+        // Line 0 is about the house; point at the phone only once Fin mentions it.
+        spotlightFromLine: 1,
         keys: ['p'],
         prompt: 'Open your phone — click it, or press P',
         done: () => usePhoneStore.getState().open,

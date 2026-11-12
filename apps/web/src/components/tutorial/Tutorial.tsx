@@ -35,6 +35,7 @@ import { useProgressionStore } from '../../stores/progression';
 import { useProfileStore } from '../../stores/profile';
 import { tutorialWorld } from '../../game3d/tutorialWorld';
 import { cameraModeState } from '../../game3d/cameraMode';
+import BeaconArrow, { BEACON_COLOR } from '../hud/BeaconArrow';
 
 const SPOT_PAD = 8;
 const TYPE_SPEED = 55; // characters per second
@@ -42,7 +43,6 @@ const INTRO_TITLE_MS = 3200;
 /** Fin speaks once the title has faded, not over it. */
 const INTRO_CARD_DELAY_MS = INTRO_TITLE_MS + 700;
 const INTRO_FLY_MS = 6500;
-const BEACON_COLOR = '#fbbf24';
 
 const SPEAKERS = {
     fin: { name: 'Fin', role: 'Your financial mentor', fallback: '🦉', color: '#10b981' },
@@ -520,7 +520,8 @@ export default function Tutorial() {
     const inLines = phase === 'lines' && step.lines.length > 0;
     const inAction = phase === 'action' || step.lines.length === 0;
     const worldAction = inAction && !!step.world;
-    const showSpot = !!rect && (inAction || !!step.spotlight);
+    const spotFrom = step.spotlightFromLine ?? 0;
+    const showSpot = !!rect && (inAction || (!!step.spotlight && line >= spotFrom));
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
@@ -570,25 +571,7 @@ export default function Tutorial() {
             )}
 
             {/* ---- World beacon arrow ---- */}
-            {arrow && (
-                arrow.onScreen ? (
-                    <div className="absolute text-4xl animate-bounce drop-shadow-lg" style={{ left: arrow.x - 18, top: arrow.y - 70 }}>
-                        👇
-                    </div>
-                ) : (
-                    <div
-                        className="absolute w-14 h-14 -ml-7 -mt-7 rounded-full bg-amber-400 shadow-xl border-4 border-white flex items-center justify-center animate-pulse"
-                        style={{ left: arrow.x, top: arrow.y }}
-                    >
-                        <span
-                            className="text-2xl font-black text-slate-900"
-                            style={{ transform: `rotate(${Math.atan2(arrow.y - vh / 2, arrow.x - vw / 2)}rad)` }}
-                        >
-                            ➜
-                        </span>
-                    </div>
-                )
-            )}
+            {arrow && <BeaconArrow arrow={arrow} />}
 
             {/* ---- Widgets ---- */}
             {step.widget === 'intro' && <IntroTitle />}

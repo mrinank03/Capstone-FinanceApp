@@ -258,8 +258,10 @@ No controller layer — route handlers hold the logic.
   42×38 grid.
 - `components/overlays/` (19) — building interiors, each a panel rather than a route.
 - `components/jobs/` — the Gigs app and each job's screen.
-- `components/hud/` (12) — top bar, bottom menu, `QuickActions`, compass, status panel, plus
+- `components/hud/` (14) — top bar, bottom menu, `QuickActions`, compass, status panel, plus
   `ObjectiveTracker`, `CameraModeHint`, `ActiveJobHUD`, `LevelUpBanner`, `AwaySummary`.
+  `QuickActions` → Navigation picks one destination; `NavigationPointer` guides there with the
+  tutorial's yellow beacon and edge arrow (`BeaconArrow`) and clears on arrival.
 - `components/narrator/`, `components/phone/` — narration and the handset.
 - `stores/` (11 Zustand) — `game`, `auth`, `properties`, `overlay`, `navigation`,
   `customization`, `theme`, `progression`, `narrator`, `activeJob`, `graphics`.
