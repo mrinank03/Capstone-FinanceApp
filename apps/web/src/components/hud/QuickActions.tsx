@@ -2,7 +2,7 @@
  * Shop / Vehicles / Navigation, the last group in the bottom bar.
  *
  * Teleport used to live in the Navigation slot. It was replaced by the always-on
- * building compass at the top of the screen (see BuildingCompass). Navigation
+ * building compass at the top of the screen, which was later removed too. Navigation
  * now picks one destination, and the yellow beacon and arrow guide the player
  * there on foot (NavigationPointer).
  */

@@ -25,8 +25,8 @@ import { usePhoneStore } from '../../stores/phone';
 import { useNarratorStore } from '../../stores/narrator';
 
 /** HUD pieces that fade in as the tutorial introduces them. */
-export type HudPiece = 'top' | 'objectives' | 'compass' | 'camera' | 'phone' | 'bottom' | 'status';
-export const ALL_HUD: HudPiece[] = ['top', 'objectives', 'compass', 'camera', 'phone', 'bottom', 'status'];
+export type HudPiece = 'top' | 'objectives' | 'camera' | 'phone' | 'bottom' | 'status';
+export const ALL_HUD: HudPiece[] = ['top', 'objectives', 'camera', 'phone', 'bottom', 'status'];
 
 export interface TutorialLine {
     speaker: 'fin' | 'benny' | 'milo';

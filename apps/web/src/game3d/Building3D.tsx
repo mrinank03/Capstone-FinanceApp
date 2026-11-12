@@ -11,6 +11,8 @@ import Frozen from './Frozen';
 import { useGameStore } from '../stores/game';
 import { useOverlayStore } from '../stores/overlay';
 import { usePropertyStore, propertyForBuilding } from '../stores/properties';
+import { useTutorialStore } from '../stores/tutorial';
+import { useNarratorStore } from '../stores/narrator';
 import { formatCoins } from '../services/api';
 
 // World units from the player at which a building opens up into a full plaque.
@@ -258,6 +260,10 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
     });
 
     const showPlaque = hovered || near;
+    // A guide or narrator is talking: keep the city's name tags out of the way.
+    const tutorialTalking = useTutorialStore((s) => s.active && s.phase === 'lines');
+    const narratorTalking = useNarratorStore((s) => Boolean(s.active));
+    const hideTags = tutorialTalking || narratorTalking;
 
     return (
         <group position={[x, 0, z]}>
@@ -283,7 +289,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {/* Owned property plaque — same shape as the landmark plaques so it
                 reads as part of the city rather than as UI pinned over it. */}
-            {ownedProperty && (
+            {ownedProperty && !hideTags && (
                 <Html position={[0, height + 0.7, 0]} center zIndexRange={[15, 0]}>
                     <div
                         onClick={openBuilding}
@@ -309,7 +315,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             )}
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
-            {config.type === 'interactive' && (
+            {config.type === 'interactive' && !hideTags && (
                 // Capped below the HUD's z-20, or labels float over its panels.
                 <Html position={[0, height + 0.7, 0]} center zIndexRange={[15, 0]}>
                     {/* The nametag is a hit target in its own right, not decoration

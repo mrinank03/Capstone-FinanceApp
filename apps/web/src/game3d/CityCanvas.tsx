@@ -16,7 +16,6 @@ import Props from './Props';
 import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
 import JobWorld from './JobWorld';
-import BuildingMarkerTracker from './BuildingMarkerTracker';
 import { playerPosition } from './playerPosition';
 import { cameraModeState } from './cameraMode';
 import { tutorialWorld } from './tutorialWorld';
@@ -512,8 +511,6 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     {GREENERY_CONFIG.map((g, i) => <Greenery key={`green-${i}`} config={g} />)}
                     {BUILDING_CONFIG.map(b => <Building3D key={b.id} config={b} />)}
 
-                    {/* Feeds the HUD compass; renders nothing itself */}
-                    <BuildingMarkerTracker />
                     {/* Side-job beacon, the dog, and the arrive-here checks */}
                     <JobWorld />
                     {/* First-run tutorial's "go here" beacon */}

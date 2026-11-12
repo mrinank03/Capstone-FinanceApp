@@ -209,7 +209,7 @@ function InWorldPayslip() {
 // ===========================================
 
 /**
- * Keep-out margins (px) so pins never sit under the top bar, compass and
+ * Keep-out margins (px) so pins never sit under the top bar and
  * objective tracker, the side rails, or the bottom bar and job panel.
  */
 const SAFE = { top: 175, bottom: 235, left: 24, right: 24 };

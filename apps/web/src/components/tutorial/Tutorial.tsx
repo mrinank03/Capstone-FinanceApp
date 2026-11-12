@@ -23,7 +23,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Gem, Sparkles, X } from 'lucide-react';
-import { TUTORIAL_STEPS, ALL_HUD, buildingSpot, type HudPiece, type StepContext, type TutorialStep } from './steps';
+import { TUTORIAL_STEPS, ALL_HUD, buildingSpot, distanceTo, type HudPiece, type StepContext, type TutorialStep } from './steps';
 import { guideFor } from './levelGuides';
 import { useActiveJobStore } from '../../stores/activeJob';
 import { usePhoneStore } from '../../stores/phone';
@@ -461,7 +461,8 @@ export default function Tutorial() {
             // Beacon: shown from the first line, so "see that light?" is true.
             const spot = step.world ? buildingSpot(step.world) : null;
             tutorialWorld.target = spot ? { x: spot.x, z: spot.z, color: BEACON_COLOR } : null;
-            if (spot) {
+            // Arrived: the beacon stays, the pointing hand goes.
+            if (spot && !distanceTo(step.world!).near) {
                 const sc = tutorialWorld.screen;
                 setArrow((a) =>
                     a && Math.abs(a.x - sc.x) < 1 && Math.abs(a.y - sc.y) < 1 && a.onScreen === sc.onScreen ? a : { ...sc }

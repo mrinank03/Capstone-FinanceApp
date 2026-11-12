@@ -7,7 +7,6 @@ import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
 import CameraModeHint from './hud/CameraModeHint';
-import BuildingCompass from './hud/BuildingCompass';
 import ActiveJobHUD from './hud/ActiveJobHUD';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
@@ -112,7 +111,6 @@ export default function GameLayout() {
                     {/* Each piece fades in as the first-run tutorial introduces it. */}
                     <HudSlot piece="top"><GameHUD /></HudSlot>
                     <HudSlot piece="objectives"><ObjectiveTracker /></HudSlot>
-                    <HudSlot piece="compass"><BuildingCompass /></HudSlot>
                     <HudSlot piece="camera"><CameraModeHint /></HudSlot>
                     <HudSlot piece="phone"><Phone /></HudSlot>
                     <HudSlot piece="status">

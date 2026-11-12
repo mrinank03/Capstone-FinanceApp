@@ -5,8 +5,8 @@
  * beacon and edge arrow the tutorial uses point the way (NavigationPointer.tsx),
  * and the target clears itself once the player arrives.
  *
- * It used to hold a multi-select list of compass markers to hide; that was
- * dropped, and the compass strip now always shows every building.
+ * It used to hold a multi-select list of compass markers to hide. That list
+ * was dropped, and later so was the compass strip itself.
  *
  * Persisted to localStorage so a route survives a reload.
  */
