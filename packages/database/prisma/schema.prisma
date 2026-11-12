@@ -84,6 +84,11 @@ model GameState {
   // Centre's job listings; null = the default starting job. Its salary is
   // copied into monthlyIncome whenever it changes.
   careerJobId     String?
+  // A job switch waits for the next month: the new job and the sim month it
+  // starts in. Promoted to careerJobId (and monthlyIncome) once that month
+  // arrives, by the worker or the career route, whichever sees it first.
+  pendingCareerJobId String?
+  pendingCareerMonth Int?
   // Salary is collected, not paid automatically: once per in-game month the
   // player clicks Work at the Job Centre. This is the sim month
   // (floor(simDay / 30)) last paid; -1 = never. A month not collected before

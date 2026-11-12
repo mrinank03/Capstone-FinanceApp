@@ -141,8 +141,9 @@ illustrative jobs, two more at each finance level, earlier ones stay open). The 
   salary is credited, with income tax taken on the payslip. Nothing to play.
   `GameState.salaryPaidMonth` guards the month; a month not collected is lost.
 - **Job listings** (`GET /api/career`, `POST /api/career/switch`): compare every job (gross,
-  take-home, per hour, hours, commute, perk) and switch to any open one. Switching sets
-  `GameState.careerJobId` and `monthlyIncome`.
+  take-home, per hour, hours, commute, perk) and switch to any open one. A switch takes
+  effect next month (`pendingCareerJobId` / `pendingCareerMonth`, promoted by the worker or
+  the career route); this month is still paid by the current job.
 
 The worker no longer pays salary daily, and XP level-ups no longer change `monthlyIncome`.
 

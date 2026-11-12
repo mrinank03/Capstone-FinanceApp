@@ -6,7 +6,8 @@
  *     fades to black and back, then "MONEY CREDITED" (stores/work.ts). Nothing
  *     to play.
  *   - Job listings: every career job (packages/shared/src/careers.ts), two more
- *     each level. Compare them and switch to any open one.
+ *     each level. Compare them and switch to any open one. A switch starts
+ *     next month; this month is still paid by the current job.
  *
  * Side gigs are not here. They are the phone's Gigs app.
  */
@@ -37,6 +38,8 @@ interface CareerJobView {
 
 interface CareerData {
     currentJobId: string;
+    /** Job switched to, starting next month. */
+    nextJobId: string | null;
     month: number;
     paid: boolean;
     daysLeft: number;
@@ -119,18 +122,19 @@ export default function CareerPanel() {
                     </div>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                    Two new jobs open at every level, and the old ones stay. Switching is free; the next Work pays the new salary.
+                    Two new jobs open at every level, and the old ones stay. A new job starts next month — this month is still paid by your current job.
                 </p>
                 {error && <p className="text-[12px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">{error}</p>}
 
                 <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
                     {sorted.map((j) => {
                         const isCurrent = j.id === data.currentJobId;
+                        const isNext = j.id === data.nextJobId;
                         const diff = j.payslip.net - current.payslip.net;
                         return (
                             <div key={j.id}
                                 className={`rounded-xl border p-3 ${j.open ? '' : 'opacity-50'}`}
-                                style={{ background: `${j.color}14`, borderColor: isCurrent ? '#fbbf24' : `${j.color}55` }}>
+                                style={{ background: `${j.color}14`, borderColor: isCurrent ? '#fbbf24' : isNext ? '#38bdf8' : `${j.color}55` }}>
                                 <div className="flex items-start gap-3">
                                     <span className="text-2xl leading-none mt-0.5">{j.icon}</span>
                                     <div className="flex-1 min-w-0">
@@ -138,6 +142,7 @@ export default function CareerPanel() {
                                             <p className="text-white text-sm font-bold">{j.title}</p>
                                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">L{j.level}</span>
                                             {isCurrent && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400 text-slate-900">CURRENT</span>}
+                                            {isNext && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-400 text-slate-900">STARTS MONTH {data.month + 1}</span>}
                                         </div>
                                         <p className="text-[11px] text-slate-400">{j.employer} · {j.blurb}</p>
                                         <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
@@ -167,11 +172,18 @@ export default function CareerPanel() {
                                             </p>
                                         )}
                                         {isCurrent ? (
-                                            <CheckCircle2 className="w-5 h-5 text-amber-300 ml-auto" />
+                                            data.nextJobId ? (
+                                                <button onClick={() => take(j)} disabled={Boolean(busy)}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50">
+                                                    {busy === j.id ? '…' : 'Stay here'}
+                                                </button>
+                                            ) : <CheckCircle2 className="w-5 h-5 text-amber-300 ml-auto" />
+                                        ) : isNext ? (
+                                            <span className="text-[10px] font-bold text-sky-300">Next month</span>
                                         ) : j.open ? (
                                             <button onClick={() => take(j)} disabled={Boolean(busy)}
                                                 className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-900 text-[11px] font-extrabold cursor-pointer disabled:opacity-50">
-                                                {busy === j.id ? '…' : 'Take job'}
+                                                {busy === j.id ? '…' : 'Switch next month'}
                                             </button>
                                         ) : (
                                             <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400"><Lock className="w-3 h-3" />Level {j.level}</span>
@@ -188,6 +200,7 @@ export default function CareerPanel() {
 
     // ---------------- Home: two big tiles ----------------
     const openCount = data.jobs.filter((j) => j.open).length;
+    const nextJob = data.nextJobId ? data.jobs.find((j) => j.id === data.nextJobId) : undefined;
 
     return (
         <div className="p-4 space-y-4">
@@ -199,6 +212,11 @@ export default function CareerPanel() {
                 </div>
                 <p className="text-emerald-400 text-sm font-bold tabular-nums">{formatCoins(data.payslip.net)}<span className="text-slate-500 text-[10px]">/mo</span></p>
             </div>
+            {nextJob && (
+                <p className="-mt-2 text-[11px] text-sky-300 text-center">
+                    Starting month {data.month + 1}: {nextJob.icon} {nextJob.title} · {formatCoins(nextJob.payslip.net)}/mo take-home
+                </p>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
                 {/* WORK */}

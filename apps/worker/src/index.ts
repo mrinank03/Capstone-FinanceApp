@@ -39,6 +39,7 @@ import {
     CREDIT_CARD_APR,
     SIP_DEBIT_DAY,
     PROPERTY_BY_ID,
+    CAREER_BY_ID,
     DAYS_PER_MONTH,
     REAL_MINUTES_PER_MONTH_ONLINE,
     OFFLINE_SLOWDOWN,
@@ -529,6 +530,16 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
             level: xpLevel !== state.level ? xpLevel : undefined,
         },
     });
+
+    // A job switched to last month starts today if the month has turned. The
+    // condition on the pending id keeps a switch made since `state` was read.
+    const pendingJob = state.pendingCareerJobId ? CAREER_BY_ID[state.pendingCareerJobId] : undefined;
+    if (pendingJob && state.pendingCareerMonth !== null && Math.floor((state.simDay + 1) / DAYS_PER_MONTH) >= state.pendingCareerMonth) {
+        await prisma.gameState.updateMany({
+            where: { userId, pendingCareerJobId: pendingJob.id },
+            data: { careerJobId: pendingJob.id, monthlyIncome: pendingJob.salary, pendingCareerJobId: null, pendingCareerMonth: null },
+        });
+    }
 
     // Hearts reset on the real calendar day, not the in-game one: they are a
     // daily-play mechanic, and at a one-minute in-game day they would otherwise
