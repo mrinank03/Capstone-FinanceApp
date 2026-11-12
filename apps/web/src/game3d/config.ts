@@ -327,9 +327,7 @@ const PROPS_RAW: PropConfig[] = [
     // than moved, since LAND_SET no longer puts water anywhere near these
     // coordinates.
 
-    // Street lights along avenues
-    ...[7, 13, 19, 25, 31].flatMap(r => [6, 27].map(c => ({ type: 'streetlight' as const, col: c - 1, row: r }))),
-    ...[7, 13, 19, 25, 31].flatMap(r => [13, 34].map(c => ({ type: 'streetlight' as const, col: c + 1, row: r }))),
+    // Street lights moved to StreetLights.tsx: sparser, taller, and lit at night.
 
     // Market stalls near the plaza & mall
     { type: 'stall', col: 26, row: 18, rotation: -Math.PI / 2 },

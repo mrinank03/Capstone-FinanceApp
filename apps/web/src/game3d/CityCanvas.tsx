@@ -20,6 +20,7 @@ import { playerPosition } from './playerPosition';
 import { cameraModeState } from './cameraMode';
 import { tutorialWorld } from './tutorialWorld';
 import TutorialBeacon from './TutorialBeacon';
+import StreetLights from './StreetLights';
 import { useCustomizationStore } from '../stores/customization';
 import { useOverlayStore } from '../stores/overlay';
 import { useGraphicsStore, GRAPHICS_PRESETS, FPS_CAP, SHADOW_EVERY } from '../stores/graphics';
@@ -431,7 +432,7 @@ function PlayerLantern() {
     useFrame(() => {
         light.current?.position.set(playerPosition.x, 3.2, playerPosition.z);
     });
-    return <pointLight ref={light} color="#ffc070" intensity={22} distance={18} decay={1.4} />;
+    return <pointLight ref={light} color="#ffc070" intensity={12} distance={14} decay={1.4} />;
 }
 
 // NOTE: a player-following <ContactShadows> plane used to live here. Because it
@@ -566,6 +567,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     {/* First-run tutorial's "go here" beacon */}
                     <TutorialBeacon />
                     <Props />
+                    <StreetLights night={night} />
                     <NPCs />
 
                     <PlayerCharacter

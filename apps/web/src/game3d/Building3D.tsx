@@ -1,4 +1,4 @@
-import { useRef, useMemo, useState } from 'react';
+import { useRef, useMemo, useState, useEffect } from 'react';
 import { Html, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { Lock } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useGameStore } from '../stores/game';
 import { useOverlayStore } from '../stores/overlay';
 import { usePropertyStore, propertyForBuilding } from '../stores/properties';
 import { useTutorialStore } from '../stores/tutorial';
+import { useGraphicsStore } from '../stores/graphics';
 import { useNarratorStore } from '../stores/narrator';
 import { formatCoins } from '../services/api';
 
@@ -127,6 +128,38 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             scale: [fitted, fitted * tall, fitted] as [number, number, number],
         };
     }, [scene, requestedScale, plot.w, plot.d, config.rotation, config.heightScale]);
+
+    // Night: the building lights itself faintly from its own texture, so windows,
+    // signs and walls read against the dark instead of going flat black.
+    // Landmarks glow a little more than filler blocks. Ground pools of light
+    // around each plot come from StreetLights.tsx.
+    const night = useGraphicsStore((s) => s.night);
+    useEffect(() => {
+        const glow = config.type === 'interactive' ? 0.16 : 0.09;
+        for (const m of materials) {
+            const mat = m as THREE.MeshStandardMaterial;
+            if (!mat.isMeshStandardMaterial) continue;
+            if (!mat.userData.dayEmissive) {
+                mat.userData.dayEmissive = {
+                    color: mat.emissive.clone(),
+                    map: mat.emissiveMap,
+                    intensity: mat.emissiveIntensity,
+                };
+            }
+            const day = mat.userData.dayEmissive;
+            const nextMap = night ? mat.map ?? day.map : day.map;
+            if (nextMap !== mat.emissiveMap) mat.needsUpdate = true;
+            if (night) {
+                mat.emissive.set('#ffe2b8');
+                mat.emissiveMap = nextMap;
+                mat.emissiveIntensity = glow;
+            } else {
+                mat.emissive.copy(day.color);
+                mat.emissiveMap = day.map;
+                mat.emissiveIntensity = day.intensity;
+            }
+        }
+    }, [night, materials, config.type]);
 
     /**
      * Open this building.
