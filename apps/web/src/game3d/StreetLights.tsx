@@ -1,134 +1,176 @@
 /**
- * Street lamps, and how the city is lit at night.
+ * Street lamps, and how the roads are lit at night.
  *
- * Lamps are sparse on purpose: one on a pavement corner at every other junction
- * of the avenue/street grid (a checkerboard), about a dozen across the city.
- * They stand in daylight too, unlit.
+ * Lamps line every road (avenues, streets and the ring road), spaced evenly
+ * along each stretch between junctions and alternating kerbs (see
+ * STREET_LAMPS). Junctions themselves are left clear. Lamps
+ * stand in daylight too, unlit. All of them are drawn as instanced meshes,
+ * one draw call per part.
  *
- * At night, light is faked where it is cheap and real where the player is:
- *   - Every lamp and every building gets a soft additive pool of light on the
- *     ground: one InstancedMesh, one draw call.
- *   - A fixed pool of REAL_LIGHTS point lights jumps to the light sources
- *     nearest the player a few times a second, so the street around them is
- *     genuinely lit (shading on characters, cars and walls). The count never
- *     changes, so three.js never has to recompile shaders as you walk.
+ * Night lighting is designed to be even, not a row of circles:
+ *   - One canvas texture covers the whole map. Every tarmac tile is painted
+ *     lit, the result is blurred so the light spills softly onto the
+ *     pavements, and the texture lies over the ground as a single additive
+ *     plane. Every stretch of road, junctions included, gets the same light,
+ *     in one draw call.
+ *   - A fixed pool of REAL_LIGHTS point lights sits on the lamps nearest the
+ *     player, so characters, cars and walls close by are shaded by real
+ *     light. The count never changes, so walking never recompiles shaders.
  *
- * Buildings themselves glow faintly at night through their own materials
- * (Building3D.tsx); this file only does their ground pools.
+ * Buildings light their own windows (Building3D.tsx).
  */
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { AVENUE_COLS, BUILDING_CONFIG, STREET_ROWS, gridToWorld, isLand, isUnderRoad, plotFor } from './config';
+import { MAP_H, MAP_W, ROAD_CONFIG, gridToWorld, isLand, isUnderRoad, worldToGrid, type RoadTile } from './config';
 import { playerPosition } from './playerPosition';
 
-const LAMP_HEIGHT = 2.4;
-const ARM_LENGTH = 0.7;
+const LAMP_HEIGHT = 2;
+const ARM_LENGTH = 0.55;
 const LAMP_COLOR = '#ffd08a';
-const BUILDING_GLOW = '#ffb866';
-/** Real point lights that follow the player around. */
+/** Target distance between lamps along a road, in tiles; kerbs alternate. */
+const LAMP_SPACING = 6;
+/** No two lamps closer than this (world units), e.g. on either road at a corner. */
+const MIN_LAMP_GAP = 3;
+/** How far beyond the tarmac edge the pole stands. */
+const KERB_OFFSET = 0.15;
+const STREET_HALF_WIDTH = 1.5;
+const RING_HALF_WIDTH = 2;
+
+/** Road light texture: pixels per tile, blur radius in pixels, and its strength. */
+const ROAD_LIGHT_PX = 8;
+const ROAD_LIGHT_BLUR = 7;
+const ROAD_LIGHT_COLOR = 'rgba(255, 212, 150, 0.3)';
+
 const REAL_LIGHTS = 4;
 const REASSIGN_EVERY = 12; // frames
 
 interface Lamp {
     x: number;
     z: number;
-    /** Rotation that points the arm at the junction. */
+    /** Rotation that points the arm out over the road. */
     yaw: number;
     /** Where the lamp head hangs, which is where its light comes from. */
     hx: number;
     hz: number;
 }
 
-/** One lamp per lit junction, on the first pavement tile off a corner. */
+/**
+ * Lamps per stretch of road.
+ *
+ * Every road line (each avenue column, street row and side of the ring) is cut
+ * at its junctions and ends into segments. Each segment gets
+ * round(length / LAMP_SPACING) lamps (at least one), centred in equal slices
+ * of it. A normal block gets one lamp at its midpoint, so spacing is even
+ * along every road and the corners stay clear. Kerbs alternate lamp by lamp
+ * along the line, and MIN_LAMP_GAP drops any lamp that would stand next to
+ * another.
+ */
 export const STREET_LAMPS: Lamp[] = (() => {
-    const corners: [number, number][] = [[2, 2], [-2, -2], [2, -2], [-2, 2]];
     const lamps: Lamp[] = [];
-    AVENUE_COLS.forEach((c, i) => {
-        STREET_ROWS.forEach((r, j) => {
-            if ((i + j) % 2 !== 0) return; // every other junction
-            // Rotate which corner is tried first, so lamps do not all sit on the same side.
-            for (let k = 0; k < corners.length; k++) {
-                const [dc, dr] = corners[(i + j + k) % corners.length];
-                const col = c + dc;
-                const row = r + dr;
-                if (!isLand(col, row) || isUnderRoad(col, row)) continue;
-                const [x, z] = gridToWorld(col, row);
-                const [jx, jz] = gridToWorld(c, r);
-                const yaw = Math.atan2(jx - x, jz - z);
-                lamps.push({
-                    x, z, yaw,
-                    hx: x + Math.sin(yaw) * ARM_LENGTH,
-                    hz: z + Math.cos(yaw) * ARM_LENGTH,
-                });
-                break;
+
+    const lay = (vertical: boolean) => {
+        // Road tiles grouped by the line they run along.
+        const lines = new Map<number, RoadTile[]>();
+        for (const t of ROAD_CONFIG) {
+            const runs = vertical
+                ? t.kind === 'straight-v' || t.kind === 'crossing-v' || t.kind === 'cross'
+                : t.kind === 'straight-h' || t.kind === 'crossing-h' || t.kind === 'cross';
+            if (!runs) continue;
+            const key = vertical ? t.col : t.row;
+            if (!lines.has(key)) lines.set(key, []);
+            lines.get(key)!.push(t);
+        }
+
+        for (const [line, tiles] of lines) {
+            const along = (t: RoadTile) => (vertical ? t.row : t.col);
+            tiles.sort((a, b) => along(a) - along(b));
+            // A junction only counts if this line really runs through it.
+            const byPos = new Map(tiles.map((t) => [along(t), t]));
+            const straight = tiles.filter((t) => t.kind !== 'cross');
+            if (straight.length === 0) continue;
+
+            // Split straight tiles into contiguous runs between junctions/ends.
+            const segments: { from: number; to: number; wide: boolean }[] = [];
+            let runStart = along(straight[0]);
+            let prev = runStart;
+            const close = (endPos: number) => {
+                // Bounds sit on the junction centre (or half a tile past a dead end).
+                const from = byPos.get(runStart - 1)?.kind === 'cross' ? runStart - 1 : runStart - 0.5;
+                const to = byPos.get(endPos + 1)?.kind === 'cross' ? endPos + 1 : endPos + 0.5;
+                segments.push({ from, to, wide: Boolean(byPos.get(runStart)?.wide) });
+            };
+            for (const t of straight.slice(1)) {
+                const pos = along(t);
+                if (pos !== prev + 1) {
+                    close(prev);
+                    runStart = pos;
+                }
+                prev = pos;
             }
-        });
-    });
+            close(prev);
+
+            let parity = 0;
+            for (const seg of segments) {
+                const length = seg.to - seg.from;
+                if (length < 3) continue;
+                const n = Math.max(1, Math.round(length / LAMP_SPACING));
+                const half = (seg.wide ? RING_HALF_WIDTH : STREET_HALF_WIDTH) + KERB_OFFSET;
+                for (let k = 0; k < n; k++) {
+                    const pos = seg.from + ((k + 0.5) * length) / n;
+                    const side = parity++ % 2 === 0 ? 1 : -1;
+                    const [cx, cz] = vertical ? gridToWorld(line, pos) : gridToWorld(pos, line);
+                    const x = vertical ? cx + side * half : cx;
+                    const z = vertical ? cz : cz + side * half;
+                    const [lc, lr] = worldToGrid(x, z);
+                    if (!isLand(lc, lr)) continue;
+                    if (lamps.some((l) => Math.hypot(l.x - x, l.z - z) < MIN_LAMP_GAP)) continue;
+                    // Arm points back across the kerb, over the road.
+                    const yaw = Math.atan2(cx - x, cz - z);
+                    lamps.push({ x, z, yaw, hx: x + Math.sin(yaw) * ARM_LENGTH, hz: z + Math.cos(yaw) * ARM_LENGTH });
+                }
+            }
+        }
+    };
+
+    lay(true);
+    lay(false);
     return lamps;
 })();
 
-/** Ground pools: every lamp, then every building. */
-const POOLS: { x: number; z: number; r: number; color: string; strength: number }[] = [
-    ...STREET_LAMPS.map((l) => ({ x: l.hx, z: l.hz, r: 3, color: LAMP_COLOR, strength: 0.5 })),
-    ...BUILDING_CONFIG.map((b) => {
-        const p = plotFor(b.col, b.row);
-        return { x: p.cx, z: p.cz, r: Math.max(p.w, p.d) / 2 + 1.4, color: BUILDING_GLOW, strength: b.type === 'interactive' ? 0.22 : 0.12 };
-    }),
-];
+/** The whole map's tarmac, painted lit and softened. */
+function makeRoadLightTexture(): THREE.Texture {
+    const w = MAP_W * ROAD_LIGHT_PX;
+    const h = MAP_H * ROAD_LIGHT_PX;
+    const sharp = document.createElement('canvas');
+    sharp.width = w;
+    sharp.height = h;
+    const sg = sharp.getContext('2d')!;
+    sg.fillStyle = ROAD_LIGHT_COLOR;
+    for (let c = 0; c < MAP_W; c++)
+        for (let r = 0; r < MAP_H; r++)
+            if (isUnderRoad(c, r)) sg.fillRect(c * ROAD_LIGHT_PX, r * ROAD_LIGHT_PX, ROAD_LIGHT_PX, ROAD_LIGHT_PX);
 
-/** Where the real lights may go: lamp heads, and just above each interactive building's plot. */
-const SOURCES: { x: number; y: number; z: number; intensity: number; distance: number }[] = [
-    ...STREET_LAMPS.map((l) => ({ x: l.hx, y: LAMP_HEIGHT - 0.2, z: l.hz, intensity: 5, distance: 7 })),
-    ...BUILDING_CONFIG.filter((b) => b.type === 'interactive').map((b) => {
-        const p = plotFor(b.col, b.row);
-        return { x: p.cx, y: 2.2, z: p.cz, intensity: 2.5, distance: Math.max(p.w, p.d) / 2 + 3 };
-    }),
-];
+    const soft = document.createElement('canvas');
+    soft.width = w;
+    soft.height = h;
+    const g = soft.getContext('2d')!;
+    g.filter = `blur(${ROAD_LIGHT_BLUR}px)`;
+    g.drawImage(sharp, 0, 0);
 
-/** Soft round falloff, white so instance colours tint it. */
-function makePoolTexture(): THREE.Texture {
-    const size = 128;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const g = canvas.getContext('2d')!;
-    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, 'rgba(255,255,255,0.85)');
-    grad.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, size, size);
-    const tex = new THREE.CanvasTexture(canvas);
+    const tex = new THREE.CanvasTexture(soft);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
 }
 
-function LightPools() {
-    const mesh = useRef<THREE.InstancedMesh>(null);
-    const texture = useMemo(makePoolTexture, []);
-
-    useEffect(() => {
-        const m = mesh.current;
-        if (!m) return;
-        const mat = new THREE.Matrix4();
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-        const color = new THREE.Color();
-        POOLS.forEach((p, i) => {
-            mat.compose(new THREE.Vector3(p.x, 0.06, p.z), q, new THREE.Vector3(p.r * 2, p.r * 2, 1));
-            m.setMatrixAt(i, mat);
-            m.setColorAt(i, color.set(p.color).multiplyScalar(p.strength));
-        });
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.updateMatrixWorld();
-    }, []);
-
+/** One plane over the whole map; canvas column = grid column, canvas row = grid row. */
+function RoadLight() {
+    const texture = useMemo(makeRoadLightTexture, []);
     useEffect(() => () => texture.dispose(), [texture]);
-
     return (
-        <instancedMesh ref={mesh} args={[undefined, undefined, POOLS.length]} frustumCulled={false} renderOrder={1}>
-            <planeGeometry args={[1, 1]} />
+        <mesh position={[0, 0.07, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1} frustumCulled={false}>
+            <planeGeometry args={[MAP_W, MAP_H]} />
             <meshBasicMaterial
                 map={texture}
                 transparent
@@ -137,27 +179,25 @@ function LightPools() {
                 toneMapped={false}
                 fog={false}
             />
-        </instancedMesh>
+        </mesh>
     );
 }
 
-/** A fixed set of point lights parked on whichever sources are nearest the player. */
+/** A fixed set of point lights parked on the lamps nearest the player. */
 function NearbyLights() {
     const lights = useRef<(THREE.PointLight | null)[]>([]);
     const frame = useRef(0);
 
     useFrame(() => {
         if (frame.current++ % REASSIGN_EVERY !== 0) return;
-        const nearest = SOURCES
-            .map((s) => ({ s, d: Math.hypot(s.x - playerPosition.x, s.z - playerPosition.z) }))
+        const nearest = STREET_LAMPS
+            .map((l) => ({ l, d: Math.hypot(l.hx - playerPosition.x, l.hz - playerPosition.z) }))
             .sort((a, b) => a.d - b.d)
             .slice(0, REAL_LIGHTS);
         lights.current.forEach((light, i) => {
             const pick = nearest[i];
             if (!light || !pick) return;
-            light.position.set(pick.s.x, pick.s.y, pick.s.z);
-            light.intensity = pick.s.intensity;
-            light.distance = pick.s.distance;
+            light.position.set(pick.l.hx, LAMP_HEIGHT - 0.2, pick.l.hz);
             light.updateMatrixWorld();
         });
     });
@@ -169,7 +209,8 @@ function NearbyLights() {
                     key={i}
                     ref={(l) => { lights.current[i] = l; }}
                     color={LAMP_COLOR}
-                    intensity={0}
+                    intensity={4}
+                    distance={7}
                     decay={1.5}
                 />
             ))}
@@ -177,32 +218,45 @@ function NearbyLights() {
     );
 }
 
-function LampPost({ lamp, bulb }: { lamp: Lamp; bulb: THREE.Material }) {
-    return (
-        <group position={[lamp.x, 0, lamp.z]} rotation={[0, lamp.yaw, 0]}>
-            <mesh position={[0, 0.08, 0]} castShadow>
-                <cylinderGeometry args={[0.13, 0.16, 0.16, 8]} />
-                <meshStandardMaterial color="#1f2937" roughness={0.8} />
-            </mesh>
-            <mesh position={[0, LAMP_HEIGHT / 2, 0]} castShadow>
-                <cylinderGeometry args={[0.045, 0.06, LAMP_HEIGHT, 8]} />
-                <meshStandardMaterial color="#334155" roughness={0.6} metalness={0.3} />
-            </mesh>
-            <mesh position={[0, LAMP_HEIGHT - 0.04, ARM_LENGTH / 2]}>
-                <boxGeometry args={[0.05, 0.05, ARM_LENGTH]} />
-                <meshStandardMaterial color="#334155" roughness={0.6} metalness={0.3} />
-            </mesh>
-            {/* Shade, then the bulb under it. */}
-            <mesh position={[0, LAMP_HEIGHT - 0.05, ARM_LENGTH]}>
-                <cylinderGeometry args={[0.1, 0.2, 0.14, 10]} />
-                <meshStandardMaterial color="#1f2937" roughness={0.5} />
-            </mesh>
-            <mesh position={[0, LAMP_HEIGHT - 0.15, ARM_LENGTH]} material={bulb}>
-                <sphereGeometry args={[0.1, 10, 8]} />
-            </mesh>
-        </group>
-    );
+/** One lamp part (pole, arm, ...) instanced across every lamp. */
+function LampPart({ geometry, material, offset, castShadow }: {
+    geometry: THREE.BufferGeometry;
+    material: THREE.Material;
+    offset: [number, number, number];
+    castShadow?: boolean;
+}) {
+    const mesh = useRef<THREE.InstancedMesh>(null);
+    useEffect(() => {
+        const m = mesh.current;
+        if (!m) return;
+        const lamp = new THREE.Object3D();
+        const part = new THREE.Matrix4().makeTranslation(...offset);
+        STREET_LAMPS.forEach((l, i) => {
+            lamp.position.set(l.x, 0, l.z);
+            lamp.rotation.set(0, l.yaw, 0);
+            lamp.updateMatrix();
+            m.setMatrixAt(i, lamp.matrix.clone().multiply(part));
+        });
+        m.instanceMatrix.needsUpdate = true;
+        m.computeBoundingSphere();
+        m.updateMatrixWorld();
+    }, [offset]);
+    return <instancedMesh ref={mesh} args={[geometry, material, STREET_LAMPS.length]} castShadow={castShadow} />;
 }
+
+const PARTS = (() => {
+    const metal = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.6, metalness: 0.3 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.6 });
+    return {
+        dark,
+        metal,
+        base: { geometry: new THREE.CylinderGeometry(0.13, 0.16, 0.16, 8), offset: [0, 0.08, 0] as [number, number, number] },
+        pole: { geometry: new THREE.CylinderGeometry(0.045, 0.06, LAMP_HEIGHT, 8), offset: [0, LAMP_HEIGHT / 2, 0] as [number, number, number] },
+        arm: { geometry: new THREE.BoxGeometry(0.05, 0.05, ARM_LENGTH), offset: [0, LAMP_HEIGHT - 0.04, ARM_LENGTH / 2] as [number, number, number] },
+        shade: { geometry: new THREE.CylinderGeometry(0.1, 0.2, 0.14, 10), offset: [0, LAMP_HEIGHT - 0.05, ARM_LENGTH] as [number, number, number] },
+        bulb: { geometry: new THREE.SphereGeometry(0.1, 10, 8), offset: [0, LAMP_HEIGHT - 0.15, ARM_LENGTH] as [number, number, number] },
+    };
+})();
 
 export default function StreetLights({ night }: { night: boolean }) {
     const bulb = useMemo(
@@ -216,10 +270,14 @@ export default function StreetLights({ night }: { night: boolean }) {
 
     return (
         <group>
-            {STREET_LAMPS.map((l, i) => <LampPost key={i} lamp={l} bulb={bulb} />)}
+            <LampPart geometry={PARTS.base.geometry} material={PARTS.dark} offset={PARTS.base.offset} castShadow />
+            <LampPart geometry={PARTS.pole.geometry} material={PARTS.metal} offset={PARTS.pole.offset} castShadow />
+            <LampPart geometry={PARTS.arm.geometry} material={PARTS.metal} offset={PARTS.arm.offset} />
+            <LampPart geometry={PARTS.shade.geometry} material={PARTS.dark} offset={PARTS.shade.offset} />
+            <LampPart geometry={PARTS.bulb.geometry} material={bulb} offset={PARTS.bulb.offset} />
             {night && (
                 <>
-                    <LightPools />
+                    <RoadLight />
                     <NearbyLights />
                 </>
             )}
