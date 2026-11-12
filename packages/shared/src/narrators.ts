@@ -104,7 +104,7 @@ export const DIALOGUES: Dialogue[] = [
         completesObjective: 'l0_learn_income',
         lines: [
             { speaker: 'fin', text: "This is your monthly income: what the job pays you before anybody else takes a slice." },
-            { speaker: 'fin', text: "It does not just appear. Once a month you go to the Job Centre and work a shift — then you get paid. Skip the month and that pay is gone." },
+            { speaker: 'fin', text: "It does not just appear. Once a month you go to the Job Centre and hit Work — that is when you get paid. Skip the month and that pay is gone." },
             { speaker: 'fin', text: "Nobody keeps the whole slice. Tax comes off the top, then the bills walk out on their own — whether you planned for them or not." },
             { speaker: 'fin', text: "So do not watch what you earn. Watch what is still standing at the end of the month. That is your real score." },
         ],

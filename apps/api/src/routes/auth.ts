@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcrypt';
 import { prisma, AgeBracket } from '@fincraft/database';
-import { generateSeed, GAME_CONFIG } from '@fincraft/shared';
+import { generateSeed, GAME_CONFIG, DEFAULT_CAREER_ID } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, generateToken, setAuthCookie, clearAuthCookie, requireParent } from '../middleware/auth';
 
@@ -129,6 +129,7 @@ router.post('/register', asyncHandler(async (req, res) => {
                 cash: GAME_CONFIG.STARTING_CASH,
                 netWorth: GAME_CONFIG.STARTING_CASH,
                 monthlyIncome: GAME_CONFIG.STARTING_MONTHLY_INCOME,
+                careerJobId: DEFAULT_CAREER_ID,
                 hearts: GAME_CONFIG.HEARTS_PER_DAY,
             },
         });

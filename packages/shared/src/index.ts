@@ -11,3 +11,4 @@ export * from './minigames';
 export * from './jobs';
 export * from './phone';
 export * from './finance';
+export * from './careers';

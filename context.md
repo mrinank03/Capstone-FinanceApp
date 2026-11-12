@@ -131,16 +131,20 @@ repeatable jobs, unlocked by level. There are at most 12, with 5 shifts per in-g
 Every job is scored on the server from a seed the client never sees, and pays through the
 ledger with 10% tax. Some are played in the phone, some at a building, some in the city.
 
-### Salary day
+### Career and salary
 
-Salary is not paid automatically. Once per in-game month the player goes to the Job Centre
-(`PaydayPanel`, `GET /api/jobs/payday`), picks any unlocked job and works one shift of it
-full screen (`POST /api/jobs/:id/start` with `{ purpose: 'salary' }`). Finishing it shows
-a full-screen "JOB COMPLETED" card (`SalaryComplete`) and pays the month's salary, with
-income tax on the payslip. The month is recorded in `GameState.salaryPaidMonth`; a month
-not collected before it ends is lost. Salary shifts don't use gig shifts, and side gigs
-are only in the phone's Gigs app. The worker no longer pays salary daily: it only charges
-fixed expenses and the extra tax that rent adds.
+Separate from gigs. The player has a career job (`packages/shared/src/careers.ts`: 16
+illustrative jobs, two more at each finance level, earlier ones stay open). The Job Centre
+(`CareerPanel`) has two tiles:
+- **Work** (`POST /api/career/work`, once per sim month): the screen fades to black and back,
+  then "MONEY CREDITED" shows centre screen (`stores/work.ts`, `WorkSequence`). The month's
+  salary is credited, with income tax taken on the payslip. Nothing to play.
+  `GameState.salaryPaidMonth` guards the month; a month not collected is lost.
+- **Job listings** (`GET /api/career`, `POST /api/career/switch`): compare every job (gross,
+  take-home, per hour, hours, commute, perk) and switch to any open one. Switching sets
+  `GameState.careerJobId` and `monthlyIncome`.
+
+The worker no longer pays salary daily, and XP level-ups no longer change `monthlyIncome`.
 
 L0 and L1 jobs are finished. Everything from L2 up is being refactored so each job is
 interactive and teaches its level. See `docs/jobs-refactor/07-refactor-plan.md`.

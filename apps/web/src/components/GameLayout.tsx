@@ -19,6 +19,7 @@ import Phone from './phone/Phone';
 import FuelGauge from './hud/FuelGauge';
 import Tutorial, { useHudVisible } from './tutorial/Tutorial';
 import NavigationPointer from './hud/NavigationPointer';
+import WorkSequence from './career/WorkSequence';
 import type { HudPiece } from './tutorial/steps';
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
@@ -146,6 +147,8 @@ export default function GameLayout() {
             {gameReady && <NavigationPointer />}
             {/* First-run tutorial (z-60): above everything it spotlights. */}
             {gameReady && <Tutorial />}
+            {/* Going to work (z-80): the fade to black and "MONEY CREDITED". */}
+            {gameReady && <WorkSequence />}
         </div>
     );
 }
