@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Sky, Environment } from '@react-three/drei';
+import { PerspectiveCamera, Sky, Environment, Stars } from '@react-three/drei';
 import { EffectComposer, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, GREENERY_CONFIG } from './config';
@@ -327,7 +327,7 @@ const LIGHT_RIGHT = LIGHT_FORWARD.clone().cross(THREE.Object3D.DEFAULT_UP).norma
 const LIGHT_UP = LIGHT_RIGHT.clone().cross(LIGHT_FORWARD);
 const _focus = new THREE.Vector3();
 
-function SunLight({ mapSize }: { mapSize: number }) {
+function SunLight({ mapSize, color, intensity }: { mapSize: number; color: string; intensity: number }) {
     const gl = useThree((s) => s.gl);
     const frame = useRef(0);
     const lastDrawn = useRef({ x: 0, z: 0 });
@@ -375,8 +375,8 @@ function SunLight({ mapSize }: { mapSize: number }) {
             <directionalLight
                 ref={lightRef}
                 castShadow={mapSize > 0}
-                intensity={2.5}
-                color="#fff2d4"
+                intensity={intensity}
+                color={color}
                 shadow-mapSize={[mapSize, mapSize]}
                 shadow-camera-left={-SHADOW_HALF_SIZE}
                 shadow-camera-right={SHADOW_HALF_SIZE}
@@ -389,6 +389,49 @@ function SunLight({ mapSize }: { mapSize: number }) {
             />
         </>
     );
+}
+
+// -----------------------------------------------------------------------------
+// Day and night looks. Night swaps the sky for stars and turns the sun into a
+// cool, weaker moon; a warm lantern rides with the player so the street around
+// them still reads. Emissive bits (street lamps, the lighthouse, signs) were
+// already there and simply show up against the dark.
+// -----------------------------------------------------------------------------
+const LOOKS = {
+    day: {
+        background: '#abdcf0', fog: '#c6e4f4', fogNear: 38, fogFar: 105,
+        ambient: 0.38, hemiSky: '#dceefb', hemiGround: '#5c7d4b', hemi: 0.42,
+        sun: '#fff2d4', sunIntensity: 2.5, env: 0.55,
+        saturation: 0.14, brightness: 0.015, contrast: 0.06, vignette: 0.26,
+    },
+    night: {
+        background: '#0b1428', fog: '#0f1b33', fogNear: 30, fogFar: 100,
+        ambient: 0.07, hemiSky: '#4a62a8', hemiGround: '#0d1320', hemi: 0.28,
+        sun: '#9db4ff', sunIntensity: 0.55, env: 0.06,
+        saturation: -0.05, brightness: -0.06, contrast: 0.12, vignette: 0.55,
+    },
+} as const;
+
+/** Stars that travel with the camera, so the far plane never clips them. */
+function NightSky() {
+    const group = useRef<THREE.Group>(null);
+    useFrame(({ camera }) => {
+        group.current?.position.copy(camera.position);
+    });
+    return (
+        <group ref={group}>
+            <Stars radius={70} depth={25} count={2500} factor={3} saturation={0} fade speed={0.4} />
+        </group>
+    );
+}
+
+/** Warm light around the player at night. */
+function PlayerLantern() {
+    const light = useRef<THREE.PointLight>(null);
+    useFrame(() => {
+        light.current?.position.set(playerPosition.x, 3.2, playerPosition.z);
+    });
+    return <pointLight ref={light} color="#ffc070" intensity={22} distance={18} decay={1.4} />;
 }
 
 // NOTE: a player-following <ContactShadows> plane used to live here. Because it
@@ -447,6 +490,8 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const equippedVehicle = useCustomizationStore((s) => s.vehicle);
     const quality = useGraphicsStore((s) => s.quality);
     const preset = GRAPHICS_PRESETS[quality];
+    const night = useGraphicsStore((s) => s.night);
+    const look = night ? LOOKS.night : LOOKS.day;
 
     useEffect(() => {
         setMounted(true);
@@ -457,7 +502,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
     if (!mounted) return null;
 
     return (
-        <div className="w-full h-full bg-sky-200">
+        <div className={`w-full h-full ${night ? 'bg-slate-950' : 'bg-sky-200'}`}>
             <Canvas
                 shadows
                 // EffectComposer switches tone mapping off for as long as it is
@@ -485,17 +530,22 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                     {/* Sky, horizon & fog — ocean fades into the sky colour. Fog
                         is solid by 105, so `far` stops just past it; Sky pins its
                         own depth to the far plane and is not clipped by it. */}
-                    <color attach="background" args={['#abdcf0']} />
-                    <Sky distance={1200} sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
+                    <color attach="background" args={[look.background]} />
+                    {night ? (
+                        <NightSky />
+                    ) : (
+                        <Sky distance={1200} sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
+                    )}
                     {/* Pulled in from 62/140: at ground level the haze now reads as
                         real aerial depth and softens the island's edge. */}
-                    <fog attach="fog" args={['#c6e4f4', 38, 105]} />
+                    <fog attach="fog" args={[look.fog, look.fogNear, look.fogFar]} />
 
                     {/* Low ambient + strong warm sun = real contrast & grounded shadows */}
-                    <ambientLight intensity={0.38} />
-                    <hemisphereLight args={['#dceefb', '#5c7d4b', 0.42]} />
-                    <SunLight key={`sun-${quality}`} mapSize={preset.shadowMapSize} />
-                    <Environment preset="city" environmentIntensity={0.55} />
+                    <ambientLight intensity={look.ambient} />
+                    <hemisphereLight args={[look.hemiSky, look.hemiGround, look.hemi]} />
+                    <SunLight key={`sun-${quality}`} mapSize={preset.shadowMapSize} color={look.sun} intensity={look.sunIntensity} />
+                    {night && <PlayerLantern />}
+                    <Environment preset="city" environmentIntensity={look.env} />
 
 
                     {/* World */}
@@ -533,10 +583,10 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                         pass, and together they kept a fanless laptop too hot. */}
                     {preset.postFx && (
                         <EffectComposer multisampling={0}>
-                            <HueSaturation saturation={0.14} />
-                            <BrightnessContrast brightness={0.015} contrast={0.06} />
+                            <HueSaturation saturation={look.saturation} />
+                            <BrightnessContrast brightness={look.brightness} contrast={look.contrast} />
                             <SMAA />
-                            <Vignette offset={0.36} darkness={0.26} eskil={false} />
+                            <Vignette offset={0.36} darkness={look.vignette} eskil={false} />
                         </EffectComposer>
                     )}
                 </Suspense>
