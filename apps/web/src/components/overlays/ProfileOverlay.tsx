@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Trash2, Pencil, Check, X, Star, Trophy, Target, Briefcase, Flame, Heart, CalendarDays, Gem } from 'lucide-react';
+import { Camera, Trash2, Pencil, Check, X, Star, Trophy, Target, Briefcase, Flame, CalendarDays, Gem } from 'lucide-react';
 import { formatCoins } from '../../services/api';
 import { useProfileStore, resizeToAvatar } from '../../stores/profile';
 import { useAuthStore } from '../../stores/auth';
@@ -245,7 +245,7 @@ export default function ProfileOverlay({ onClose: _onClose }: { onClose: () => v
                 <div className="grid grid-cols-3 gap-2">
                     <Stat label="In-game day" icon={<CalendarDays className="w-3 h-3" />} value={activity.simDay} />
                     <Stat label="Days played" value={activity.activeDays} />
-                    <Stat label="Hearts" icon={<Heart className="w-3 h-3" />} value={`${activity.hearts} / 7`} />
+                    <Stat label="Monthly quiz" icon={<Gem className="w-3 h-3" />} value={activity.monthlyQuiz === 'done' ? 'Done' : activity.monthlyQuiz === 'locked' ? 'Locked' : 'Ready'} />
                 </div>
             </Section>
         </div>

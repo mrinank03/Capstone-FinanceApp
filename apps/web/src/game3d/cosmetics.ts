@@ -16,30 +16,30 @@ export interface Accessory {
 
 export const ACCESSORIES: Accessory[] = [
     // Hats
-    { id: 'top-hat',      name: 'Top Hat',      type: 'hat', variant: 'top',    color: '#1e1e1e', price: 300,  minLevel: 1 },
-    { id: 'cap',          name: 'Baseball Cap', type: 'hat', variant: 'cap',    color: '#dc2626', price: 200,  minLevel: 1 },
-    { id: 'crown',        name: 'Golden Crown', type: 'hat', variant: 'top',    color: '#fbbf24', price: 2500, minLevel: 3 },
-    { id: 'wizard-hat',   name: 'Wizard Hat',   type: 'hat', variant: 'wizard', color: '#7c3aed', price: 1200, minLevel: 2 },
+    { id: 'top-hat',      name: 'Top Hat',      type: 'hat', variant: 'top',    color: '#1e1e1e', price: 210000,  minLevel: 1 },
+    { id: 'cap',          name: 'Baseball Cap', type: 'hat', variant: 'cap',    color: '#dc2626', price: 140000,  minLevel: 1 },
+    { id: 'crown',        name: 'Golden Crown', type: 'hat', variant: 'top',    color: '#fbbf24', price: 1750000, minLevel: 3 },
+    { id: 'wizard-hat',   name: 'Wizard Hat',   type: 'hat', variant: 'wizard', color: '#7c3aed', price: 840000, minLevel: 2 },
     // Hair
     { id: 'hair-brown',   name: 'Classic Brown', type: 'hair', variant: 'short', color: '#6b4226', price: 0,   minLevel: 1 },
     { id: 'hair-black',   name: 'Jet Black',     type: 'hair', variant: 'short', color: '#1f2937', price: 0,   minLevel: 1 },
-    { id: 'hair-blonde',  name: 'Sunny Blonde',  type: 'hair', variant: 'long',  color: '#eab308', price: 150, minLevel: 1 },
-    { id: 'hair-red',     name: 'Fiery Spikes',  type: 'hair', variant: 'spiky', color: '#dc2626', price: 400, minLevel: 2 },
-    { id: 'hair-blue',    name: 'Neon Spikes',   type: 'hair', variant: 'spiky', color: '#3b82f6', price: 600, minLevel: 2 },
+    { id: 'hair-blonde',  name: 'Sunny Blonde',  type: 'hair', variant: 'long',  color: '#eab308', price: 105000, minLevel: 1 },
+    { id: 'hair-red',     name: 'Fiery Spikes',  type: 'hair', variant: 'spiky', color: '#dc2626', price: 280000, minLevel: 2 },
+    { id: 'hair-blue',    name: 'Neon Spikes',   type: 'hair', variant: 'spiky', color: '#3b82f6', price: 420000, minLevel: 2 },
     // Capes
-    { id: 'red-cape',     name: 'Red Cape',     type: 'cape', color: '#ef4444', price: 400,  minLevel: 1 },
-    { id: 'blue-cape',    name: 'Blue Cape',    type: 'cape', color: '#3b82f6', price: 400,  minLevel: 1 },
-    { id: 'gold-cape',    name: 'Gold Cape',    type: 'cape', color: '#f59e0b', price: 1500, minLevel: 3 },
+    { id: 'red-cape',     name: 'Red Cape',     type: 'cape', color: '#ef4444', price: 280000,  minLevel: 1 },
+    { id: 'blue-cape',    name: 'Blue Cape',    type: 'cape', color: '#3b82f6', price: 280000,  minLevel: 1 },
+    { id: 'gold-cape',    name: 'Gold Cape',    type: 'cape', color: '#f59e0b', price: 1050000, minLevel: 3 },
     // Glasses
-    { id: 'sunglasses',   name: 'Sunglasses',   type: 'glasses', color: '#1e293b', price: 250, minLevel: 1 },
-    { id: 'nerd-glasses', name: 'Smart Specs',  type: 'glasses', color: '#64748b', price: 250, minLevel: 1 },
+    { id: 'sunglasses',   name: 'Sunglasses',   type: 'glasses', color: '#1e293b', price: 175000, minLevel: 1 },
+    { id: 'nerd-glasses', name: 'Smart Specs',  type: 'glasses', color: '#64748b', price: 175000, minLevel: 1 },
     // Wings
-    { id: 'angel-wings',  name: 'Angel Wings',  type: 'wings', color: '#f0f9ff', price: 3500, minLevel: 4 },
-    { id: 'devil-wings',  name: 'Devil Wings',  type: 'wings', color: '#991b1b', price: 3500, minLevel: 4 },
+    { id: 'angel-wings',  name: 'Angel Wings',  type: 'wings', color: '#f0f9ff', price: 2450000, minLevel: 4 },
+    { id: 'devil-wings',  name: 'Devil Wings',  type: 'wings', color: '#991b1b', price: 2450000, minLevel: 4 },
     // Backpacks
-    { id: 'school-pack',  name: 'School Pack',  type: 'backpack', color: '#16a34a', price: 350,  minLevel: 1 },
-    { id: 'explorer-pack', name: 'Explorer Pack', type: 'backpack', color: '#b45309', price: 800, minLevel: 2 },
-    { id: 'rocket-pack',  name: 'Rocket Pack',  type: 'backpack', color: '#64748b', price: 4000, minLevel: 5 },
+    { id: 'school-pack',  name: 'School Pack',  type: 'backpack', color: '#16a34a', price: 245000,  minLevel: 1 },
+    { id: 'explorer-pack', name: 'Explorer Pack', type: 'backpack', color: '#b45309', price: 560000, minLevel: 2 },
+    { id: 'rocket-pack',  name: 'Rocket Pack',  type: 'backpack', color: '#64748b', price: 2800000, minLevel: 5 },
 ];
 
 export const ACCESSORY_TYPES: { type: AccessoryType; label: string }[] = [
@@ -86,28 +86,37 @@ export const PANTS_COLORS: ColorOption[] = [
     { name: 'Maroon',   value: '#6d2f3c' },
 ];
 
-export interface Vehicle {
-    id: string;
-    name: string;
-    description: string;
-    price: number;
-    speed: string;
+/**
+ * How each dealership car looks and drives in the city.
+ *
+ * The catalogue itself (names, prices) comes from the server (DEALER_CARS in
+ * @fincraft/shared, served by GET /api/dealership); this is the client half,
+ * keyed by the same ids. speedBoost must match the server's figure.
+ */
+export type CarStyle =
+    | 'compact' | 'hatchback' | 'sedan' | 'muscle' | 'coupe' | 'suv'
+    | 'luxury' | 'sports' | 'convertible' | 'limo' | 'supercar' | 'hypercar';
+
+export interface VehicleLook {
     color: string;
-    minLevel: number;
+    style: CarStyle;
+    /** Top-speed boost while driving: 0.15 = +15%. */
+    speedBoost: number;
+    /** Paint finish: higher for metallic and gold. */
+    metalness?: number;
 }
 
-export const VEHICLES: Vehicle[] = [
-    { id: 'alto',        name: 'Maruti Alto',      description: 'India’s favourite first car. Cheap, tiny, gets the job done.',  price: 400,   speed: '+15%', color: '#dc2626', minLevel: 1 },
-    { id: 'dzire',       name: 'Maruti Dzire',     description: 'The compact sedan every cab in the country seems to be.',            price: 900,   speed: '+22%', color: '#94a3b8', minLevel: 2 },
-    { id: 'red-sedan',   name: 'Red Sedan',       description: 'A reliable everyday car. Gets you around town faster.', price: 500,   speed: '+25%', color: '#ef4444', minLevel: 3 },
-    { id: 'honda-city',  name: 'Honda City',       description: 'The sedan that made "segment leader" a personality trait.',          price: 1800,  speed: '+30%', color: '#1e293b', minLevel: 3 },
-    { id: 'blue-suv',    name: 'Blue SUV',        description: 'Sturdy and spacious. Perfect for the city explorer.',   price: 1200,  speed: '+35%', color: '#3b82f6', minLevel: 4 },
-    { id: 'green-truck', name: 'Green Truck',     description: 'Built tough for the working entrepreneur.',             price: 2000,  speed: '+30%', color: '#22c55e', minLevel: 4 },
-    { id: 'gold-sports', name: 'Gold Sports Car', description: 'Sleek and fast. Turn heads everywhere you go!',          price: 3000,  speed: '+50%', color: '#f59e0b', minLevel: 5 },
-    { id: 'seltos',      name: 'Kia Seltos',       description: 'The compact SUV every college parking lot has three of.',            price: 4200,  speed: '+45%', color: '#f97316', minLevel: 5 },
-    { id: 'purple-limo', name: 'Purple Limo',     description: 'Travel in style like a true tycoon.',                   price: 5000,  speed: '+40%', color: '#8b5cf6', minLevel: 6 },
-    { id: 'thar-roxx',   name: 'Mahindra Thar Roxx', description: 'Built for the trail, mostly used for the school run.',             price: 6500,  speed: '+40%', color: '#15803d', minLevel: 6 },
-    { id: 'black-super', name: 'Black Supercar',  description: 'The ultimate status symbol. Pure speed.',               price: 10000, speed: '+75%', color: '#1e293b', minLevel: 7 },
-    { id: 'fortuner',    name: 'Toyota Fortuner',  description: 'The full-size SUV that means someone in the family did well.',       price: 11000, speed: '+55%', color: '#78716c', minLevel: 7 },
-    { id: 'f1-car',      name: 'F1 Race Car',      description: 'Open-wheel, all business. There is nothing faster in this city.', price: 20000, speed: '+90%', color: '#dc2626', minLevel: 8 },
-];
+export const VEHICLE_LOOKS: Record<string, VehicleLook> = {
+    'white-compact':     { color: '#f1f5f9', style: 'compact', speedBoost: 0.15 },
+    'red-hatchback':     { color: '#dc2626', style: 'hatchback', speedBoost: 0.2 },
+    'blue-sedan':        { color: '#2563eb', style: 'sedan', speedBoost: 0.25 },
+    'black-muscle':      { color: '#111827', style: 'muscle', speedBoost: 0.35 },
+    'silver-coupe':      { color: '#cbd5e1', style: 'coupe', speedBoost: 0.4, metalness: 0.75 },
+    'red-suv':           { color: '#b91c1c', style: 'suv', speedBoost: 0.45 },
+    'black-luxury':      { color: '#0b0f19', style: 'luxury', speedBoost: 0.5, metalness: 0.6 },
+    'green-sports':      { color: '#16a34a', style: 'sports', speedBoost: 0.6 },
+    'white-convertible': { color: '#f8fafc', style: 'convertible', speedBoost: 0.65 },
+    'black-limo':        { color: '#0f172a', style: 'limo', speedBoost: 0.7, metalness: 0.6 },
+    'yellow-supercar':   { color: '#facc15', style: 'supercar', speedBoost: 0.8 },
+    'gold-hypercar':     { color: '#d4a017', style: 'hypercar', speedBoost: 0.9, metalness: 0.9 },
+};

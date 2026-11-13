@@ -20,7 +20,7 @@ const router = Router();
 
 /** Flat price for a full tank. Nothing else server-side needs this figure, so
  *  it lives here rather than in @fincraft/shared. */
-export const REFUEL_COST = 15;
+export const REFUEL_COST = 10500;
 
 /**
  * POST /api/fuel/refill

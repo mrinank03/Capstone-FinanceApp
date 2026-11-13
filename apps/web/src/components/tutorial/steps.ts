@@ -29,7 +29,7 @@ export type HudPiece = 'top' | 'objectives' | 'camera' | 'phone' | 'bottom' | 's
 export const ALL_HUD: HudPiece[] = ['top', 'objectives', 'camera', 'phone', 'bottom', 'status'];
 
 export interface TutorialLine {
-    speaker: 'fin' | 'benny' | 'milo';
+    speaker: 'fin' | 'benny' | 'milo' | 'rex';
     text: string;
 }
 
@@ -186,10 +186,11 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     {
         id: 'read-income',
         hud: ['phone'],
+        // No spotlight or prompt: Fin's answer shows as a plain dialogue, the
+        // same as every other line. The narrator panel draws above the
+        // tutorial layer, so it stays clickable without a spotlight hole.
         lines: [],
-        spotlight: 'narrator-panel',
         keys: [' ', 'enter'],
-        prompt: 'Read what Fin says — Space or Next to continue',
         done: () => useNarratorStore.getState().active?.id !== 'l0_income',
     },
     {

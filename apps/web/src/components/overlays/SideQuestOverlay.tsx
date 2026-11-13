@@ -14,6 +14,7 @@ import { useGameStore } from '../../stores/game';
 import { useProgressionStore } from '../../stores/progression';
 import { useNarratorStore } from '../../stores/narrator';
 import MiniGamePlayer from './MiniGamePlayer';
+import NarratorAvatar from '../narrator/NarratorAvatar';
 
 const QUALITY_STYLE: Record<string, { label: string; classes: string }> = {
     good: { label: 'Sound call', classes: 'bg-emerald-50 dark:bg-emerald-900/25 border-emerald-300 dark:border-emerald-700' },
@@ -138,7 +139,7 @@ export default function SideQuestOverlay({ onClose: _onClose }: { onClose: () =>
 
                 {/* The lesson */}
                 <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 flex items-start gap-2.5">
-                    <span className="text-xl shrink-0">{speaker?.avatar ?? '💬'}</span>
+                    <NarratorAvatar id={outcome.narrator} fallback={speaker?.avatar ?? '💬'} className="text-xl shrink-0 w-8 h-8 rounded-lg" />
                     <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{outcome.lesson}</p>
                 </div>
 
@@ -166,7 +167,7 @@ export default function SideQuestOverlay({ onClose: _onClose }: { onClose: () =>
 
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
                     <div className="flex items-center gap-2.5">
-                        <span className="text-2xl">{speaker?.avatar ?? '💬'}</span>
+                        <NarratorAvatar id={active.narrator} fallback={speaker?.avatar ?? '💬'} className="text-2xl shrink-0 w-10 h-10 rounded-xl" />
                         <div>
                             <p className="font-display font-bold text-slate-900 dark:text-white">{active.title}</p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">{active.category}</p>

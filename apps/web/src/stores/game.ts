@@ -30,6 +30,12 @@ interface GameState {
     /** First-run tutorial: the step to resume at, and whether it is finished. */
     tutorialStep: number;
     tutorialDone: boolean;
+    /** Dealership cars owned (server-side). */
+    ownedVehicles?: string[];
+    /** A filed tax return not opened yet: drives the phone notification. */
+    taxNoticeId?: string | null;
+    /** Tax a return left unpaid, taken from the next salary. */
+    taxDue?: number;
 }
 
 interface GameStore {

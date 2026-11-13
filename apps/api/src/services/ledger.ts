@@ -2,7 +2,7 @@
  * Ledger Service - Immutable Transaction Recording
  */
 
-import { prisma, Prisma, TransactionType } from '@fincraft/database';
+import { prisma, Prisma, TransactionType, type GameState } from '@fincraft/database';
 
 /**
  * Mongo aborts a transaction whose document another writer touched mid-flight
@@ -55,7 +55,7 @@ export interface TransactionResult {
  */
 export async function recordTransaction(
     input: TransactionInput,
-    also?: (gameState: { cash: number; savings: number }) => Prisma.GameStateUpdateInput
+    also?: (gameState: GameState) => Prisma.GameStateUpdateInput
 ): Promise<TransactionResult> {
     // Use a transaction to ensure atomicity
     return withConflictRetry(() => prisma.$transaction(async (tx) => {

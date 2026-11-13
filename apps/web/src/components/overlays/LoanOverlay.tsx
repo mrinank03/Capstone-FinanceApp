@@ -35,7 +35,7 @@ interface Product {
 
 export default function LoanOverlay({ onClose }: { onClose: () => void }) {
     const [products, setProducts] = useState<Product[]>([]);
-    const [amount, setAmount] = useState(500000);
+    const [amount, setAmount] = useState(3500000);
     const [productId, setProductId] = useState<string | null>(null);
     const [months, setMonths] = useState<number | null>(null);
     const [quote, setQuote] = useState<any>(null);
@@ -133,9 +133,9 @@ export default function LoanOverlay({ onClose }: { onClose: () => void }) {
                 </label>
                 <input
                     type="range"
-                    min={50000}
-                    max={3000000}
-                    step={50000}
+                    min={350000}
+                    max={21000000}
+                    step={350000}
                     value={amount}
                     onChange={(e) => setAmount(parseInt(e.target.value, 10))}
                     className="w-full mt-2 accent-blue-500 cursor-pointer"

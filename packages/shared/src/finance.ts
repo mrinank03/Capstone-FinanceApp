@@ -68,11 +68,19 @@ export const FD_PRODUCTS: FDProduct[] = FD_OPTIONS.map((fd) => ({
 }));
 
 /**
- * Interest rate applied instead of the contracted rate when a deposit is broken
- * before maturity. Deliberately punitive, because feeling this once is the
- * entire point of the Level 2 objective.
+ * Share of the interest earned so far that is forfeited when a deposit is
+ * broken before maturity. The principal always comes back in full; the player
+ * keeps three quarters of the growth that has actually accrued. Feeling this
+ * once is the point of the Level 2 objective.
  */
-export const FD_PREMATURE_APY = 0.01;
+export const FD_EARLY_BREAK_PENALTY = 0.25;
+
+/** What breaking a deposit right now would pay: value minus a quarter of the interest earned. */
+export function fdEarlyBreak(deposited: number, currentValue: number): { interest: number; penalty: number; payout: number } {
+    const interest = Math.max(0, currentValue - deposited);
+    const penalty = Math.round(interest * FD_EARLY_BREAK_PENALTY);
+    return { interest, penalty, payout: currentValue - penalty };
+}
 
 // ===========================================
 // LOANS
@@ -101,7 +109,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
         annualRate: 0.085,
         tenures: [60, 120, 180, 240],
         minDownPaymentRatio: 0.2,
-        maxPrincipal: 5000000,
+        maxPrincipal: 35000000,
         description: 'The cheapest money you will ever borrow, secured against the house itself.',
     },
     {
@@ -111,7 +119,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
         annualRate: 0.115,
         tenures: [24, 36, 60, 84],
         minDownPaymentRatio: 0.1,
-        maxPrincipal: 800000,
+        maxPrincipal: 5600000,
         description: 'Shorter and dearer than a home loan, against an asset that loses value.',
     },
     {
@@ -121,7 +129,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
         annualRate: 0.165,
         tenures: [12, 24, 36],
         minDownPaymentRatio: 0,
-        maxPrincipal: 300000,
+        maxPrincipal: 2100000,
         description: 'Unsecured, so the rate is high. Useful, and easy to regret.',
     },
 ];
@@ -129,7 +137,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
 /** Annual rate charged on a carried credit-card balance. */
 export const CREDIT_CARD_APR = 0.36;
 /** Credit limit granted when the card unlocks at Level 3. */
-export const CREDIT_CARD_LIMIT = 100000;
+export const CREDIT_CARD_LIMIT = 700000;
 /** Minimum share of the outstanding balance due each month. */
 export const CREDIT_CARD_MIN_PAYMENT_RATIO = 0.05;
 
@@ -152,32 +160,55 @@ export interface TaxSlab {
 }
 
 /**
- * Progressive income tax bands, applied to annual taxable income.
+ * Income tax slabs, per financial year (1 April - 31 March, in-game dates).
  *
- * Simplified on purpose: real tax codes have deductions, exemptions and regimes
- * that would bury the one idea the player needs — that only the money inside a
- * band pays that band's rate.
+ * Modelled on the US federal brackets for a single filer, rounded, with no
+ * standard deduction or credits: each rate applies only to the income inside
+ * its slab. Taxable income is salary, savings interest, FD interest, gig pay
+ * and rent.
+ *
+ * Salary is taxed as it is paid (TDS on the payslip); everything else is taxed
+ * in the tax return filed on 31 March.
  */
 export const INCOME_TAX_SLABS: TaxSlab[] = [
-    { from: 0, to: 300000, rate: 0 },
-    { from: 300000, to: 700000, rate: 0.05 },
-    { from: 700000, to: 1200000, rate: 0.1 },
-    { from: 1200000, to: 2000000, rate: 0.2 },
-    { from: 2000000, to: null, rate: 0.3 },
+    { from: 0, to: 1_000_000, rate: 0.1 },
+    { from: 1_000_000, to: 5_000_000, rate: 0.12 },
+    { from: 5_000_000, to: 10_000_000, rate: 0.22 },
+    { from: 10_000_000, to: 20_000_000, rate: 0.24 },
+    { from: 20_000_000, to: 25_000_000, rate: 0.32 },
+    { from: 25_000_000, to: 60_000_000, rate: 0.35 },
+    { from: 60_000_000, to: null, rate: 0.37 },
 ];
 
-/** Tax on realised investment profit, charged when a holding is sold. */
-export const CAPITAL_GAINS_RATE = 0.15;
-
 /**
- * Holding period, in in-game days, above which the lower long-term rate applies.
- * One in-game year at the game's day length.
+ * Capital gains on stocks and funds: flat rates on the year's net gain above a
+ * tax-free allowance, separate from the income slabs. Nothing is taken when a
+ * holding is sold; the gain is taxed in the 31 March return.
  */
-export const LONG_TERM_HOLDING_DAYS = 365;
-export const LONG_TERM_CAPITAL_GAINS_RATE = 0.1;
+export const STCG_RATE = 0.2;
+export const LTCG_RATE = 0.1;
+/** Tax-free allowance per year, for short-term and long-term gains each (2,000). */
+export const CAPITAL_GAINS_ALLOWANCE = 200_000;
 
-/** Share of rental income that is taxable, after a standard maintenance allowance. */
-export const RENTAL_TAXABLE_SHARE = 0.7;
+/** Holding period, in in-game days, from which a gain is long-term (12 months). */
+export const LONG_TERM_HOLDING_DAYS = 365;
+
+/** Kept for older callers: short-term and long-term rates. */
+export const CAPITAL_GAINS_RATE = STCG_RATE;
+export const LONG_TERM_CAPITAL_GAINS_RATE = LTCG_RATE;
+
+/** Rent is taxed in full as income in the yearly return. */
+export const RENTAL_TAXABLE_SHARE = 1;
+
+/** Financial year containing simTime, named by the year it starts (April). */
+export function taxYearOf(simTime: Date): number {
+    return simTime.getUTCMonth() >= 3 ? simTime.getUTCFullYear() : simTime.getUTCFullYear() - 1;
+}
+
+/** "FY 2030-31" */
+export function taxYearLabel(startYear: number): string {
+    return `FY ${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+}
 
 // ===========================================
 // EXPENSES
@@ -194,11 +225,11 @@ export interface FixedExpense {
 }
 
 export const FIXED_EXPENSES: FixedExpense[] = [
-    { id: 'exp_rent', name: 'Rent', amount: 9000, category: 'housing', replacedByOwnership: true },
-    { id: 'exp_food', name: 'Food', amount: 6000, category: 'food' },
-    { id: 'exp_transport', name: 'Transport', amount: 2500, category: 'transport' },
-    { id: 'exp_utilities', name: 'Utilities', amount: 2000, category: 'utilities' },
-    { id: 'exp_phone', name: 'Phone & internet', amount: 1200, category: 'other' },
+    { id: 'exp_rent', name: 'Rent', amount: 63000, category: 'housing', replacedByOwnership: true },
+    { id: 'exp_food', name: 'Food', amount: 42000, category: 'food' },
+    { id: 'exp_transport', name: 'Transport', amount: 17500, category: 'transport' },
+    { id: 'exp_utilities', name: 'Utilities', amount: 14000, category: 'utilities' },
+    { id: 'exp_phone', name: 'Phone & internet', amount: 8400, category: 'other' },
 ];
 
 export function monthlyFixedExpenses(ownsPrimaryHome: boolean): number {
@@ -221,7 +252,7 @@ export const VACANCY_RATE = 0.08;
 // SIP
 // ===========================================
 
-export const SIP_MIN_AMOUNT = 5000;
+export const SIP_MIN_AMOUNT = 35000;
 /** Day of the in-game month a SIP instalment is taken. */
 export const SIP_DEBIT_DAY = 5;
 
@@ -242,6 +273,35 @@ export const SIP_DEBIT_DAY = 5;
  * moment money actually moves.
  */
 export const DAYS_PER_MONTH = 30;
+
+/**
+ * Calendar months of the in-game date (GameState.simTime).
+ *
+ * The date the player sees is a real calendar date, so "a month" for anything
+ * the player does once a month (working a shift, a job switch taking effect)
+ * is a calendar month: January, then February, whatever their lengths. A
+ * fixed thirty-day block drifts away from the date on screen within a month.
+ *
+ * Always read in UTC. simTime carries a time of day, and in a local zone the
+ * date can tip over a day early — the HUD showing 1 Feb while the server still
+ * thinks it is 31 Jan. The worker, the API and the HUD all use UTC.
+ */
+export function calendarMonthKey(simTime: Date): number {
+    return simTime.getUTCFullYear() * 12 + simTime.getUTCMonth();
+}
+
+/** Days left in the calendar month, counting today: 1 on the last day. */
+export function daysLeftInCalendarMonth(simTime: Date): number {
+    const daysInMonth = new Date(Date.UTC(simTime.getUTCFullYear(), simTime.getUTCMonth() + 1, 0)).getUTCDate();
+    return daysInMonth - simTime.getUTCDate() + 1;
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "February" for a calendarMonthKey. */
+export function calendarMonthName(monthKey: number): string {
+    return MONTH_NAMES[((monthKey % 12) + 12) % 12];
+}
 
 /** Real minutes per in-game month while the player is online. */
 export const REAL_MINUTES_PER_MONTH_ONLINE = 5;
@@ -309,60 +369,60 @@ export const PROPERTY_LISTINGS: PropertyListing[] = [
         id: 'prop_starter_flat',
         name: 'Starter Flat',
         description: 'Two rooms above the bakery. Small, central, and yours.',
-        price: 450000,
+        price: 3150000,
         minLevel: 3,
         canBePrimary: true,
-        monthlyRent: yieldRent(450000),
+        monthlyRent: yieldRent(3150000),
         appreciation: 0.04,
     },
     {
         id: 'prop_townhouse',
         name: 'Riverside Townhouse',
         description: 'Three floors and a view. The EMI will be felt.',
-        price: 900000,
+        price: 6300000,
         minLevel: 3,
         canBePrimary: true,
-        monthlyRent: yieldRent(900000),
+        monthlyRent: yieldRent(6300000),
         appreciation: 0.045,
     },
     {
         id: 'prop_studio',
         name: 'City Studio',
         description: 'Too small to live in comfortably. Ideal to let out.',
-        price: 320000,
+        price: 2240000,
         minLevel: 4,
         canBePrimary: false,
-        monthlyRent: yieldRent(320000),
+        monthlyRent: yieldRent(2240000),
         appreciation: 0.035,
     },
     {
         id: 'prop_duplex',
         name: 'Suburban Duplex',
         description: 'Two units, two tenants, one mortgage.',
-        price: 1200000,
+        price: 8400000,
         minLevel: 4,
         canBePrimary: true,
-        monthlyRent: yieldRent(1200000),
+        monthlyRent: yieldRent(8400000),
         appreciation: 0.05,
     },
     {
         id: 'prop_penthouse',
         name: 'Skyline Penthouse',
         description: 'Expensive to buy, expensive to hold, excellent to own.',
-        price: 2800000,
+        price: 19600000,
         minLevel: 5,
         canBePrimary: true,
-        monthlyRent: yieldRent(2800000),
+        monthlyRent: yieldRent(19600000),
         appreciation: 0.055,
     },
     {
         id: 'prop_shopfront',
         name: 'High Street Shopfront',
         description: 'A commercial let. Higher yield, and a tenant who can leave.',
-        price: 1600000,
+        price: 11200000,
         minLevel: 5,
         canBePrimary: false,
-        monthlyRent: yieldRent(1600000),
+        monthlyRent: yieldRent(11200000),
         appreciation: 0.045,
     },
 ];

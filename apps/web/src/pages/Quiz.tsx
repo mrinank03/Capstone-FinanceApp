@@ -1,256 +1,246 @@
 /**
- * Quiz Page
+ * The monthly quiz (Quiz Hall).
+ *
+ * Once per in-game calendar month, from Level 1. Five questions on the topics
+ * of the player's next level quiz; diamonds for each correct answer (2 per
+ * level), plus 30% for a perfect five. No hearts.
  */
 
 import { useEffect, useState } from 'react';
-import { Heart, Trophy, AlertCircle, CheckCircle, XCircle, Zap } from 'lucide-react';
-import { api, formatCoins } from '../services/api';
+import { Gem, Trophy, Lock, CheckCircle, XCircle, CalendarCheck } from 'lucide-react';
+import { api } from '../services/api';
 import { useGameStore } from '../stores/game';
+
+interface Status {
+    unlocked: boolean;
+    unlockLevel: number;
+    level: number;
+    topic: string | null;
+    questions: number;
+    gemsPerCorrect: number;
+    perfectBonus: number;
+    maxGems: number;
+    available: boolean;
+    month: string;
+    nextMonth: string;
+    quizStreak: number;
+}
 
 interface Question {
     id: string;
     question: string;
     options: string[];
-    difficulty: string;
-    category: string;
 }
 
 interface QuizResult {
     correctCount: number;
     totalQuestions: number;
-    heartsLost: number;
-    heartsRemaining: number;
-    rewardEarned: number;
+    gemsPerCorrect: number;
+    gemsBase: number;
+    gemsBonus: number;
+    gemsEarned: number;
     xpEarned: number;
-    xpBreakdown: {
-        baseXP: number;
-        perfectScoreBonus: number;
-        streakBonus: number;
-    };
-    results: { questionId: string; isCorrect: boolean; correctAnswer: number }[];
+    month: string;
+    nextMonth: string;
+    results: {
+        questionId: string;
+        question: string;
+        selected: string | null;
+        correctAnswer: string;
+        isCorrect: boolean;
+        explanation: string;
+    }[];
 }
 
-export default function Quiz() {
-    const [status, setStatus] = useState<any>(null);
-    const [questions, setQuestions] = useState<Question[]>([]);
-    const [currentIndex, setCurrentIndex] = useState(0);
-    const [answers, setAnswers] = useState<{ questionId: string; selectedOption: number }[]>([]);
-    const [result, setResult] = useState<QuizResult | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [showingResult, setShowingResult] = useState(false);
-    const { refreshGameState } = useGameStore();
+const card = 'rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800';
 
-    useEffect(() => {
-        fetchStatus();
-    }, []);
+export default function Quiz() {
+    const [status, setStatus] = useState<Status | null>(null);
+    const [questions, setQuestions] = useState<Question[]>([]);
+    const [index, setIndex] = useState(0);
+    const [answers, setAnswers] = useState<{ questionId: string; selectedOption: number }[]>([]);
+    const [picked, setPicked] = useState<number | null>(null);
+    const [result, setResult] = useState<QuizResult | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const { refreshGameState } = useGameStore();
 
     const fetchStatus = async () => {
         try {
-            const response = await api.get('/api/quiz/status');
-            setStatus(response.data.data);
-        } catch (error) {
-            console.error('Failed to fetch status:', error);
+            const r = await api.get('/api/quiz/status');
+            setStatus(r.data.data);
+        } catch {
+            setError('Could not reach the Quiz Hall.');
         } finally {
-            setIsLoading(false);
+            setLoading(false);
         }
     };
 
-    const startQuiz = async () => {
-        setIsLoading(true);
+    useEffect(() => { void fetchStatus(); }, []);
+
+    const start = async () => {
+        setLoading(true);
+        setError('');
         try {
-            const response = await api.get('/api/quiz/generate');
-            setQuestions(response.data.data.questions || []);
-            setCurrentIndex(0);
+            const r = await api.get('/api/quiz/generate');
+            setQuestions(r.data.data.questions ?? []);
+            setIndex(0);
             setAnswers([]);
-            setResult(null);
-        } catch (error: any) {
-            alert(error.response?.data?.error || 'Failed to start quiz');
+            setPicked(null);
+        } catch (e: any) {
+            setError(e.response?.data?.error ?? 'Could not start the quiz.');
+            void fetchStatus();
         } finally {
-            setIsLoading(false);
+            setLoading(false);
         }
     };
 
-    const selectAnswer = (optionIndex: number) => {
-        const question = questions[currentIndex];
-        setAnswers(prev => [...prev, { questionId: question.id, selectedOption: optionIndex }]);
-
-        if (currentIndex < questions.length - 1) {
-            setTimeout(() => setCurrentIndex(prev => prev + 1), 300);
-        } else {
-            // Submit answers
-            submitAnswers([...answers, { questionId: question.id, selectedOption: optionIndex }]);
-        }
-    };
-
-    const submitAnswers = async (allAnswers: typeof answers) => {
-        setIsLoading(true);
+    const submit = async (all: typeof answers) => {
+        setLoading(true);
         try {
-            const response = await api.post('/api/quiz/answer', { answers: allAnswers });
-            setResult(response.data.data);
-            setShowingResult(true);
-            refreshGameState();
-        } catch (error: any) {
-            alert(error.response?.data?.error || 'Failed to submit answers');
+            const r = await api.post('/api/quiz/answer', { answers: all });
+            setResult(r.data.data);
+            void refreshGameState();
+        } catch (e: any) {
+            setError(e.response?.data?.error ?? 'Could not submit your answers.');
+            setQuestions([]);
+            void fetchStatus();
         } finally {
-            setIsLoading(false);
+            setLoading(false);
         }
     };
 
-    const resetQuiz = () => {
-        setQuestions([]);
-        setAnswers([]);
-        setResult(null);
-        setShowingResult(false);
-        fetchStatus();
+    const choose = (option: number) => {
+        if (picked !== null) return;
+        setPicked(option);
+        const next = [...answers, { questionId: questions[index].id, selectedOption: option }];
+        setAnswers(next);
+        setTimeout(() => {
+            setPicked(null);
+            if (index < questions.length - 1) setIndex(index + 1);
+            else void submit(next);
+        }, 250);
     };
 
-    if (isLoading) {
+    const done = () => {
+        setQuestions([]);
+        setResult(null);
+        setLoading(true);
+        void fetchStatus();
+    };
+
+    if (loading) {
         return (
             <div className="flex items-center justify-center h-64">
-                <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
+                <div className="animate-spin rounded-full h-10 w-10 border-2 border-primary-500 border-t-transparent" />
             </div>
         );
     }
 
-    // Show results
-    if (showingResult && result) {
-        const percentage = Math.round((result.correctCount / result.totalQuestions) * 100);
-
+    // ---- Results ----
+    if (result) {
+        const perfect = result.correctCount === result.totalQuestions;
         return (
-            <div className="max-w-md mx-auto space-y-6 pb-20 lg:pb-0">
-                <div className="card p-8 text-center">
-                    <div className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4 ${percentage >= 70 ? 'bg-success-100 dark:bg-success-900/30' : 'bg-warning-100 dark:bg-warning-900/30'
-                        }`}>
-                        <Trophy className={`w-10 h-10 ${percentage >= 70 ? 'text-success-500' : 'text-warning-500'
-                            }`} />
+            <div className="space-y-4">
+                <div className={`${card} p-6 text-center`}>
+                    <div className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-3 ${perfect ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-blue-100 dark:bg-blue-900/30'}`}>
+                        <Trophy className={`w-8 h-8 ${perfect ? 'text-amber-500' : 'text-blue-500'}`} />
                     </div>
-
-                    <h2 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-2">
-                        {percentage >= 70 ? 'Great Job!' : 'Keep Learning!'}
+                    <h2 className="text-xl font-display font-bold text-slate-900 dark:text-white">
+                        {perfect ? 'Perfect score!' : `${result.month} quiz done`}
                     </h2>
-
-                    <p className="text-4xl font-bold text-primary-600 dark:text-primary-400 mb-4">
+                    <p className="text-4xl font-display font-extrabold text-slate-900 dark:text-white mt-2 tabular-nums">
                         {result.correctCount}/{result.totalQuestions}
                     </p>
 
-                    {result.rewardEarned > 0 && (
-                        <div className="bg-accent-50 dark:bg-accent-900/30 rounded-xl p-4 mb-4">
-                            <span className="text-accent-700 dark:text-accent-300 font-semibold">
-                                +{formatCoins(result.rewardEarned)} coins earned!
-                            </span>
-                        </div>
-                    )}
-
-                    {/* XP Earned */}
-                    {result.xpEarned > 0 && (
-                        <div className="bg-primary-50 dark:bg-primary-900/30 rounded-xl p-4 mb-4">
-                            <div className="flex items-center justify-center gap-2 mb-2">
-                                <Zap className="w-5 h-5 text-primary-600 dark:text-primary-400 fill-primary-600 dark:fill-primary-400" />
-                                <span className="text-primary-700 dark:text-primary-300 font-bold text-lg">
-                                    +{result.xpEarned} XP Earned!
-                                </span>
+                    <div className="mt-4 rounded-xl bg-cyan-50 dark:bg-cyan-900/25 border border-cyan-200 dark:border-cyan-800 p-3">
+                        <p className="flex items-center justify-center gap-1.5 text-lg font-extrabold text-cyan-700 dark:text-cyan-300">
+                            <Gem className="w-5 h-5" /> +{result.gemsEarned} diamonds
+                        </p>
+                        <dl className="mt-2.5 pt-2.5 border-t border-cyan-200 dark:border-cyan-800 space-y-1 text-sm">
+                            <div className="flex items-center justify-between">
+                                <dt className="text-slate-600 dark:text-slate-300">
+                                    Correct answer reward ({result.gemsPerCorrect} × score)
+                                </dt>
+                                <dd className="font-semibold text-slate-900 dark:text-white tabular-nums">{result.gemsBase}</dd>
                             </div>
-                            <div className="text-xs text-primary-600 dark:text-primary-400 space-y-1">
-                                {result.xpBreakdown.baseXP > 0 && (
-                                    <div>Base XP: +{result.xpBreakdown.baseXP}</div>
-                                )}
-                                {result.xpBreakdown.perfectScoreBonus > 0 && (
-                                    <div className="font-semibold">Perfect Score Bonus: +{result.xpBreakdown.perfectScoreBonus}</div>
-                                )}
-                                {result.xpBreakdown.streakBonus > 0 && (
-                                    <div className="font-semibold">Streak Bonus: +{result.xpBreakdown.streakBonus}</div>
-                                )}
+                            <div className="flex items-center justify-between">
+                                <dt className="text-slate-600 dark:text-slate-300">Bonus (+30%)</dt>
+                                <dd className="font-semibold text-slate-900 dark:text-white tabular-nums">{result.gemsBonus}</dd>
                             </div>
-                        </div>
-                    )}
-
-                    <div className="flex items-center justify-center gap-1 mb-6">
-                        {[...Array(7)].map((_, i) => (
-                            <Heart
-                                key={i}
-                                className={`w-6 h-6 ${i < result.heartsRemaining
-                                    ? 'text-danger-400 fill-danger-400'
-                                    : 'text-slate-300'
-                                    }`}
-                            />
-                        ))}
+                            <div className="flex items-center justify-between pt-1.5 mt-1.5 border-t border-cyan-200 dark:border-cyan-800">
+                                <dt className="font-bold text-slate-900 dark:text-white">Total</dt>
+                                <dd className="font-extrabold text-cyan-700 dark:text-cyan-300 tabular-nums">{result.gemsEarned}</dd>
+                            </div>
+                        </dl>
                     </div>
-
-                    {/* Results breakdown */}
-                    <div className="space-y-2 text-left mb-6">
-                        {result.results.map((r, i) => (
-                            <div key={r.questionId} className="flex items-center gap-2 text-sm">
-                                {r.isCorrect ? (
-                                    <CheckCircle className="w-5 h-5 text-success-500" />
-                                ) : (
-                                    <XCircle className="w-5 h-5 text-danger-500" />
-                                )}
-                                <span className="text-slate-600 dark:text-slate-400">
-                                    Question {i + 1}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-
-                    <button onClick={resetQuiz} className="btn-primary w-full">
-                        Done
-                    </button>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
+                        Next quiz opens on 1 {result.nextMonth}.
+                    </p>
                 </div>
+
+                <div className="space-y-2">
+                    {result.results.map((r, i) => (
+                        <div key={r.questionId} className={`${card} p-3`}>
+                            <div className="flex items-start gap-2">
+                                {r.isCorrect
+                                    ? <CheckCircle className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                                    : <XCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />}
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                                        {i + 1}. {r.question}
+                                    </p>
+                                    {!r.isCorrect && r.selected && (
+                                        <p className="text-xs text-rose-600 dark:text-rose-300 mt-1">Your answer: {r.selected}</p>
+                                    )}
+                                    <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-1">Answer: {r.correctAnswer}</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{r.explanation}</p>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                <button onClick={done} className="w-full py-3 rounded-xl bg-primary-600 hover:bg-primary-500 text-white font-bold transition-colors cursor-pointer">
+                    Done
+                </button>
             </div>
         );
     }
 
-    // Show question
+    // ---- Question ----
     if (questions.length > 0) {
-        const question = questions[currentIndex];
-
+        const q = questions[index];
         return (
-            <div className="max-w-2xl mx-auto space-y-6 pb-20 lg:pb-0">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1">
-                        {[...Array(7)].map((_, i) => (
-                            <Heart
-                                key={i}
-                                className={`w-5 h-5 ${i < (status?.hearts || 7)
-                                    ? 'text-danger-400 fill-danger-400'
-                                    : 'text-slate-300'
-                                    }`}
-                            />
-                        ))}
-                    </div>
-                    <span className="text-slate-500 text-sm">
-                        Question {currentIndex + 1} of {questions.length}
+            <div className="space-y-4">
+                <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-slate-900 dark:text-white">Monthly Quiz</span>
+                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                        Question {index + 1} of {questions.length}
                     </span>
                 </div>
-
-                {/* Progress bar */}
-                <div className="progress-bar">
-                    <div
-                        className="progress-fill"
-                        style={{ width: `${((currentIndex) / questions.length) * 100}%` }}
-                    />
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div className="h-full bg-primary-500 transition-[width] duration-300" style={{ width: `${(index / questions.length) * 100}%` }} />
                 </div>
 
-                {/* Question */}
-                <div className="card p-6">
-                    <div className="badge-primary mb-4">{question.category}</div>
-                    <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-6">
-                        {question.question}
-                    </h2>
-
-                    <div className="space-y-3">
-                        {question.options.map((option, index) => (
+                <div className={`${card} p-5`}>
+                    <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-5 leading-snug">{q.question}</h2>
+                    <div className="space-y-2.5">
+                        {q.options.map((option, i) => (
                             <button
-                                key={index}
-                                onClick={() => selectAnswer(index)}
-                                className="w-full p-4 text-left rounded-xl border-2 border-slate-200 dark:border-slate-700 hover:border-primary-400 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
+                                key={i}
+                                onClick={() => choose(i)}
+                                className={`w-full p-3.5 text-left rounded-xl border transition-colors cursor-pointer ${
+                                    picked === i
+                                        ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/30'
+                                        : 'border-slate-200 dark:border-slate-700 hover:border-primary-400'
+                                }`}
                             >
                                 <span className="flex items-center gap-3">
-                                    <span className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center font-medium text-sm">
-                                        {String.fromCharCode(65 + index)}
+                                    <span className="w-7 h-7 shrink-0 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center font-semibold text-xs text-slate-700 dark:text-slate-200">
+                                        {String.fromCharCode(65 + i)}
                                     </span>
-                                    <span className="text-slate-700 dark:text-slate-200">{option}</span>
+                                    <span className="text-sm text-slate-700 dark:text-slate-200">{option}</span>
                                 </span>
                             </button>
                         ))}
@@ -260,59 +250,59 @@ export default function Quiz() {
         );
     }
 
-    // Show start screen
+    // ---- Start ----
     return (
-        <div className="max-w-md mx-auto space-y-6 pb-20 lg:pb-0">
-            <div className="card p-8 text-center">
-                <div className="w-20 h-20 bg-primary-100 dark:bg-primary-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Zap className="w-10 h-10 text-primary-500" />
-                </div>
+        <div className={`${card} p-6 text-center`}>
+            <div className="w-16 h-16 bg-primary-100 dark:bg-primary-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CalendarCheck className="w-8 h-8 text-primary-500" />
+            </div>
+            <h1 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-1">Monthly Quiz</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+                Five questions, once every in-game month.
+            </p>
 
-                <h1 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-2">
-                    Daily Quiz
-                </h1>
-                <p className="text-slate-500 dark:text-slate-400 mb-6">
-                    Test your finance knowledge and earn coins!
-                </p>
+            {error && <p className="mt-4 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
 
-                {/* Hearts */}
-                <div className="bg-slate-100 dark:bg-slate-800 rounded-xl p-4 mb-6">
-                    <div className="flex items-center justify-center gap-1 mb-2">
-                        {[...Array(7)].map((_, i) => (
-                            <Heart
-                                key={i}
-                                className={`w-6 h-6 ${i < (status?.hearts || 0)
-                                    ? 'text-danger-400 fill-danger-400'
-                                    : 'text-slate-300'
-                                    }`}
-                            />
-                        ))}
-                    </div>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
-                        {status?.hearts || 0} hearts remaining today
+            {!status?.unlocked ? (
+                <div className="mt-6 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4">
+                    <Lock className="w-6 h-6 text-slate-400 mx-auto mb-2" />
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                        Unlocks at Level {status?.unlockLevel ?? 1}.
                     </p>
                 </div>
-
-                {/* Streak */}
-                {status?.quizStreak > 0 && (
-                    <div className="bg-accent-50 dark:bg-accent-900/30 rounded-xl p-4 mb-6">
-                        <p className="text-accent-700 dark:text-accent-300 font-semibold">
-                            🔥 {status.quizStreak} day streak!
-                        </p>
+            ) : (
+                <>
+                    <div className="mt-6 grid grid-cols-2 gap-2 text-left">
+                        <div className="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Topic</p>
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">{status.topic}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">Level {status.level}</p>
+                        </div>
+                        <div className="rounded-xl bg-cyan-50 dark:bg-cyan-900/25 border border-cyan-200 dark:border-cyan-800 p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">Reward</p>
+                            <p className="flex items-center gap-1 text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                                <Gem className="w-4 h-4 text-cyan-500" /> {status.gemsPerCorrect} per correct
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                +{Math.round(status.perfectBonus * 100)}% for 5/5 · up to {status.maxGems}
+                            </p>
+                        </div>
                     </div>
-                )}
 
-                {status?.hearts > 0 ? (
-                    <button onClick={startQuiz} className="btn-accent w-full py-3 text-lg">
-                        Start Quiz
-                    </button>
-                ) : (
-                    <div className="text-center">
-                        <AlertCircle className="w-12 h-12 text-slate-400 mx-auto mb-2" />
-                        <p className="text-slate-500">No hearts left. Come back tomorrow!</p>
-                    </div>
-                )}
-            </div>
+                    {status.available ? (
+                        <button onClick={start} className="w-full mt-5 py-3 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-lg font-bold transition-colors cursor-pointer">
+                            Start {status.month} quiz
+                        </button>
+                    ) : (
+                        <div className="mt-5 rounded-xl bg-emerald-50 dark:bg-emerald-900/25 border border-emerald-200 dark:border-emerald-800 p-4">
+                            <CheckCircle className="w-6 h-6 text-emerald-500 mx-auto mb-1.5" />
+                            <p className="text-sm text-emerald-700 dark:text-emerald-300">
+                                Done for {status.month}. The next quiz opens on 1 {status.nextMonth}.
+                            </p>
+                        </div>
+                    )}
+                </>
+            )}
         </div>
     );
 }

@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { prisma } from '@fincraft/database';
 import {
     LOAN_PRODUCTS,
+    CAR_FINANCE,
     MAX_EMI_TO_INCOME_RATIO,
     hasFeature,
 } from '@fincraft/shared';
@@ -196,7 +197,7 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
             const product = LOAN_PRODUCTS.find((p) => p.id === l.productId);
             return {
                 id: l.id,
-                name: product?.name ?? l.kind,
+                name: product?.name ?? (l.productId === CAR_FINANCE.productId ? 'Car Loan (dealer)' : l.kind),
                 kind: l.kind,
                 principal: l.principal,
                 outstanding: l.outstanding,

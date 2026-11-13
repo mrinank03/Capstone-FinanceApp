@@ -12,7 +12,7 @@
  * compared. These are illustrative: the perks are flavour and do not change
  * the simulation.
  *
- * Amounts are in coins x100, like every other amount (50000 = 500.00).
+ * Amounts are in coins x100, like every other amount (280000 = 2,800.00).
  */
 
 export interface CareerJob {
@@ -33,42 +33,67 @@ export interface CareerJob {
 
 export const CAREER_JOBS: CareerJob[] = [
     // ---- Level 0 ----
-    { id: 'career_shop_assistant', level: 0, title: 'Shop Assistant', employer: 'Corner Mart', icon: '🛒', color: '#22c55e', salary: 50000, hoursPerWeek: 36, commuteMin: 10, perk: '10% staff discount', blurb: 'Stock shelves and run the till.' },
-    { id: 'career_barista', level: 0, title: 'Barista', employer: 'Bean There Café', icon: '☕', color: '#a16207', salary: 45000, hoursPerWeek: 30, commuteMin: 5, perk: 'Free coffee, flexible shifts', blurb: 'Fewer hours, a bit less pay.' },
+    { id: 'career_cashier', level: 0, title: 'Cashier', employer: 'Corner Mart', icon: '🛒', color: '#22c55e', salary: 280000, hoursPerWeek: 36, commuteMin: 10, perk: '10% staff discount', blurb: 'Run the till and keep the queue moving.' },
+    { id: 'career_handyman', level: 0, title: 'Handyman', employer: 'HomeFix Services', icon: '🔨', color: '#a16207', salary: 350000, hoursPerWeek: 40, commuteMin: 15, perk: 'Free tools', blurb: 'Fix what is broken in homes across the city.' },
 
     // ---- Level 1 ----
-    { id: 'career_bank_teller', level: 1, title: 'Bank Teller', employer: 'City Bank', icon: '🏦', color: '#3b82f6', salary: 62000, hoursPerWeek: 38, commuteMin: 15, perk: 'Lower loan rates for staff', blurb: 'Deposits, withdrawals and a lot of counting.' },
-    { id: 'career_receptionist', level: 1, title: 'Hotel Receptionist', employer: 'Grand Harbour Hotel', icon: '🛎️', color: '#0ea5e9', salary: 58000, hoursPerWeek: 35, commuteMin: 20, perk: 'Meal on every shift', blurb: 'The first face guests see.' },
+    { id: 'career_receptionist', level: 1, title: 'Receptionist', employer: 'Grand Harbour Hotel', icon: '🛎️', color: '#0ea5e9', salary: 380000, hoursPerWeek: 35, commuteMin: 20, perk: 'Free meals', blurb: 'The first face guests see.' },
+    { id: 'career_auto_mechanic', level: 1, title: 'Automotive Mechanic', employer: 'Metro Auto Works', icon: '🔧', color: '#64748b', salary: 450000, hoursPerWeek: 40, commuteMin: 15, perk: 'Free tool kit', blurb: 'Keep the city\'s cars on the road.' },
 
     // ---- Level 2 ----
-    { id: 'career_bookkeeper', level: 2, title: 'Junior Bookkeeper', employer: 'Ledger & Co.', icon: '📒', color: '#8b5cf6', salary: 75000, hoursPerWeek: 40, commuteMin: 15, perk: 'Paid study leave', blurb: 'Keep the books of small businesses.' },
-    { id: 'career_dispatch_lead', level: 2, title: 'Dispatch Team Lead', employer: 'Swift Depot', icon: '🚚', color: '#f97316', salary: 72000, hoursPerWeek: 42, commuteMin: 10, perk: 'Overtime paid at 1.5x', blurb: 'Plan the routes, run the drivers.' },
+    { id: 'career_admin_assistant', level: 2, title: 'Administrative Assistant', employer: 'Harbour Holdings', icon: '📋', color: '#8b5cf6', salary: 450000, hoursPerWeek: 40, commuteMin: 15, perk: 'Paid annual leave', blurb: 'Keep the office organised and running.' },
+    { id: 'career_junior_accountant', level: 2, title: 'Junior Accountant', employer: 'Ledger & Co.', icon: '📒', color: '#7c3aed', salary: 550000, hoursPerWeek: 40, commuteMin: 20, perk: 'Paid study leave', blurb: 'Keep the books of small businesses.' },
 
     // ---- Level 3 ----
-    { id: 'career_mechanic', level: 3, title: 'Mechanic', employer: 'Spoke & Sprocket Workshop', icon: '🔧', color: '#64748b', salary: 85000, hoursPerWeek: 40, commuteMin: 10, perk: 'Free tool kit', blurb: 'Fix bikes, cars and anything with a chain.' },
-    { id: 'career_car_sales', level: 3, title: 'Sales Associate', employer: 'Harbour Motors', icon: '🚗', color: '#ef4444', salary: 90000, hoursPerWeek: 45, commuteMin: 25, perk: 'Company car', blurb: 'Long hours on the showroom floor.' },
+    { id: 'career_operations_analyst', level: 3, title: 'Operations Analyst', employer: 'City Logistics Group', icon: '📊', color: '#f97316', salary: 650000, hoursPerWeek: 40, commuteMin: 20, perk: 'Performance bonus', blurb: 'Find what slows the deliveries down.' },
+    { id: 'career_financial_analyst', level: 3, title: 'Financial Analyst', employer: 'Northstar Investments', icon: '📈', color: '#10b981', salary: 750000, hoursPerWeek: 45, commuteMin: 25, perk: 'Annual bonus', blurb: 'Read the numbers behind the companies.' },
 
     // ---- Level 4 ----
-    { id: 'career_tax_assistant', level: 4, title: 'Tax Assistant', employer: 'Clearview Accountants', icon: '🧾', color: '#14b8a6', salary: 105000, hoursPerWeek: 40, commuteMin: 20, perk: 'Busy-season bonus', blurb: 'Prepare returns, find the deductions.' },
-    { id: 'career_letting_agent', level: 4, title: 'Letting Agent', employer: 'Keystone Properties', icon: '🏠', color: '#f43f5e', salary: 110000, hoursPerWeek: 44, commuteMin: 15, perk: 'Phone allowance', blurb: 'Find tenants, keep landlords happy.' },
+    { id: 'career_senior_ops_analyst', level: 4, title: 'Senior Operations Analyst', employer: 'Global Solutions Inc.', icon: '📊', color: '#14b8a6', salary: 900000, hoursPerWeek: 40, commuteMin: 20, perk: 'Flexible working', blurb: 'Lead the projects that fix the bottlenecks.' },
+    { id: 'career_finance_associate', level: 4, title: 'Finance Associate', employer: 'Northstar Investments', icon: '💼', color: '#0284c7', salary: 1000000, hoursPerWeek: 45, commuteMin: 25, perk: 'Professional development', blurb: 'Help run the funds people invest in.' },
 
     // ---- Level 5 ----
-    { id: 'career_market_analyst', level: 5, title: 'Market Analyst', employer: 'City Stock Exchange', icon: '📈', color: '#10b981', salary: 130000, hoursPerWeek: 45, commuteMin: 25, perk: 'Annual bonus', blurb: 'Read the news, read the charts.' },
-    { id: 'career_finance_teacher', level: 5, title: 'Finance Teacher', employer: 'Harbour High School', icon: '🎓', color: '#a855f7', salary: 120000, hoursPerWeek: 35, commuteMin: 10, perk: 'Long holidays', blurb: 'Teach the next lot what you learned.' },
+    { id: 'career_senior_associate', level: 5, title: 'Senior Associate', employer: 'Sterling Capital', icon: '💼', color: '#a855f7', salary: 1250000, hoursPerWeek: 45, commuteMin: 25, perk: 'Stock options', blurb: 'Own the deals, not just the spreadsheets.' },
+    { id: 'career_finance_manager', level: 5, title: 'Finance Manager', employer: 'Harbour Holdings', icon: '🏦', color: '#1d4ed8', salary: 1400000, hoursPerWeek: 45, commuteMin: 25, perk: 'Health insurance', blurb: 'Budgets, forecasts and the board meeting.' },
 
     // ---- Level 6 ----
-    { id: 'career_fund_associate', level: 6, title: 'Fund Associate', employer: 'Northstar Investments', icon: '💼', color: '#0284c7', salary: 155000, hoursPerWeek: 48, commuteMin: 30, perk: 'Pension contributions', blurb: 'Help run the funds people SIP into.' },
-    { id: 'career_ops_manager', level: 6, title: 'Operations Manager', employer: 'Bean There Café Group', icon: '🏢', color: '#ca8a04', salary: 145000, hoursPerWeek: 42, commuteMin: 15, perk: 'Profit share', blurb: 'Run five cafés instead of one till.' },
+    { id: 'career_director_ops', level: 6, title: 'Director of Operations', employer: 'Global Solutions Inc.', icon: '🏢', color: '#ca8a04', salary: 1700000, hoursPerWeek: 45, commuteMin: 30, perk: 'Company car', blurb: 'Run the whole operation, not one team.' },
+    { id: 'career_managing_director', level: 6, title: 'Managing Director', employer: 'Sterling Capital', icon: '📈', color: '#059669', salary: 2500000, hoursPerWeek: 50, commuteMin: 30, perk: 'Executive bonus', blurb: 'The firm\'s results are your results.' },
 
     // ---- Level 7 ----
-    { id: 'career_finance_manager', level: 7, title: 'Finance Manager', employer: 'Harbour Holdings', icon: '🏦', color: '#1d4ed8', salary: 200000, hoursPerWeek: 45, commuteMin: 25, perk: 'Health cover', blurb: 'Budgets, forecasts and the board meeting.' },
-    { id: 'career_founder', level: 7, title: 'Startup Founder', employer: 'Your own company', icon: '🚀', color: '#db2777', salary: 180000, hoursPerWeek: 55, commuteMin: 0, perk: 'Equity in the company', blurb: 'Pay yourself less now, own more later.' },
+    { id: 'career_cfo', level: 7, title: 'Chief Financial Officer (CFO)', employer: 'Harbour Holdings', icon: '💰', color: '#b45309', salary: 3200000, hoursPerWeek: 50, commuteMin: 30, perk: 'Equity + executive benefits', blurb: 'Every number in the company answers to you.' },
+    { id: 'career_ceo', level: 7, title: 'Chief Executive Officer (CEO)', employer: 'Your Own Company', icon: '👑', color: '#db2777', salary: 4000000, hoursPerWeek: 55, commuteMin: 0, perk: 'Company ownership', blurb: 'Your company, your call, your risk.' },
 ];
 
-export const CAREER_BY_ID: Record<string, CareerJob> = Object.fromEntries(CAREER_JOBS.map((j) => [j.id, j]));
+/**
+ * Job ids from the previous listings, mapped to the job in the same level and
+ * slot, so a player saved on an old job (or with a switch pending to one) lands
+ * on its replacement instead of silently falling back to the default.
+ */
+const LEGACY_CAREER_IDS: Record<string, string> = {
+    career_shop_assistant: 'career_cashier',
+    career_barista: 'career_handyman',
+    career_bank_teller: 'career_receptionist',
+    career_bookkeeper: 'career_admin_assistant',
+    career_dispatch_lead: 'career_junior_accountant',
+    career_mechanic: 'career_operations_analyst',
+    career_car_sales: 'career_financial_analyst',
+    career_tax_assistant: 'career_senior_ops_analyst',
+    career_letting_agent: 'career_finance_associate',
+    career_market_analyst: 'career_senior_associate',
+    career_finance_teacher: 'career_finance_manager',
+    career_fund_associate: 'career_director_ops',
+    career_ops_manager: 'career_managing_director',
+    career_founder: 'career_ceo',
+};
+
+export const CAREER_BY_ID: Record<string, CareerJob> = Object.fromEntries([
+    ...CAREER_JOBS.map((j) => [j.id, j] as const),
+    ...Object.entries(LEGACY_CAREER_IDS).map(([old, now]) => [old, CAREER_JOBS.find((j) => j.id === now)!] as const),
+]);
 
 /** Every new player starts here. Its salary matches GAME_CONFIG.STARTING_MONTHLY_INCOME. */
-export const DEFAULT_CAREER_ID = 'career_shop_assistant';
+export const DEFAULT_CAREER_ID = 'career_cashier';
 
 /** The player's current job: the saved one, or the default. */
 export function careerFor(careerJobId: string | null | undefined): CareerJob {

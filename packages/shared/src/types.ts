@@ -39,6 +39,15 @@ export interface PortfolioHolding {
     maturityDate?: string;
     apy?: number;
     isMatured?: boolean;
+    /** In-game date the deposit was opened. */
+    startDate?: string;
+    termMonths?: number;
+    /** Amount originally put in; principal is the compounded value. */
+    deposited?: number;
+    interestEarned?: number;
+    /** What breaking it now would pay, after the early-break penalty. */
+    earlyBreakPayout?: number;
+    earlyBreakPenalty?: number;
     // Mutual fund specific
     managementFee?: number;
 }

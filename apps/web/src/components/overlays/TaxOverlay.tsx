@@ -115,8 +115,8 @@ export default function TaxOverlay({ onClose: _onClose }: { onClose: () => void 
                         <input
                             type="range"
                             min={data.annualSalary}
-                            max={Math.max(data.annualSalary * 3, 3000000)}
-                            step={50000}
+                            max={Math.max(data.annualSalary * 3, 21000000)}
+                            step={350000}
                             value={testIncome ?? data.annualSalary}
                             onChange={(e) => setTestIncome(parseInt(e.target.value, 10))}
                             className="w-full accent-rose-500 cursor-pointer"

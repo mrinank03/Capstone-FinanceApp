@@ -9,22 +9,24 @@
  *   POST /api/career/work    collect this month's salary (once per sim month)
  *
  * Salary is never paid automatically. The worker stopped paying it daily; the
- * player clicks Work at the Job Centre once per in-game month. A month not
+ * player clicks Work at the Job Centre once per in-game calendar month (once in
+ * January, once in February — the 31st and then the 1st is fine). A month not
  * collected before it ends is lost. Income tax comes off the payslip.
+ *
+ * "Month" here is the calendar month of simTime (see calendarMonthKey), the same
+ * month the HUD date shows. salaryPaidMonth and pendingCareerMonth hold those keys.
  */
 
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@fincraft/database';
-import { CAREER_BY_ID, CAREER_JOBS, DAYS_PER_MONTH, careerFor } from '@fincraft/shared';
+import { CAREER_BY_ID, CAREER_JOBS, careerFor, calendarMonthKey, calendarMonthName, daysLeftInCalendarMonth } from '@fincraft/shared';
 import { monthlyTaxDeduction } from '@fincraft/simulation';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
 import { recordTransaction } from '../services/ledger';
 
 const router = Router();
-
-const simMonthOf = (simDay: number) => Math.floor(simDay / DAYS_PER_MONTH);
 
 /** One month's salary as a payslip: gross, the income tax on it, take-home. */
 export function salaryPayslip(monthlySalary: number) {
@@ -43,9 +45,9 @@ async function loadState(userId: string) {
  * make it the current job. The worker does the same at the turn of the day;
  * doing it here too means the panel is right even before the worker ticks.
  */
-async function applyPendingJob<T extends { userId: string; simDay: number; careerJobId: string | null; pendingCareerJobId: string | null; pendingCareerMonth: number | null; monthlyIncome: number }>(state: T): Promise<T> {
+async function applyPendingJob<T extends { userId: string; simTime: Date; careerJobId: string | null; pendingCareerJobId: string | null; pendingCareerMonth: number | null; monthlyIncome: number }>(state: T): Promise<T> {
     const job = state.pendingCareerJobId ? CAREER_BY_ID[state.pendingCareerJobId] : undefined;
-    if (!job || state.pendingCareerMonth === null || simMonthOf(state.simDay) < state.pendingCareerMonth) return state;
+    if (!job || state.pendingCareerMonth === null || calendarMonthKey(state.simTime) < state.pendingCareerMonth) return state;
     await prisma.gameState.updateMany({
         where: { userId: state.userId, pendingCareerJobId: job.id },
         data: { careerJobId: job.id, monthlyIncome: job.salary, pendingCareerJobId: null, pendingCareerMonth: null },
@@ -56,7 +58,7 @@ async function applyPendingJob<T extends { userId: string; simDay: number; caree
 router.get('/', authenticate, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
     const state = await loadState(userId);
-    const simMonth = simMonthOf(state.simDay);
+    const monthKey = calendarMonthKey(state.simTime);
     const current = careerFor(state.careerJobId);
 
     res.json({
@@ -65,10 +67,11 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
             currentJobId: current.id,
             // The job you switched to, which starts next month.
             nextJobId: state.pendingCareerJobId,
-            simMonth,
-            month: simMonth + 1,
-            paid: state.salaryPaidMonth === simMonth,
-            daysLeft: DAYS_PER_MONTH - (state.simDay % DAYS_PER_MONTH),
+            month: calendarMonthName(monthKey),
+            nextMonth: calendarMonthName(monthKey + 1),
+            paid: state.salaryPaidMonth === monthKey,
+            // Counting today, so on the last day of the month it is 1.
+            daysLeft: daysLeftInCalendarMonth(state.simTime),
             payslip: salaryPayslip(current.salary),
             financeLevel: state.financeLevel,
             jobs: CAREER_JOBS.map((j) => ({
@@ -95,7 +98,7 @@ router.post('/switch', authenticate, requireConsent, asyncHandler(async (req, re
     // one. Picking your current job again cancels a pending switch.
     const current = careerFor(state.careerJobId);
     const cancel = job.id === current.id;
-    const startsMonth = simMonthOf(state.simDay) + 1;
+    const startsMonth = calendarMonthKey(state.simTime) + 1;
     await prisma.gameState.update({
         where: { userId },
         data: cancel
@@ -104,33 +107,53 @@ router.post('/switch', authenticate, requireConsent, asyncHandler(async (req, re
     });
     res.json({
         success: true,
-        data: { currentJobId: current.id, nextJobId: cancel ? null : job.id, startsMonth: cancel ? null : startsMonth + 1 },
+        data: { currentJobId: current.id, nextJobId: cancel ? null : job.id, startsMonth: cancel ? null : calendarMonthName(startsMonth) },
     });
 }));
 
 router.post('/work', authenticate, requireConsent, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
     const state = await loadState(userId);
-    const simMonth = simMonthOf(state.simDay);
+    const monthKey = calendarMonthKey(state.simTime);
+    const month = calendarMonthName(monthKey);
     const job = careerFor(state.careerJobId);
     const slip = salaryPayslip(job.salary);
 
-    // Claim the month atomically: two clicks or two tabs cannot both be paid.
-    const claimed = await prisma.gameState.updateMany({
-        where: { userId, salaryPaidMonth: { not: simMonth } },
-        data: { salaryPaidMonth: simMonth, monthlyIncome: job.salary },
-    });
-    if (claimed.count === 0) {
-        throw createError("You've already worked this month. Come back next month.", 409, 'ALREADY_WORKED');
-    }
-
-    await recordTransaction({ userId, type: 'income', amount: slip.gross, description: `Salary — ${job.title}, month ${simMonth + 1}` });
+    // Claim the month and credit the salary in one database transaction, so
+    // the month can never be marked worked without the money arriving. The
+    // check runs on the state read inside that transaction: a second click or
+    // tab conflicts, retries, sees the month taken and is refused.
+    await recordTransaction(
+        { userId, type: 'income', amount: slip.gross, description: `Salary — ${job.title}, ${month}` },
+        (current) => {
+            if (current.salaryPaidMonth === monthKey) {
+                throw createError("You've already worked this month. Come back next month.", 409, 'ALREADY_WORKED');
+            }
+            return { salaryPaidMonth: monthKey, monthlyIncome: job.salary, fySalary: { increment: slip.gross } };
+        }
+    );
     if (slip.tax > 0) {
-        await recordTransaction({ userId, type: 'tax', amount: -slip.tax, description: `Income tax on salary — month ${simMonth + 1}` });
-        await prisma.gameState.update({ where: { userId }, data: { taxPaidThisYear: { increment: slip.tax } } });
+        await recordTransaction(
+            { userId, type: 'tax', amount: -slip.tax, description: `Income tax on salary — ${month}` },
+            () => ({ taxPaidThisYear: { increment: slip.tax }, fyTds: { increment: slip.tax } })
+        );
     }
 
-    res.json({ success: true, data: { job: { id: job.id, title: job.title, employer: job.employer, icon: job.icon }, month: simMonth + 1, ...slip } });
+    // Tax a past return found payable but cash and savings could not cover is
+    // taken from this salary.
+    let taxRecovered = 0;
+    const after = await prisma.gameState.findUnique({ where: { userId }, select: { taxDue: true, cash: true } });
+    if (after && after.taxDue > 0 && after.cash > 0) {
+        taxRecovered = Math.min(after.taxDue, after.cash, slip.net);
+        if (taxRecovered > 0) {
+            await recordTransaction(
+                { userId, type: 'tax', amount: -taxRecovered, description: 'Unpaid income tax from last year\'s return' },
+                () => ({ taxDue: { decrement: taxRecovered } })
+            );
+        }
+    }
+
+    res.json({ success: true, data: { job: { id: job.id, title: job.title, employer: job.employer, icon: job.icon }, month, ...slip, taxRecovered } });
 }));
 
 export default router;

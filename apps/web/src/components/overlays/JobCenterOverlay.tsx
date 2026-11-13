@@ -7,8 +7,10 @@
 import CareerPanel from '../career/CareerPanel';
 
 export default function JobCenterOverlay({ onClose: _onClose }: { onClose: () => void }) {
+    // No card of its own: it sits straight on the panel surface. -m-4 cancels
+    // CareerPanel's own p-4 so it lines up with the panel's padding.
     return (
-        <div className="rounded-2xl bg-slate-950 border border-slate-800 max-w-xl mx-auto overflow-hidden">
+        <div className="-m-4">
             <CareerPanel />
         </div>
     );

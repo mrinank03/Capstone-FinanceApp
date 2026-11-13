@@ -45,8 +45,11 @@ import {
     OFFLINE_SLOWDOWN,
     ONLINE_THRESHOLD_MS,
     MAX_OFFLINE_DAYS,
+    calendarMonthKey,
     PRICE_HISTORY_LIMIT,
     monthlyFixedExpenses,
+    taxYearOf,
+    taxYearLabel,
 } from '@fincraft/shared';
 import {
     createRNG,
@@ -54,8 +57,7 @@ import {
     calculateMonthlyInterest,
     generateEvents,
     splitPayment,
-    monthlyTaxDeduction,
-    taxableRentalIncome,
+    computeTaxReturn,
 } from '@fincraft/simulation';
 
 // parseFloat rather than parseInt: a month is the configured unit and someone
@@ -232,7 +234,131 @@ async function prunePriceHistory(assetIds: string[]): Promise<void> {
 // ONE IN-GAME DAY FOR ONE PLAYER
 // ===========================================
 
+// ===========================================
+// INCOME TAX RETURN
+// ===========================================
+
+/**
+ * File the year's income tax return when the financial year turns.
+ *
+ * The financial year runs 1 April - 31 March. On the first day processed in a
+ * new year, the previous year's totals (salary and its TDS, interest, gig pay,
+ * rent, capital gains) are run through computeTaxReturn and the result is
+ * stored as a TaxReturn dated 31 March. A balance due is taken from cash, then
+ * savings, and anything still unpaid becomes taxDue, collected from the next
+ * salary. A refund is credited to cash. taxNoticeId makes the phone show it.
+ *
+ * The year's totals are reset by subtracting exactly what was read, so income
+ * the API credits in between is kept for the new year rather than lost.
+ */
+async function fileTaxReturnIfDue(userId: string, simTime: Date): Promise<void> {
+    const state = await prisma.gameState.findUnique({ where: { userId } });
+    if (!state) return;
+    const year = taxYearOf(simTime);
+    if (state.taxYear === year) return;
+    if (state.taxYear === -1) {
+        // First day under the tax rules: start the year, nothing to file.
+        await prisma.gameState.update({ where: { userId }, data: { taxYear: year } });
+        return;
+    }
+
+    const fyYear = state.taxYear;
+    const result = computeTaxReturn({
+        salary: state.fySalary,
+        savingsInterest: state.fySavingsInterest,
+        fdInterest: state.fyFdInterest,
+        gigIncome: state.fyGigIncome,
+        rentIncome: state.fyRentIncome,
+        stcg: state.fyStcg,
+        ltcg: state.fyLtcg,
+        tdsPaid: state.fyTds,
+    });
+
+    let paidFromCash = 0;
+    let paidFromSavings = 0;
+    let outstanding = 0;
+    let refund = 0;
+    if (result.balance > 0) {
+        paidFromCash = Math.min(Math.max(0, state.cash), result.balance);
+        paidFromSavings = Math.min(Math.max(0, state.savings), result.balance - paidFromCash);
+        outstanding = result.balance - paidFromCash - paidFromSavings;
+    } else if (result.balance < 0) {
+        refund = -result.balance;
+    }
+    const status = result.balance > 0 ? (outstanding > 0 ? 'outstanding' : 'paid') : result.balance < 0 ? 'refunded' : 'nil';
+    const label = taxYearLabel(fyYear);
+    const filedAt = new Date(Date.UTC(fyYear + 1, 2, 31, simTime.getUTCHours(), simTime.getUTCMinutes()));
+    const ackNo = `ITR-${fyYear}-${userId.slice(-6).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    let taxReturn;
+    try {
+        taxReturn = await prisma.taxReturn.create({
+            data: {
+                userId,
+                taxYear: fyYear,
+                label,
+                ackNo,
+                filedAt,
+                totalIncome: result.income.total,
+                incomeTax: result.incomeTax.totalTax,
+                stcgTax: result.capitalGains.stcgTax,
+                ltcgTax: result.capitalGains.ltcgTax,
+                totalTax: result.totalTax,
+                tdsPaid: result.tdsPaid,
+                balance: result.balance,
+                paidFromCash,
+                paidFromSavings,
+                outstanding,
+                status,
+                details: { ...result, gains: state.fyGains ?? [] } as any,
+            },
+        });
+    } catch {
+        // Already filed for this year (unique userId + taxYear): just move on.
+        await prisma.gameState.update({ where: { userId }, data: { taxYear: year } });
+        return;
+    }
+
+    const cashChange = refund - paidFromCash;
+    await prisma.gameState.update({
+        where: { userId },
+        data: {
+            taxYear: year,
+            cash: cashChange !== 0 ? { increment: cashChange } : undefined,
+            savings: paidFromSavings > 0 ? { decrement: paidFromSavings } : undefined,
+            taxDue: outstanding > 0 ? { increment: outstanding } : undefined,
+            taxNoticeId: taxReturn.id,
+            fySalary: { decrement: state.fySalary },
+            fyTds: { decrement: state.fyTds },
+            fySavingsInterest: { decrement: state.fySavingsInterest },
+            fyFdInterest: { decrement: state.fyFdInterest },
+            fyGigIncome: { decrement: state.fyGigIncome },
+            fyRentIncome: { decrement: state.fyRentIncome },
+            fyStcg: { decrement: state.fyStcg },
+            fyLtcg: { decrement: state.fyLtcg },
+            fyGains: [],
+            taxPaidThisYear: 0,
+            capitalGainsYTD: 0,
+            rentalIncomeYTD: 0,
+        },
+    });
+
+    if (paidFromCash > 0 || refund > 0) {
+        await prisma.transaction.create({
+            data: {
+                userId,
+                type: refund > 0 ? 'refund' : 'tax',
+                amount: refund > 0 ? refund : -paidFromCash,
+                balanceAfter: state.cash + cashChange,
+                description: refund > 0 ? `Income tax refund — ${label}` : `Income tax return — ${label}`,
+                timestamp: filedAt,
+            },
+        });
+    }
+}
+
 async function processDay(userId: string, simTime: Date): Promise<void> {
+    await fileTaxReturnIfDue(userId, simTime);
     const user = await prisma.user.findUnique({
         where: { id: userId },
         include: { gameState: true },
@@ -240,7 +366,7 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     if (!user?.gameState) return;
 
     const state = user.gameState;
-    const isMonthStart = simTime.getDate() === 1;
+    const isMonthStart = simTime.getUTCDate() === 1;
     const entries: LedgerEntry[] = [];
 
     const [properties, loans, sips] = await Promise.all([
@@ -251,25 +377,14 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
 
     const ownsHome = properties.some((p) => p.isPrimary);
     const rentedProperties = properties.filter((p) => p.isRented);
-    const annualRent = rentedProperties.reduce((sum, p) => sum + p.monthlyRent, 0) * 12;
 
-    // ---- Tax and fixed expenses ----
+    // ---- Fixed expenses ----
     //
-    // Salary is NOT paid here. The player collects it once a month by working a
-    // shift at the Job Centre (POST /api/jobs/:id/start with purpose 'salary'),
-    // and income tax on it comes off that payslip.
-    //
-    // What is left daily is the tax on rental income only: the extra tax the
-    // rent adds on top of the salary (salary + rent taxed together, minus salary
-    // taxed alone). Together with the payslip that is still the whole year's tax.
-    // Fixed expenses still leave daily at a thirtieth of the monthly figure.
-    const salaryAnnual = state.monthlyIncome * 12;
-    const rentTaxMonthly =
-        monthlyTaxDeduction(salaryAnnual + taxableRentalIncome(annualRent)) - monthlyTaxDeduction(salaryAnnual);
-    const dailyTax = Math.round(rentTaxMonthly / 30);
-    if (dailyTax > 0) {
-        entries.push({ type: 'tax', amount: -dailyTax, description: 'Income tax on rent' });
-    }
+    // Salary is NOT paid here: the player collects it at the Job Centre, with
+    // income tax taken off the payslip. Rent, interest and gig pay are credited
+    // in full and taxed in the yearly return (fileTaxReturnIfDue), so there is
+    // no daily tax any more.
+    // Fixed expenses leave daily at a thirtieth of the monthly figure.
 
     const monthlyExpenses = monthlyFixedExpenses(ownsHome);
     const dailyExpenses = Math.round(monthlyExpenses / 30);
@@ -323,39 +438,6 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
             cardInterest = Math.round((state.creditCardBalance * CREDIT_CARD_APR) / 12);
         }
 
-        // Fixed-deposit interest and maturity.
-        const fds = await prisma.investment.findMany({
-            where: { userId, asset: { category: 'fd' }, principal: { gt: 0 }, isMatured: false },
-            include: { asset: true },
-        });
-
-        for (const fd of fds) {
-            if (!fd.principal || !fd.asset.apy) continue;
-            const interest = calculateMonthlyInterest(fd.principal, fd.asset.apy);
-
-            // Interest compounds inside the deposit rather than paying out, so the
-            // maturity figure quoted when it was opened is the figure delivered.
-            await prisma.investment.update({
-                where: { id: fd.id },
-                data: { principal: fd.principal + interest },
-            });
-
-            if (fd.maturityDate && simTime >= fd.maturityDate) {
-                const payout = fd.principal + interest;
-                await prisma.investment.update({
-                    where: { id: fd.id },
-                    data: { isMatured: true, principal: 0 },
-                });
-                entries.push({
-                    type: 'fd_maturity',
-                    amount: payout,
-                    description: `${fd.asset.name} matured`,
-                    assetId: fd.assetId,
-                    investmentId: fd.id,
-                });
-            }
-        }
-
         // Property appreciation.
         for (const property of properties) {
             const listing = PROPERTY_BY_ID[property.listingId];
@@ -374,7 +456,7 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     }
 
     // ---- SIP instalments ----
-    if (simTime.getDate() === SIP_DEBIT_DAY && sips.length > 0) {
+    if (simTime.getUTCDate() === SIP_DEBIT_DAY && sips.length > 0) {
         for (const plan of sips) {
             const asset = await prisma.asset.findUnique({ where: { id: plan.assetId } });
             if (!asset || asset.currentPrice <= 0) continue;
@@ -414,6 +496,42 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
             description: event.description,
             eventId: definition.id,
         });
+    }
+
+    // ---- Fixed deposits ----
+    //
+    // Interest compounds into the deposit on the 1st, once for each month served
+    // and never past the term, so the figure quoted at opening is what is paid.
+    // Maturity is checked daily: a deposit opened on 15 Jan for six months pays
+    // out on 15 Jul, the date the Bank showed, not on the next 1st.
+    const fds = await prisma.investment.findMany({
+        where: { userId, asset: { category: 'fd' }, principal: { gt: 0 }, isMatured: false },
+        include: { asset: true },
+    });
+    for (const fd of fds) {
+        if (!fd.principal) continue;
+        let value = fd.principal;
+        const monthsIn = calendarMonthKey(simTime) - calendarMonthKey(fd.startDate ?? fd.createdAt);
+        if (isMonthStart && fd.asset.apy && monthsIn >= 1 && monthsIn <= (fd.termMonths ?? 0)) {
+            value += calculateMonthlyInterest(value, fd.asset.apy);
+        }
+        if (fd.maturityDate && simTime >= fd.maturityDate) {
+            await prisma.investment.update({ where: { id: fd.id }, data: { isMatured: true, principal: 0 } });
+            // The interest is income for the year's tax return.
+            const deposited = fd.avgPrice > 0 ? fd.avgPrice : value;
+            if (value > deposited) {
+                await prisma.gameState.update({ where: { userId }, data: { fyFdInterest: { increment: value - deposited } } });
+            }
+            entries.push({
+                type: 'fd_maturity',
+                amount: value,
+                description: `${fd.asset.name} matured`,
+                assetId: fd.assetId,
+                investmentId: fd.id,
+            });
+        } else if (value !== fd.principal) {
+            await prisma.investment.update({ where: { id: fd.id }, data: { principal: value } });
+        }
     }
 
     // ---- Write everything ----
@@ -461,7 +579,7 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     }
 
     // SIPs: convert each debited instalment into units.
-    if (simTime.getDate() === SIP_DEBIT_DAY) {
+    if (simTime.getUTCDate() === SIP_DEBIT_DAY) {
         for (const plan of sips) {
             const asset = await prisma.asset.findUnique({ where: { id: plan.assetId } });
             if (!asset || asset.currentPrice <= 0) continue;
@@ -522,7 +640,9 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
             savingsInterestCarry,
             creditCardBalance: cardInterest > 0 ? { increment: cardInterest } : undefined,
             creditCardInterest: cardInterest > 0 ? { increment: cardInterest } : undefined,
-            taxPaidThisYear: { increment: dailyTax },
+            // Income for the year's tax return.
+            fySavingsInterest: savingsInterest > 0 ? { increment: savingsInterest } : undefined,
+            fyRentIncome: rentReceived > 0 ? { increment: rentReceived } : undefined,
             rentalIncomeYTD: rentReceived > 0 ? { increment: rentReceived } : undefined,
             monthlyExpenses,
             simTime,
@@ -531,10 +651,11 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
         },
     });
 
-    // A job switched to last month starts today if the month has turned. The
-    // condition on the pending id keeps a switch made since `state` was read.
+    // A job switched to last month starts today if the calendar month has
+    // turned. The condition on the pending id keeps a switch made since `state`
+    // was read.
     const pendingJob = state.pendingCareerJobId ? CAREER_BY_ID[state.pendingCareerJobId] : undefined;
-    if (pendingJob && state.pendingCareerMonth !== null && Math.floor((state.simDay + 1) / DAYS_PER_MONTH) >= state.pendingCareerMonth) {
+    if (pendingJob && state.pendingCareerMonth !== null && calendarMonthKey(simTime) >= state.pendingCareerMonth) {
         await prisma.gameState.updateMany({
             where: { userId, pendingCareerJobId: pendingJob.id },
             data: { careerJobId: pendingJob.id, monthlyIncome: pendingJob.salary, pendingCareerJobId: null, pendingCareerMonth: null },
@@ -615,7 +736,7 @@ async function advanceUser(userId: string): Promise<void> {
         const current = await prisma.gameState.findUnique({ where: { userId }, select: { simTime: true } });
         if (!current) return;
         const next = new Date(current.simTime);
-        next.setDate(next.getDate() + 1);
+        next.setUTCDate(next.getUTCDate() + 1);
         await processDay(userId, next);
     }
 }

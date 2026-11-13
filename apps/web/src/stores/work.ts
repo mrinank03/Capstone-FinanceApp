@@ -17,7 +17,8 @@ export type WorkPhase = 'idle' | 'fadeOut' | 'dark' | 'fadeIn' | 'credited';
 
 export interface WorkResult {
     job: { id: string; title: string; employer: string; icon: string };
-    month: number;
+    /** The in-game calendar month paid for, e.g. "July". */
+    month: string;
     gross: number;
     tax: number;
     net: number;

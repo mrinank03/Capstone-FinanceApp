@@ -267,6 +267,8 @@ async function settle(userId: string, run: { id: string; seed: string; startedAt
         where: { userId },
         data: {
             xp: { increment: abandoned ? 0 : XP_BY_TIER[pay.tier] ?? 0 },
+            // Gig pay is taxed as income in the 31 March return.
+            ...(grossTotal - penaltyCharged > 0 ? { fyGigIncome: { increment: grossTotal - penaltyCharged } } : {}),
             ...(pay.tax > 0 ? { taxPaidThisYear: { increment: pay.tax } } : {}),
         },
     });

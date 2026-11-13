@@ -40,15 +40,16 @@ interface CareerData {
     currentJobId: string;
     /** Job switched to, starting next month. */
     nextJobId: string | null;
-    month: number;
+    /** This in-game calendar month, e.g. "July"; Work pays once per calendar month. */
+    month: string;
+    nextMonth: string;
     paid: boolean;
+    /** Days left in the calendar month, counting today. */
     daysLeft: number;
     payslip: Payslip;
     financeLevel: number;
     jobs: CareerJobView[];
 }
-
-type SortKey = 'level' | 'pay' | 'hourly';
 
 /** Take-home per hour worked, using 52 weeks / 12 months. */
 const perHour = (j: CareerJobView) => j.payslip.net / (j.hoursPerWeek * (52 / 12));
@@ -61,7 +62,6 @@ function errorText(e: any) {
 export default function CareerPanel() {
     const [data, setData] = useState<CareerData | null>(null);
     const [view, setView] = useState<'home' | 'listings'>('home');
-    const [sort, setSort] = useState<SortKey>('level');
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const working = useWorkStore((s) => s.phase !== 'idle');
@@ -78,12 +78,11 @@ export default function CareerPanel() {
     const sorted = useMemo(() => {
         if (!data) return [];
         const jobs = [...data.jobs];
-        if (sort === 'pay') jobs.sort((a, b) => b.payslip.net - a.payslip.net);
-        else if (sort === 'hourly') jobs.sort((a, b) => perHour(b) - perHour(a));
-        else jobs.sort((a, b) => a.level - b.level || b.salary - a.salary);
-        // Open jobs first, so the ones you can take are on top.
+        // Lowest salary first, so pay climbs as you scroll down; on a tie the
+        // lower-level job comes first. Open jobs stay above locked ones.
+        jobs.sort((a, b) => a.salary - b.salary || a.level - b.level);
         return jobs.sort((a, b) => Number(b.open) - Number(a.open));
-    }, [data, sort]);
+    }, [data]);
 
     const take = async (job: CareerJobView) => {
         setBusy(job.id);
@@ -110,23 +109,13 @@ export default function CareerPanel() {
                 <button onClick={() => setView('home')} className="flex items-center gap-1 text-xs text-slate-400 hover:text-white cursor-pointer">
                     <ChevronLeft className="w-3.5 h-3.5" /> Job Centre
                 </button>
-                <div className="flex items-center justify-between gap-2">
-                    <p className="font-display font-extrabold text-white text-lg">Job listings</p>
-                    <div className="flex gap-1 text-[11px]">
-                        {([['level', 'Level'], ['pay', 'Take-home'], ['hourly', 'Per hour']] as [SortKey, string][]).map(([k, label]) => (
-                            <button key={k} onClick={() => setSort(k)}
-                                className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${sort === k ? 'bg-amber-400 text-slate-900' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                <p className="font-display font-extrabold text-white text-lg">Job listings</p>
                 <p className="text-[11px] text-slate-400">
                     Two new jobs open at every level, and the old ones stay. A new job starts next month — this month is still paid by your current job.
                 </p>
                 {error && <p className="text-[12px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">{error}</p>}
 
-                <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
+                <div className="space-y-2">
                     {sorted.map((j) => {
                         const isCurrent = j.id === data.currentJobId;
                         const isNext = j.id === data.nextJobId;
@@ -142,7 +131,7 @@ export default function CareerPanel() {
                                             <p className="text-white text-sm font-bold">{j.title}</p>
                                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">L{j.level}</span>
                                             {isCurrent && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400 text-slate-900">CURRENT</span>}
-                                            {isNext && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-400 text-slate-900">STARTS MONTH {data.month + 1}</span>}
+                                            {isNext && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-400 text-slate-900">STARTS {data.nextMonth.toUpperCase()}</span>}
                                         </div>
                                         <p className="text-[11px] text-slate-400">{j.employer} · {j.blurb}</p>
                                         <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
@@ -214,7 +203,7 @@ export default function CareerPanel() {
             </div>
             {nextJob && (
                 <p className="-mt-2 text-[11px] text-sky-300 text-center">
-                    Starting month {data.month + 1}: {nextJob.icon} {nextJob.title} · {formatCoins(nextJob.payslip.net)}/mo take-home
+                    Starting {data.nextMonth}: {nextJob.icon} {nextJob.title} · {formatCoins(nextJob.payslip.net)}/mo take-home
                 </p>
             )}
 
@@ -233,7 +222,7 @@ export default function CareerPanel() {
                     <p className="font-display font-black text-white text-xl">Work</p>
                     <p className={`text-[11px] leading-snug ${data.paid ? 'text-slate-400' : 'text-amber-200'}`}>
                         {data.paid
-                            ? `Done for month ${data.month}. Back in ${data.daysLeft} day${data.daysLeft === 1 ? '' : 's'}.`
+                            ? `Done for ${data.month}. Back on 1 ${data.nextMonth}.`
                             : `Collect ${formatCoins(data.payslip.net)} · ${data.daysLeft} day${data.daysLeft === 1 ? '' : 's'} left`}
                     </p>
                 </button>

@@ -36,6 +36,8 @@ import { useProfileStore } from '../../stores/profile';
 import { tutorialWorld } from '../../game3d/tutorialWorld';
 import { cameraModeState } from '../../game3d/cameraMode';
 import BeaconArrow, { BEACON_COLOR } from '../hud/BeaconArrow';
+import NarratorAvatar from '../narrator/NarratorAvatar';
+import SpeechScene, { SpeechPips } from '../narrator/SpeechScene';
 
 const SPOT_PAD = 8;
 const TYPE_SPEED = 55; // characters per second
@@ -47,7 +49,8 @@ const INTRO_FLY_MS = 6500;
 const SPEAKERS = {
     fin: { name: 'Fin', role: 'Your financial mentor', fallback: '🦉', color: '#10b981' },
     benny: { name: 'Benny', role: 'Your banker', fallback: '🏦', color: '#3b82f6' },
-    milo: { name: 'Milo', role: 'Your investing guide', fallback: '🦊', color: '#f59e0b' },
+    milo: { name: 'Milo', role: 'Your investing guide', fallback: '📈', color: '#f59e0b' },
+    rex: { name: 'Rex', role: 'Your estate agent', fallback: '🏠', color: '#a855f7' },
 };
 
 /** The script that is running: the first-run tutorial, or a level's guide. */
@@ -130,55 +133,33 @@ function DialogueCard({
     const isLast = lineIndex === step.lines.length - 1;
     const label = !isLast ? 'Next' : step.done ? "Let's go" : 'Got it';
 
+    // When the spotlight target sits low on screen the scene moves to the top
+    // and shrinks, so the character never stands on what is to be clicked.
     return (
-        <div
-            className={`absolute left-1/2 -translate-x-1/2 w-[min(40rem,calc(100vw-2rem))] pointer-events-auto animate-fadeIn ${
-                placement === 'top' ? 'top-6' : 'bottom-8'
-            }`}
+        <SpeechScene
+            speakerId={line.speaker}
+            name={speaker.name}
+            role={speaker.role}
+            color={color}
+            fallback={avatar}
+            placement={placement}
+            onClick={() => (typing ? reveal() : onContinue())}
+            footer={
+                <>
+                    <SpeechPips count={step.lines.length} index={lineIndex} color={color} />
+                    <span className="ml-auto text-[11px] text-slate-500 hidden sm:inline">Click or press Space</span>
+                    <span
+                        className={`px-4 py-1.5 rounded-xl text-sm font-bold text-white shadow transition-opacity ${typing ? 'opacity-40' : 'opacity-100'}`}
+                        style={{ background: color }}
+                    >
+                        {label} ›
+                    </span>
+                </>
+            }
         >
-            <div
-                role="button"
-                tabIndex={-1}
-                onClick={() => (typing ? reveal() : onContinue())}
-                className="relative flex items-stretch gap-4 rounded-3xl bg-slate-900/95 backdrop-blur-md border-2 shadow-2xl p-4 cursor-pointer select-none"
-                style={{ borderColor: color }}
-            >
-                <div
-                    className="shrink-0 w-20 h-20 rounded-2xl flex items-center justify-center text-5xl shadow-lg"
-                    style={{ background: `linear-gradient(160deg, ${color}55, ${color}22)` }}
-                >
-                    {avatar}
-                </div>
-                <div className="min-w-0 flex-1 flex flex-col">
-                    <p className="font-display font-extrabold text-white leading-tight">
-                        {speaker.name}
-                        <span className="ml-2 text-xs font-semibold text-slate-400">{speaker.role}</span>
-                    </p>
-                    <p className="mt-1.5 text-[15px] text-slate-100 leading-relaxed min-h-[3.2em]">
-                        {line.text.slice(0, shown)}
-                        {typing && <span className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-slate-300 animate-pulse" />}
-                    </p>
-                    <div className="mt-2 flex items-center gap-3">
-                        <div className="flex gap-1">
-                            {step.lines.map((_, i) => (
-                                <span
-                                    key={i}
-                                    className={`h-1.5 rounded-full transition-all ${i === lineIndex ? 'w-5' : 'w-1.5 bg-slate-600'}`}
-                                    style={i === lineIndex ? { background: color } : undefined}
-                                />
-                            ))}
-                        </div>
-                        <span className="ml-auto text-[11px] text-slate-500">Click or press Space</span>
-                        <span
-                            className={`px-4 py-1.5 rounded-xl text-sm font-bold text-white transition-opacity ${typing ? 'opacity-40' : 'opacity-100'}`}
-                            style={{ background: color }}
-                        >
-                            {label} ›
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
+            {line.text.slice(0, shown)}
+            {typing && <span className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-slate-500 animate-pulse" />}
+        </SpeechScene>
     );
 }
 
@@ -299,6 +280,8 @@ export default function Tutorial() {
     const activeOverlay = useOverlayStore((s) => s.activeOverlay);
     const jobRunning = useActiveJobStore((s) => Boolean(s.job));
     const phoneOpen = usePhoneStore((s) => s.open);
+    const narrating = useNarratorStore((s) => s.active !== null || s.queue.length > 0);
+    const narratorSpeaking = useNarratorStore((s) => s.active !== null);
     // Guides already started (or skipped) this session, so a slow server write
     // cannot start the same one twice.
     const guidesStarted = useRef<Set<number>>(new Set());
@@ -331,11 +314,13 @@ export default function Tutorial() {
         const level = progression.financeLevel;
         if (!guideFor(level) || guidesStarted.current.has(level)) return;
         if (progression.seenDialogues.includes(`guide_l${level}`)) return;
-        // Wait for the level-up banner, any open panel, the phone and any job.
-        if (pendingLevelUp || activeOverlay || phoneOpen || jobRunning) return;
+        // Wait for the level-up banner, any open panel, the phone, any job, and
+        // whatever a narrator is still saying (the level's intro arrives with
+        // the banner) — the guide's own questions queue behind unread lines.
+        if (pendingLevelUp || activeOverlay || phoneOpen || jobRunning || narrating) return;
         guidesStarted.current.add(level);
         useTutorialStore.getState().start(0, false, level);
-    }, [active, gameState?.tutorialDone, progression, pendingLevelUp, activeOverlay, phoneOpen, jobRunning]);
+    }, [active, gameState?.tutorialDone, progression, pendingLevelUp, activeOverlay, phoneOpen, jobRunning, narrating]);
 
     // ---- Entering a step ----
     useEffect(() => {
@@ -343,6 +328,10 @@ export default function Tutorial() {
         stepStarted.current = performance.now();
         ctx.current = {};
         missingSince.current = null;
+        // Drop the last step's spotlight and prompt now, not on the next frame,
+        // or a step without them flashes the previous ring and text once.
+        setRect(null);
+        setPrompt('');
         cameraModeState.mode = 'fixed';
         cameraModeState.cursor = false;
         // Let go of any key held across the step change, or the player keeps
@@ -522,7 +511,7 @@ export default function Tutorial() {
     const inAction = phase === 'action' || step.lines.length === 0;
     const worldAction = inAction && !!step.world;
     const spotFrom = step.spotlightFromLine ?? 0;
-    const showSpot = !!rect && (inAction || (!!step.spotlight && line >= spotFrom));
+    const showSpot = !!rect && !!step.spotlight && (inAction || line >= spotFrom);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
@@ -563,10 +552,12 @@ export default function Tutorial() {
                     )}
                 </>
             ) : worldAction ? null : (
-                // No target: everything is blocked. Lightly dimmed while someone talks.
+                // No target: everything is blocked. Lightly dimmed while someone
+                // talks — the tutorial's own lines or a narrator's (which draws
+                // above this layer, so it stays clickable).
                 <div
                     className={`absolute inset-0 pointer-events-auto transition-colors duration-500 ${
-                        inLines && step.widget !== 'intro' ? 'bg-slate-950/35' : 'bg-transparent'
+                        (inLines && step.widget !== 'intro') || narratorSpeaking ? 'bg-slate-950/35' : 'bg-transparent'
                     }`}
                 />
             )}
@@ -583,7 +574,7 @@ export default function Tutorial() {
             {inAction && step.done && prompt && (
                 <div className="absolute left-1/2 -translate-x-1/2 top-24 animate-fadeIn">
                     <div className="flex items-center gap-2 rounded-2xl bg-slate-900/95 border-2 border-amber-400/80 shadow-2xl px-5 py-3">
-                        <span className="text-2xl">🦉</span>
+                        <NarratorAvatar id="fin" fallback="🦉" className="w-9 h-9 rounded-full bg-emerald-500/25 text-2xl leading-9 text-center" />
                         <span className="font-display font-bold text-white">{prompt}</span>
                     </div>
                 </div>

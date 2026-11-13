@@ -116,7 +116,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the Café to start. Each customer buys one thing and pays with a note. Tap coins and notes to build their change, then hand it over. Change = what they paid − the price.',
         lesson: 'Every shift you work is gross pay. A slice goes to tax before it reaches you — the number you can actually spend is the net.',
         timeLimit: 0,
-        basePay: 1500,
+        basePay: 10500,
         speedBonus: false,
         location: { buildingId: 'cafe', name: 'the Café' },
     },
@@ -132,7 +132,7 @@ export const JOBS: JobDef[] = [
         brief: 'Collect the dog from its owner, walk it the full distance on foot (dogs walk slower than you), then drop it off at the meeting point. Longer walks pay more, and finishing in time earns an on-time bonus.',
         lesson: 'Some jobs pay by the task, some by the distance or the hour. Knowing how you are paid tells you how to earn more.',
         timeLimit: 0,
-        basePay: 1800,
+        basePay: 12600,
         speedBonus: false,
         inWorld: true,
     },
@@ -150,7 +150,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the Depot to collect your parcels — the clock starts there. All three addresses then appear on your screen: deliver them in any order you like. The shorter your route, the more you are paid, and a fast run earns a tip. Walk or drive.',
         lesson: 'Working smarter beats working longer. The same three parcels pay more when you plan the route first.',
         timeLimit: 0,
-        basePay: 2500,
+        basePay: 17500,
         speedBonus: true,
         location: { buildingId: 'depot', name: 'the Depot' },
         inWorld: true,
@@ -167,7 +167,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the School to start the session. Five students, five money-maths questions — pick the right answer for each before the bell. Quick, correct answers earn a tip.',
         lesson: 'Skills are income. The more you know, the more people will pay you for an hour of your time.',
         timeLimit: 60,
-        basePay: 2500,
+        basePay: 17500,
         speedBonus: true,
         location: { buildingId: 'school', name: 'the School' },
     },
@@ -185,7 +185,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the Depot and pick a contract for 4 parcels: Relaxed (long clock, lower pay), Standard, or Rush (tight clock, top pay). The clock starts when you sign. Late means only the plain delivery rate, and quitting after signing costs a penalty.',
         lesson: 'Committing for longer or harder earns a better rate — like a fixed deposit. Break the deal and you pay for it.',
         timeLimit: 0,
-        basePay: 5600,
+        basePay: 39200,
         speedBonus: false,
         location: { buildingId: 'depot', name: 'the Depot' },
         inWorld: true,
@@ -203,7 +203,7 @@ export const JOBS: JobDef[] = [
         brief: 'Book three gigs on the phone, then work them around the city. Flexible gigs pay as you go. A week contract pays a 30% bonus if you finish all three, but breaking it costs a penalty. Check the forecast: busy weeks bring last-minute offers.',
         lesson: 'Locking money (or time) in earns more, and breaking the lock costs. That is how a fixed deposit works.',
         timeLimit: 0,
-        basePay: 6000,
+        basePay: 42000,
         speedBonus: false,
         inWorld: true,
         stepped: true,
@@ -222,7 +222,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the Bike Workshop. Take a loan for a tool kit (basic or pro, 2 or 4 months), then run four months of repairs. Each month the EMI leaves your takings. Miss one and a late fee is added.',
         lesson: 'A loan only pays off if what it earns beats what it costs. A shorter tenure costs less interest but squeezes every month.',
         timeLimit: 0,
-        basePay: 6500,
+        basePay: 45500,
         speedBonus: false,
         location: { buildingId: 'workshop', name: 'the Bike Workshop' },
         stepped: true,
@@ -241,7 +241,7 @@ export const JOBS: JobDef[] = [
         brief: 'Visit three tenants around the city to collect this month’s rent: one pays short, one flat is empty, one needs a repair. Then work out the owner’s statement, including the tax a year of this rent adds.',
         lesson: 'Rent is not profit. Empty months, repairs and fees come off first, and tax is charged on what is left, at the owner’s top rate.',
         timeLimit: 0,
-        basePay: 6000,
+        basePay: 42000,
         speedBonus: false,
         inWorld: true,
     },
@@ -257,7 +257,7 @@ export const JOBS: JobDef[] = [
         brief: 'Go to three events in the city and press the shutter when the subject is centred. Deliver only sharp shots. Then decide on an extra booking that tips you into a higher tax slab, with the camera rental as a deductible expense.',
         lesson: 'A higher slab only taxes the money above the line. Extra income is still worth it, and expenses come off before tax.',
         timeLimit: 0,
-        basePay: 6000,
+        basePay: 42000,
         speedBonus: false,
         inWorld: true,
         stepped: true,
@@ -276,7 +276,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the Sunday Market. Each morning, read the headlines and buy crates. Each evening the prices are revealed: sell or hold. Good news makes a rise likely, not certain. Profit on each sale is taxed at 15%.',
         lesson: 'News shifts the odds, not the result. Spreading your money means one bad call cannot sink the day.',
         timeLimit: 0,
-        basePay: 8000,
+        basePay: 56000,
         speedBonus: false,
         location: { buildingId: 'market', name: 'the Sunday Market' },
         stepped: true,
@@ -295,7 +295,7 @@ export const JOBS: JobDef[] = [
         brief: 'Walk to the Café. For six months the bean price moves and you cannot see next month. Each month: spend a fixed amount (SIP), buy just what you need, wait for a dip, or stock up (the store room holds 25 kg). Run out and you buy at a 50% mark-up. Money left in the bean fund earns interest each month.',
         lesson: 'Buying steadily beats trying to time the dip. A fixed amount each month buys more when prices are low, so your average cost per kilo lands at or below the average price.',
         timeLimit: 0,
-        basePay: 5000,
+        basePay: 35000,
         speedBonus: false,
         location: { buildingId: 'cafe', name: 'the Café' },
         stepped: true,
@@ -314,7 +314,7 @@ export const JOBS: JobDef[] = [
         brief: 'Split 12 listing slots across four product lines. Each slot costs a fee and each sale earns its margin. A shock will hit one line in week one. Then rebalance for week two.',
         lesson: 'Spreading across lines means one shock costs a slice, not the store. When news changes, rebalance.',
         timeLimit: 0,
-        basePay: 9000,
+        basePay: 63000,
         speedBonus: false,
         stepped: true,
     },
@@ -342,8 +342,8 @@ export function nextJobUnlockLevel(financeLevel: number): number | null {
 
 /** Shifts the player can work per in-game month, across all jobs. */
 export const JOB_SHIFTS_PER_MONTH = 5;
-/** Flat withholding on job pay — the payslip shows gross, tax and net. */
-export const JOB_TAX_RATE = 0.1;
+/** Gig pay is credited in full; it is taxed as income in the 31 March tax return. */
+export const JOB_TAX_RATE = 0;
 /** Grace period on timed jobs before a submission counts as late. */
 export const JOB_TIME_GRACE_SEC = 3;
 /** An unfinished shift expires after this long and can no longer be submitted. */
@@ -537,11 +537,11 @@ function genDelivery(rng: Rng, express: boolean): GeneratedRound {
 }
 
 /** Express contract pay, in coins. */
-export const EXPRESS_PAY = { relaxed: 3000, standard: 4200, rush: 5600 } as const;
+export const EXPRESS_PAY = { relaxed: 21000, standard: 29400, rush: 39200 } as const;
 /** Paid instead of the contract rate when an Express run is late. */
-export const EXPRESS_LATE_PAY = 2500;
+export const EXPRESS_LATE_PAY = 17500;
 /** Charged for quitting an Express run after signing a contract. */
-export const EXPRESS_BREAK_PENALTY = 600;
+export const EXPRESS_BREAK_PENALTY = 4200;
 
 type ExpressContract = { id: string; label: string; allowance: number; pay: number };
 

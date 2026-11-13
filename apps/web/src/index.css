@@ -2,6 +2,422 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Themeable colours (see tailwind.config.js). :root holds Tailwind's stock
+ * values, so the app looks exactly as it did; .overlay-theme reskins only the
+ * subtree it is put on.
+ */
+:root {
+  --c-white: 255 255 255;
+
+  --c-slate-50: 248 250 252;
+  --c-slate-100: 241 245 249;
+  --c-slate-200: 226 232 240;
+  --c-slate-300: 203 213 225;
+  --c-slate-400: 148 163 184;
+  --c-slate-500: 100 116 139;
+  --c-slate-600: 71 85 105;
+  --c-slate-700: 51 65 85;
+  --c-slate-800: 30 41 59;
+  --c-slate-900: 15 23 42;
+  --c-slate-950: 2 6 23;
+
+  --c-blue-50: 239 246 255;
+  --c-blue-100: 219 234 254;
+  --c-blue-200: 191 219 254;
+  --c-blue-300: 147 197 253;
+  --c-blue-400: 96 165 250;
+  --c-blue-500: 59 130 246;
+  --c-blue-600: 37 99 235;
+  --c-blue-700: 29 78 216;
+  --c-blue-800: 30 64 175;
+  --c-blue-900: 30 58 138;
+  --c-blue-950: 23 37 84;
+
+  --c-sky-50: 240 249 255;
+  --c-sky-100: 224 242 254;
+  --c-sky-200: 186 230 253;
+  --c-sky-300: 125 211 252;
+  --c-sky-400: 56 189 248;
+  --c-sky-500: 14 165 233;
+  --c-sky-600: 2 132 199;
+  --c-sky-700: 3 105 161;
+  --c-sky-800: 7 89 133;
+  --c-sky-900: 12 74 110;
+  --c-sky-950: 8 47 73;
+
+  --c-primary-50: 240 249 255;
+  --c-primary-100: 224 242 254;
+  --c-primary-200: 186 230 253;
+  --c-primary-300: 125 211 252;
+  --c-primary-400: 56 189 248;
+  --c-primary-500: 14 165 233;
+  --c-primary-600: 2 132 199;
+  --c-primary-700: 3 105 161;
+  --c-primary-800: 7 89 133;
+  --c-primary-900: 12 74 110;
+  --c-primary-950: 8 47 73;
+
+  --c-emerald-50: 236 253 245;
+  --c-emerald-100: 209 250 229;
+  --c-emerald-200: 167 243 208;
+  --c-emerald-300: 110 231 183;
+  --c-emerald-400: 52 211 153;
+  --c-emerald-500: 16 185 129;
+  --c-emerald-600: 5 150 105;
+  --c-emerald-700: 4 120 87;
+  --c-emerald-800: 6 95 70;
+  --c-emerald-900: 6 78 59;
+  --c-emerald-950: 2 44 34;
+
+  --c-green-50: 240 253 244;
+  --c-green-100: 220 252 231;
+  --c-green-200: 187 247 208;
+  --c-green-300: 134 239 172;
+  --c-green-400: 74 222 128;
+  --c-green-500: 34 197 94;
+  --c-green-600: 22 163 74;
+  --c-green-700: 21 128 61;
+  --c-green-800: 22 101 52;
+  --c-green-900: 20 83 45;
+  --c-green-950: 5 46 22;
+
+  --c-rose-50: 255 241 242;
+  --c-rose-100: 255 228 230;
+  --c-rose-200: 254 205 211;
+  --c-rose-300: 253 164 175;
+  --c-rose-400: 251 113 133;
+  --c-rose-500: 244 63 94;
+  --c-rose-600: 225 29 72;
+  --c-rose-700: 190 18 60;
+  --c-rose-800: 159 18 57;
+  --c-rose-900: 136 19 55;
+  --c-rose-950: 76 5 25;
+
+  --c-red-50: 254 242 242;
+  --c-red-100: 254 226 226;
+  --c-red-200: 254 202 202;
+  --c-red-300: 252 165 165;
+  --c-red-400: 248 113 113;
+  --c-red-500: 239 68 68;
+  --c-red-600: 220 38 38;
+  --c-red-700: 185 28 28;
+  --c-red-800: 153 27 27;
+  --c-red-900: 127 29 29;
+  --c-red-950: 69 10 10;
+
+  --c-amber-50: 255 251 235;
+  --c-amber-100: 254 243 199;
+  --c-amber-200: 253 230 138;
+  --c-amber-300: 252 211 77;
+  --c-amber-400: 251 191 36;
+  --c-amber-500: 245 158 11;
+  --c-amber-600: 217 119 6;
+  --c-amber-700: 180 83 9;
+  --c-amber-800: 146 64 14;
+  --c-amber-900: 120 53 15;
+  --c-amber-950: 69 26 3;
+
+  --c-yellow-50: 254 252 232;
+  --c-yellow-100: 254 249 195;
+  --c-yellow-200: 254 240 138;
+  --c-yellow-300: 253 224 71;
+  --c-yellow-400: 250 204 21;
+  --c-yellow-500: 234 179 8;
+  --c-yellow-600: 202 138 4;
+  --c-yellow-700: 161 98 7;
+  --c-yellow-800: 133 77 14;
+  --c-yellow-900: 113 63 18;
+  --c-yellow-950: 66 32 6;
+
+  --c-cyan-50: 236 254 255;
+  --c-cyan-100: 207 250 254;
+  --c-cyan-200: 165 243 252;
+  --c-cyan-300: 103 232 249;
+  --c-cyan-400: 34 211 238;
+  --c-cyan-500: 6 182 212;
+  --c-cyan-600: 8 145 178;
+  --c-cyan-700: 14 116 144;
+  --c-cyan-800: 21 94 117;
+  --c-cyan-900: 22 78 99;
+  --c-cyan-950: 8 51 68;
+
+  --c-indigo-50: 238 242 255;
+  --c-indigo-100: 224 231 255;
+  --c-indigo-200: 199 210 254;
+  --c-indigo-300: 165 180 252;
+  --c-indigo-400: 129 140 248;
+  --c-indigo-500: 99 102 241;
+  --c-indigo-600: 79 70 229;
+  --c-indigo-700: 67 56 202;
+  --c-indigo-800: 55 48 163;
+  --c-indigo-900: 49 46 129;
+  --c-indigo-950: 30 27 75;
+}
+
+/*
+ * Right-hand building panels (OverlayContainer), which force dark mode on
+ * themselves. Corona palette: #191C24 cards on near-black, #AF1763 primary,
+ * supporting #0D6EFD #198754 #0DCAF0 #AB2E3C #FFC107 mapped by meaning.
+ */
+.overlay-theme {
+  --c-white: 255 255 255;
+
+  /* slate: surfaces, hairlines and text — 950 base, 900 #191C24 cards, 700 #2c2e33 borders, 500 #6c7293 muted text */
+  --c-slate-50: 248 249 250;
+  --c-slate-100: 233 236 239;
+  --c-slate-200: 214 217 224;
+  --c-slate-300: 179 183 199;
+  --c-slate-400: 140 145 168;
+  --c-slate-500: 108 114 147;
+  --c-slate-600: 76 80 102;
+  --c-slate-700: 44 46 51;
+  --c-slate-800: 34 37 46;
+  --c-slate-900: 25 28 36;
+  --c-slate-950: 12 13 17;
+
+  /* blue: main actions and links → primary #AF1763 */
+  --c-blue-50: 252 232 242;
+  --c-blue-100: 249 208 228;
+  --c-blue-200: 241 160 200;
+  --c-blue-300: 230 106 167;
+  --c-blue-400: 212 58 134;
+  --c-blue-500: 191 34 113;
+  --c-blue-600: 175 23 99;
+  --c-blue-700: 143 19 81;
+  --c-blue-800: 112 15 63;
+  --c-blue-900: 82 11 46;
+  --c-blue-950: 52 7 29;
+
+  /* primary: #AF1763 */
+  --c-primary-50: 252 232 242;
+  --c-primary-100: 249 208 228;
+  --c-primary-200: 241 160 200;
+  --c-primary-300: 230 106 167;
+  --c-primary-400: 212 58 134;
+  --c-primary-500: 191 34 113;
+  --c-primary-600: 175 23 99;
+  --c-primary-700: 143 19 81;
+  --c-primary-800: 112 15 63;
+  --c-primary-900: 82 11 46;
+  --c-primary-950: 52 7 29;
+
+  /* emerald: gains / success → #198754 */
+  --c-emerald-50: 232 246 239;
+  --c-emerald-100: 209 237 224;
+  --c-emerald-200: 163 219 193;
+  --c-emerald-300: 102 214 154;
+  --c-emerald-400: 45 190 120;
+  --c-emerald-500: 32 160 100;
+  --c-emerald-600: 25 135 84;
+  --c-emerald-700: 20 108 67;
+  --c-emerald-800: 16 82 51;
+  --c-emerald-900: 12 60 37;
+  --c-emerald-950: 7 36 22;
+
+  /* green: #198754 */
+  --c-green-50: 232 246 239;
+  --c-green-100: 209 237 224;
+  --c-green-200: 163 219 193;
+  --c-green-300: 102 214 154;
+  --c-green-400: 45 190 120;
+  --c-green-500: 32 160 100;
+  --c-green-600: 25 135 84;
+  --c-green-700: 20 108 67;
+  --c-green-800: 16 82 51;
+  --c-green-900: 12 60 37;
+  --c-green-950: 7 36 22;
+
+  /* rose: losses / danger → #AB2E3C */
+  --c-rose-50: 252 236 238;
+  --c-rose-100: 250 216 219;
+  --c-rose-200: 247 176 183;
+  --c-rose-300: 246 132 142;
+  --c-rose-400: 240 86 98;
+  --c-rose-500: 196 58 73;
+  --c-rose-600: 171 46 60;
+  --c-rose-700: 140 37 49;
+  --c-rose-800: 109 29 38;
+  --c-rose-900: 80 21 28;
+  --c-rose-950: 50 13 17;
+
+  /* red: #AB2E3C */
+  --c-red-50: 252 236 238;
+  --c-red-100: 250 216 219;
+  --c-red-200: 247 176 183;
+  --c-red-300: 246 132 142;
+  --c-red-400: 240 86 98;
+  --c-red-500: 196 58 73;
+  --c-red-600: 171 46 60;
+  --c-red-700: 140 37 49;
+  --c-red-800: 109 29 38;
+  --c-red-900: 80 21 28;
+  --c-red-950: 50 13 17;
+
+  /* amber: coins / warning → #FFC107 */
+  --c-amber-50: 255 249 230;
+  --c-amber-100: 255 240 194;
+  --c-amber-200: 255 228 140;
+  --c-amber-300: 255 214 82;
+  --c-amber-400: 255 202 44;
+  --c-amber-500: 255 193 7;
+  --c-amber-600: 224 168 0;
+  --c-amber-700: 179 134 0;
+  --c-amber-800: 135 101 0;
+  --c-amber-900: 94 70 0;
+  --c-amber-950: 56 42 0;
+
+  /* yellow: #FFC107 */
+  --c-yellow-50: 255 249 230;
+  --c-yellow-100: 255 240 194;
+  --c-yellow-200: 255 228 140;
+  --c-yellow-300: 255 214 82;
+  --c-yellow-400: 255 202 44;
+  --c-yellow-500: 255 193 7;
+  --c-yellow-600: 224 168 0;
+  --c-yellow-700: 179 134 0;
+  --c-yellow-800: 135 101 0;
+  --c-yellow-900: 94 70 0;
+  --c-yellow-950: 56 42 0;
+
+  /* sky: info → #0DCAF0 */
+  --c-sky-50: 231 250 254;
+  --c-sky-100: 204 244 252;
+  --c-sky-200: 158 234 250;
+  --c-sky-300: 104 222 247;
+  --c-sky-400: 55 211 243;
+  --c-sky-500: 13 202 240;
+  --c-sky-600: 10 168 200;
+  --c-sky-700: 8 133 158;
+  --c-sky-800: 6 100 119;
+  --c-sky-900: 4 70 83;
+  --c-sky-950: 3 44 52;
+
+  /* cyan: #0DCAF0 */
+  --c-cyan-50: 231 250 254;
+  --c-cyan-100: 204 244 252;
+  --c-cyan-200: 158 234 250;
+  --c-cyan-300: 104 222 247;
+  --c-cyan-400: 55 211 243;
+  --c-cyan-500: 13 202 240;
+  --c-cyan-600: 10 168 200;
+  --c-cyan-700: 8 133 158;
+  --c-cyan-800: 6 100 119;
+  --c-cyan-900: 4 70 83;
+  --c-cyan-950: 3 44 52;
+
+  /* indigo: #0D6EFD */
+  --c-indigo-50: 231 240 255;
+  --c-indigo-100: 206 225 255;
+  --c-indigo-200: 158 197 254;
+  --c-indigo-300: 106 166 254;
+  --c-indigo-400: 61 139 253;
+  --c-indigo-500: 13 110 253;
+  --c-indigo-600: 11 94 215;
+  --c-indigo-700: 9 77 177;
+  --c-indigo-800: 7 61 139;
+  --c-indigo-900: 5 44 101;
+  --c-indigo-950: 3 28 64;
+}
+
+/*
+ * The panel as a material, not a slab: translucent near-black over a blurred
+ * city, with a faint bright edge where light catches it. Big surface, so a
+ * strong blur and a deep shadow.
+ */
+.overlay-material {
+  /* Mostly opaque: enough translucency to feel like a material, not so much
+     that HUD buttons behind it ghost through. */
+  background: rgb(12 13 17 / 0.95);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.06), -24px 0 64px rgb(0 0 0 / 0.5);
+}
+
+/*
+ * The panel's magenta glow. It used to sit behind the sticky header, whose
+ * dark fill hid its top part and left a visible step at the header's edge,
+ * and its two-stop gradient ended in a visible ring. Now it is layered above
+ * everything (pointer-events none, screen blend, so it only ever lightens),
+ * fades out over many eased stops instead of two, and carries a faint noise
+ * texture that dithers away 8-bit banding on the dark background.
+ */
+.overlay-glow {
+  mix-blend-mode: screen;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.035 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    radial-gradient(
+      ellipse 140% 55% at 0% 0%,
+      rgb(175 23 99 / 0.22) 0%,
+      rgb(175 23 99 / 0.19) 12%,
+      rgb(175 23 99 / 0.15) 24%,
+      rgb(175 23 99 / 0.11) 36%,
+      rgb(175 23 99 / 0.075) 48%,
+      rgb(175 23 99 / 0.045) 60%,
+      rgb(175 23 99 / 0.022) 72%,
+      rgb(175 23 99 / 0.008) 84%,
+      rgb(175 23 99 / 0) 100%
+    );
+}
+
+/* Floating header chrome: content scrolls under it; the edge fades, no divider. */
+.overlay-header {
+  background: rgb(12 13 17 / 0.8);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+.overlay-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 20px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgb(12 13 17 / 0.8), rgb(12 13 17 / 0));
+}
+
+/*
+ * Enter and leave along the same path. The curve is the iOS sheet curve:
+ * fast start, long critically-damped settle, no overshoot.
+ */
+@keyframes overlaySheetIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes overlaySheetOut {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+@keyframes overlayScrimOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.overlay-sheet-in { animation: overlaySheetIn 0.5s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.overlay-sheet-out { animation: overlaySheetOut 0.26s cubic-bezier(0.4, 0, 1, 1) both; }
+.overlay-scrim-out { animation: overlayScrimOut 0.26s ease-in both; }
+
+/* Press feedback on pointer-down, instantly. Uses the standalone `scale`
+   property so it composes with any transform a button already has, and
+   leaves each button's own transitions alone. */
+.overlay-theme button:not(:disabled):active {
+  scale: 0.97;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-sheet-in { animation: fadeIn 0.2s ease both; }
+  .overlay-sheet-out { animation: overlayScrimOut 0.2s ease both; }
+  .overlay-theme button:not(:disabled):active { scale: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .overlay-material,
+  .overlay-header {
+    background: rgb(12 13 17);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Base styles */
 @layer base {
   body {

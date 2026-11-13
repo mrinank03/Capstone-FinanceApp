@@ -64,7 +64,7 @@ export default function WorkSequence() {
                                     +{formatCoins(result.net)}
                                 </p>
                                 <p className="mt-2 text-slate-200 text-sm font-semibold" style={{ animation: 'work-rise 0.4s ease-out 0.65s both' }}>
-                                    {result.job.icon} {result.job.title} · month {result.month} salary
+                                    {result.job.icon} {result.job.title} · {result.month} salary
                                     <span className="text-slate-400"> · {formatCoins(result.gross)} gross − {formatCoins(result.tax)} tax</span>
                                 </p>
                             </>

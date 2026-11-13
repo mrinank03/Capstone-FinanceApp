@@ -58,7 +58,7 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'decision',
         minLevel: 1,
         narrator: 'fin',
-        scenario: 'Your employer hands you a one-off bonus of 5,000 coins. Nobody is watching what you do with it.',
+        scenario: 'Your employer hands you a one-off bonus of 35,000 coins. Nobody is watching what you do with it.',
         choices: [
             {
                 id: 'spend',
@@ -75,7 +75,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'save',
                 label: 'Put all of it into savings',
                 outcome: {
-                    cash: 500000,
+                    cash: 3500000,
                     xp: 25,
                     gems: 2,
                     quality: 'mixed',
@@ -86,7 +86,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'invest',
                 label: 'Invest all of it',
                 outcome: {
-                    cash: 500000,
+                    cash: 3500000,
                     xp: 30,
                     gems: 2,
                     quality: 'mixed',
@@ -97,7 +97,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'split',
                 label: 'Split it: some saved, some invested, a little spent',
                 outcome: {
-                    cash: 500000,
+                    cash: 3500000,
                     xp: 50,
                     gems: 5,
                     quality: 'good',
@@ -114,7 +114,7 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'budget',
         minLevel: 1,
         narrator: 'fin',
-        scenario: 'You have 3,000 coins of income this month. Split it between needs, wants and future you.',
+        scenario: 'You have 21,000 coins of income this month. Split it between needs, wants and future you.',
         choices: [
             {
                 id: 'needs_heavy',
@@ -131,7 +131,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'balanced',
                 label: '50% needs, 30% wants, 20% saved and invested',
                 outcome: {
-                    cash: 60000,
+                    cash: 420000,
                     xp: 50,
                     gems: 4,
                     quality: 'good',
@@ -142,7 +142,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'extreme_saver',
                 label: '60% needs, 0% wants, 40% saved',
                 outcome: {
-                    cash: 120000,
+                    cash: 840000,
                     xp: 35,
                     gems: 2,
                     quality: 'mixed',
@@ -159,13 +159,13 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'emergency',
         minLevel: 1,
         narrator: 'fin',
-        scenario: 'Your heating breaks in the middle of winter. Fixing it costs 1,200 coins, today.',
+        scenario: 'Your heating breaks in the middle of winter. Fixing it costs 8,400 coins, today.',
         choices: [
             {
                 id: 'cash',
                 label: 'Pay from your emergency savings',
                 outcome: {
-                    cash: -120000,
+                    cash: -840000,
                     xp: 50,
                     gems: 4,
                     quality: 'good',
@@ -176,18 +176,18 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'card',
                 label: 'Put it on the credit card and pay it off slowly',
                 outcome: {
-                    cash: -138000,
+                    cash: -966000,
                     xp: 25,
                     gems: 1,
                     quality: 'poor',
-                    text: 'It cost you 1,380 in the end. Carrying a card balance is one of the most expensive ways to borrow, and it was avoidable.',
+                    text: 'It cost you 9,660 in the end. Carrying a card balance is one of the most expensive ways to borrow, and it was avoidable.',
                 },
             },
             {
                 id: 'sell',
                 label: 'Sell investments to cover it',
                 outcome: {
-                    cash: -126000,
+                    cash: -882000,
                     xp: 30,
                     gems: 1,
                     quality: 'mixed',
@@ -204,24 +204,24 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'credit',
         minLevel: 3,
         narrator: 'benny',
-        scenario: 'A car costs 24,000. You can borrow it over 3 years at 950 a month, or over 7 years at 480 a month. Your monthly surplus is 700.',
+        scenario: 'A car costs 168,000. You can borrow it over 3 years at 6,650 a month, or over 7 years at 3,360 a month. Your monthly surplus is 4,900.',
         choices: [
             {
                 id: 'short',
-                label: 'Three years, 950 a month',
+                label: 'Three years, 6,650 a month',
                 outcome: {
                     cash: 0,
                     xp: 20,
                     gems: 0,
                     quality: 'poor',
-                    text: 'The total interest is lowest — but 950 exceeds your 700 surplus. A payment you cannot make is not a cheap loan, it is a missed one.',
+                    text: 'The total interest is lowest — but 6,650 exceeds your 4,900 surplus. A payment you cannot make is not a cheap loan, it is a missed one.',
                 },
             },
             {
                 id: 'long',
-                label: 'Seven years, 480 a month',
+                label: 'Seven years, 3,360 a month',
                 outcome: {
-                    cash: -20000,
+                    cash: -140000,
                     xp: 35,
                     gems: 2,
                     quality: 'mixed',
@@ -232,7 +232,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'cheaper_car',
                 label: 'Buy a cheaper car you can clear in three years',
                 outcome: {
-                    cash: 40000,
+                    cash: 280000,
                     xp: 60,
                     gems: 5,
                     quality: 'good',
@@ -255,7 +255,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'sell',
                 label: 'Sell before it falls further',
                 outcome: {
-                    cash: -30000,
+                    cash: -210000,
                     xp: 20,
                     gems: 0,
                     quality: 'poor',
@@ -277,7 +277,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'buy',
                 label: 'Buy more at the lower price',
                 outcome: {
-                    cash: -50000,
+                    cash: -350000,
                     xp: 55,
                     gems: 5,
                     quality: 'good',
@@ -300,7 +300,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'all_in',
                 label: 'Put a large share of your portfolio in',
                 outcome: {
-                    cash: -80000,
+                    cash: -560000,
                     xp: 15,
                     gems: 0,
                     quality: 'poor',
@@ -311,7 +311,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'small',
                 label: 'Put in a small amount you could afford to lose',
                 outcome: {
-                    cash: -5000,
+                    cash: -35000,
                     xp: 45,
                     gems: 3,
                     quality: 'mixed',
@@ -339,13 +339,13 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'decision',
         minLevel: 4,
         narrator: 'rex',
-        scenario: 'You could keep renting at 900 a month, or buy with a 20,000 down payment and an EMI of 1,100.',
+        scenario: 'You could keep renting at 6,300 a month, or buy with a 140,000 down payment and an EMI of 7,700.',
         choices: [
             {
                 id: 'buy_now',
                 label: 'Buy immediately — rent is wasted money',
                 outcome: {
-                    cash: -20000,
+                    cash: -140000,
                     xp: 25,
                     gems: 1,
                     quality: 'mixed',
@@ -356,7 +356,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'keep_renting',
                 label: 'Keep renting and invest the difference',
                 outcome: {
-                    cash: 20000,
+                    cash: 140000,
                     xp: 45,
                     gems: 3,
                     quality: 'good',
@@ -384,7 +384,7 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'decision',
         minLevel: 4,
         narrator: 'fin',
-        scenario: 'Your income goes up by 600 a month. Your life currently costs exactly what it did yesterday.',
+        scenario: 'Your income goes up by 4,200 a month. Your life currently costs exactly what it did yesterday.',
         choices: [
             {
                 id: 'upgrade',
@@ -401,7 +401,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'save_all',
                 label: 'Save the entire raise',
                 outcome: {
-                    cash: 60000,
+                    cash: 420000,
                     xp: 45,
                     gems: 3,
                     quality: 'good',
@@ -412,7 +412,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'half',
                 label: 'Save half, enjoy half',
                 outcome: {
-                    cash: 30000,
+                    cash: 210000,
                     xp: 55,
                     gems: 4,
                     quality: 'good',
@@ -429,24 +429,24 @@ export const SIDE_QUESTS: SideQuest[] = [
         category: 'emergency',
         minLevel: 3,
         narrator: 'benny',
-        scenario: 'Insurance on your house costs 40 a month. Nothing has ever gone wrong.',
+        scenario: 'Insurance on your house costs 280 a month. Nothing has ever gone wrong.',
         choices: [
             {
                 id: 'skip',
-                label: 'Skip it and keep the 40',
+                label: 'Skip it and keep the 280',
                 outcome: {
-                    cash: -250000,
+                    cash: -1750000,
                     xp: 20,
                     gems: 0,
                     quality: 'poor',
-                    text: 'A pipe burst. The repair was 2,500, all of it yours. You saved 480 a year against a loss you could not absorb.',
+                    text: 'A pipe burst. The repair was 17,500, all of it yours. You saved 3,360 a year against a loss you could not absorb.',
                 },
             },
             {
                 id: 'buy',
                 label: 'Pay it',
                 outcome: {
-                    cash: -4000,
+                    cash: -28000,
                     xp: 50,
                     gems: 4,
                     quality: 'good',
@@ -480,7 +480,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'rebalance',
                 label: 'Trim it back and top up the rest',
                 outcome: {
-                    cash: 20000,
+                    cash: 140000,
                     xp: 60,
                     gems: 6,
                     quality: 'good',
@@ -491,7 +491,7 @@ export const SIDE_QUESTS: SideQuest[] = [
                 id: 'add_more',
                 label: 'Buy even more of it',
                 outcome: {
-                    cash: -60000,
+                    cash: -420000,
                     xp: 15,
                     gems: 0,
                     quality: 'poor',

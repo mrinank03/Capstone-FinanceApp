@@ -10,13 +10,16 @@
  * opens them — knowing what is coming is part of the progression.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, X, Lock } from 'lucide-react';
 import { useProgressionStore } from '../../stores/progression';
 import { useOverlayStore } from '../../stores/overlay';
 import PhoneAppView from './PhoneApps';
 import { CLOSE_PHONE_EVENT } from '../../stores/activeJob';
 import { usePhoneStore } from '../../stores/phone';
+import { useGameStore } from '../../stores/game';
+import { useTaxStore } from '../../stores/tax';
+import { api, formatCoins } from '../../services/api';
 
 export interface PhoneAppDef {
     id: string;
@@ -35,7 +38,7 @@ export const PHONE_APPS: PhoneAppDef[] = [
     { id: 'banking', name: 'Banking', icon: '🏦', color: '#3b82f6', description: 'Savings, deposits, loans and cards', minLevel: 1 },
     { id: 'news', name: 'News', icon: '📰', color: '#64748b', description: 'What is moving the market and the city', minLevel: 1 },
     { id: 'realestate', name: 'Property', icon: '🏘️', color: '#a855f7', description: 'What you own and what it earns', minLevel: 3 },
-    { id: 'tax', name: 'Tax', icon: '🧾', color: '#ef4444', description: 'Your slabs, your bill, your effective rate', minLevel: 4 },
+    { id: 'tax', name: 'Tax', icon: '🧾', color: '#ef4444', description: 'Your tax returns and a tax calculator', minLevel: 0 },
     { id: 'stocks', name: 'Market', icon: '📈', color: '#f59e0b', description: 'Prices, holdings and charts', minLevel: 5 },
     { id: 'advisor', name: 'Advisor', icon: '🤖', color: '#06b6d4', description: 'Feedback on the decisions you made', minLevel: 7 },
 ];
@@ -55,6 +58,18 @@ export default function Phone() {
     const { open, appId, setOpen, setAppId } = usePhoneStore();
     const progression = useProgressionStore((s) => s.progression);
     const level = progression?.financeLevel ?? 0;
+    // A newly filed income tax return: badge the phone and the Tax app, and
+    // show a notification banner that opens the return.
+    const taxNoticeId = useGameStore((s) => s.gameState?.taxNoticeId ?? null);
+    const openReturn = useTaxStore((s) => s.openReturn);
+    const [notice, setNotice] = useState<{ id: string; label: string; balance: number } | null>(null);
+    const [dismissed, setDismissed] = useState<string | null>(null);
+    useEffect(() => {
+        if (!taxNoticeId) { setNotice(null); return; }
+        api.get(`/api/tax/returns/${taxNoticeId}`)
+            .then((r) => setNotice({ id: taxNoticeId, label: r.data.data.label, balance: r.data.data.balance }))
+            .catch(() => setNotice(null));
+    }, [taxNoticeId]);
 
     // A side job that moves into the city (the Café, the dog walk) closes the phone.
     useEffect(() => {
@@ -123,14 +138,45 @@ export default function Phone() {
                 <kbd className="absolute -bottom-1.5 -right-1.5 w-5 h-5 rounded-md bg-slate-900 border border-white/40 flex items-center justify-center font-mono text-[10px] font-bold">
                     P
                 </kbd>
+                {taxNoticeId && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-rose-500 border-2 border-slate-900 text-[10px] font-bold flex items-center justify-center">1</span>
+                )}
             </button>
+
+            {/* Notification: a tax return has been filed */}
+            {notice && dismissed !== notice.id && !open && (
+                <div className="absolute right-3 top-[11.25rem] z-20 pointer-events-auto w-[17rem] rounded-2xl bg-slate-900/95 backdrop-blur border border-slate-600/60 shadow-2xl p-3 animate-slideInRight">
+                    <div className="flex items-start gap-2.5">
+                        <span className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-lg" style={{ background: '#ef44442e', border: '1.5px solid #ef4444' }}>🧾</span>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Tax · now</p>
+                            <p className="text-[13px] font-bold text-white leading-snug">Income tax return filed for {notice.label}</p>
+                            <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
+                                {notice.balance > 0 ? `Tax payable ${formatCoins(notice.balance)}` : notice.balance < 0 ? `Refund ${formatCoins(-notice.balance)} credited` : 'Nothing to pay'}
+                            </p>
+                        </div>
+                        <button onClick={() => setDismissed(notice.id)} aria-label="Dismiss" className="p-1 -m-1 text-slate-500 hover:text-white cursor-pointer">
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                    <button
+                        onClick={() => openReturn(notice.id)}
+                        className="mt-2.5 w-full py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold transition-colors cursor-pointer"
+                    >
+                        View your ITR
+                    </button>
+                </div>
+            )}
 
             {!open ? null : (
                 <div className="absolute inset-0 z-40 pointer-events-auto">
                     <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setOpen(false)} />
 
-                    {/* Handset */}
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 w-[min(22rem,calc(100vw-2rem))] h-[min(40rem,calc(100vh-4rem))] animate-slideInRight">
+                    {/* Handset. Centred with inset + auto margin, not -translate-y-1/2:
+                        the slide-in animation sets `transform` and would cancel a
+                        translate centring for its duration, dropping the phone
+                        half its height and making it jump up when it ends. */}
+                    <div className="absolute right-4 inset-y-0 my-auto w-[min(22rem,calc(100vw-2rem))] h-[min(40rem,calc(100vh-4rem))] animate-slideInRight">
                         <div className="h-full rounded-[2rem] bg-slate-950 border-4 border-slate-700 shadow-2xl flex flex-col overflow-hidden">
                             {/* Status bar */}
                             <div className="flex items-center justify-between px-5 py-2 bg-slate-900 text-slate-400 text-[10px] font-semibold shrink-0">
@@ -194,6 +240,9 @@ export default function Phone() {
                                                     <span className="text-[10px] font-bold text-slate-200 leading-tight text-center">
                                                         {app.name}
                                                     </span>
+                                                    {app.id === 'tax' && taxNoticeId && (
+                                                        <span className="absolute top-0 right-1 w-4 h-4 rounded-full bg-rose-500 border-2 border-slate-950 text-[8px] font-bold text-white flex items-center justify-center">1</span>
+                                                    )}
                                                     {locked && (
                                                         <span className="absolute top-0 right-0 flex items-center gap-0.5 text-[8px] font-bold bg-slate-800 text-slate-300 rounded-full px-1.5 py-0.5 border border-slate-600">
                                                             <Lock className="w-2 h-2" />

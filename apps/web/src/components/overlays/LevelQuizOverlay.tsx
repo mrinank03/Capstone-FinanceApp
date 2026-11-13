@@ -18,8 +18,9 @@ import { Heart, X, Check, ChevronRight } from 'lucide-react';
 import { api, formatCoins } from '../../services/api';
 import { useProgressionStore } from '../../stores/progression';
 import { useGameStore } from '../../stores/game';
+import NarratorAvatar from '../narrator/NarratorAvatar';
 
-interface Narrator { name: string; role: string; color: string; avatar: string }
+interface Narrator { id?: string; name: string; role: string; color: string; avatar: string }
 interface ShownQuestion { index: number; id: string; question: string; options: string[]; tried: number[] }
 interface Start {
     level: number;
@@ -52,10 +53,10 @@ function Speech({ narrator, children }: { narrator: Narrator; children: React.Re
     return (
         <div className="flex items-start gap-3" style={{ animation: 'quiz-pop 0.3s ease-out both' }}>
             <div
-                className="shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center text-3xl border-2 shadow-lg"
+                className="shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center text-3xl border-2 shadow-lg overflow-hidden"
                 style={{ background: `${narrator.color}26`, borderColor: `${narrator.color}aa` }}
             >
-                {narrator.avatar}
+                <NarratorAvatar id={narrator.id} fallback={narrator.avatar} className="w-full h-full flex items-center justify-center" />
             </div>
             <div className="flex-1 rounded-2xl rounded-tl-sm bg-slate-900/95 border-2 px-4 py-3 shadow-xl" style={{ borderColor: `${narrator.color}80` }}>
                 <p className="text-[11px] font-bold mb-0.5" style={{ color: narrator.color }}>{narrator.name} <span className="text-slate-500 font-semibold">· {narrator.role}</span></p>
@@ -184,7 +185,7 @@ export default function LevelQuizOverlay({ onClose }: { onClose: () => void }) {
         return () => window.removeEventListener('keydown', onKey, true);
     }, [advance, onClose, phase, question, pick]);
 
-    const narrator = start?.narrator ?? { name: 'Fin', role: 'Your financial mentor', color: '#22c55e', avatar: '🦉' };
+    const narrator = start?.narrator ?? { id: 'fin', name: 'Fin', role: 'Your financial mentor', color: '#22c55e', avatar: '🦉' };
 
     const body = (() => {
         if (phase === 'loading') {

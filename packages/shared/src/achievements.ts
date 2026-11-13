@@ -79,7 +79,7 @@ export const ACHIEVEMENTS: (Achievement & { rule: Rule })[] = [
         lesson: 'A cash buffer means an unexpected bill does not force you to sell.',
         tier: 'silver',
         gems: 25,
-        rule: (c) => c.cash >= 90000,
+        rule: (c) => c.cash >= 630000,
     },
     {
         id: 'compound-believer',
@@ -102,11 +102,11 @@ export const ACHIEVEMENTS: (Achievement & { rule: Rule })[] = [
     {
         id: 'first-hundred-k',
         name: 'Six Figures',
-        hint: 'Reach a net worth of 200,000 coins.',
+        hint: 'Reach a net worth of 14,000 coins.',
         lesson: 'Steady contributions plus time do most of the work. Nothing dramatic required.',
         tier: 'gold',
         gems: 50,
-        rule: (c) => c.netWorth >= 200000,
+        rule: (c) => c.netWorth >= 1400000,
     },
 ];
 

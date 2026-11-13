@@ -18,8 +18,8 @@ export const GAME_CONFIG = {
     COPPA_AGE: 13,
 
     // Starting values (in coins - smallest unit)
-    STARTING_CASH: 100000,           // 1000.00 coins
-    STARTING_MONTHLY_INCOME: 50000,  // 500.00 coins (Level 1)
+    STARTING_CASH: 700000,           // 7,000.00
+    STARTING_MONTHLY_INCOME: 280000, // 2,800.00: the Cashier's salary (DEFAULT_CAREER_ID)
 
     // Level formula weights
     LEVEL_WEIGHTS: {
@@ -34,18 +34,18 @@ export const GAME_CONFIG = {
     TARGET_EMERGENCY_MONTHS: 3,
 
     // Quiz rewards
-    QUIZ_BASE_REWARD: 500,           // 5.00 coins per correct answer
-    QUIZ_STREAK_BONUS: 100,          // 1.00 coin per streak day
+    QUIZ_BASE_REWARD: 3500,          // 35.00 per correct answer (old daily quiz; unused)
+    QUIZ_STREAK_BONUS: 700,          // 7.00 per streak day (unused)
     QUIZ_RESEARCH_BOOST_MAX: 0.05,   // Max 5% stock research boost
 
     // Investment constraints
-    MIN_INVESTMENT: 1000,            // 10.00 coins minimum
+    MIN_INVESTMENT: 7000,            // 70.00 minimum
     MAX_FRACTIONAL_SHARES: 4,        // Decimal places for fractional shares
     FD_MIN_TERM_MONTHS: 1,
     FD_MAX_TERM_MONTHS: 60,
 
     // Emergency loan (anti-lockout)
-    EMERGENCY_LOAN_MAX: 50000,       // 500.00 coins
+    EMERGENCY_LOAN_MAX: 350000,      // 3,500.00
     EMERGENCY_LOAN_PENALTY_RATE: 0.10, // 10% penalty
 
     // Sell during crash fee (anti-exploit)
@@ -446,7 +446,7 @@ export const FD_OPTIONS = [
         name: 'Short-Term Savings (3 Months)',
         termMonths: 3,
         apy: 0.04,  // 4% annual
-        minAmount: 5000,
+        minAmount: 35000,
         riskLevel: 'low' as const,
     },
     {
@@ -454,7 +454,7 @@ export const FD_OPTIONS = [
         name: 'Standard Savings (6 Months)',
         termMonths: 6,
         apy: 0.05,  // 5% annual
-        minAmount: 5000,
+        minAmount: 35000,
         riskLevel: 'low' as const,
     },
     {
@@ -462,7 +462,7 @@ export const FD_OPTIONS = [
         name: 'Growth Savings (12 Months)',
         termMonths: 12,
         apy: 0.065, // 6.5% annual
-        minAmount: 10000,
+        minAmount: 70000,
         riskLevel: 'low' as const,
     },
     {
@@ -470,7 +470,7 @@ export const FD_OPTIONS = [
         name: 'Long-Term Growth (24 Months)',
         termMonths: 24,
         apy: 0.075, // 7.5% annual
-        minAmount: 20000,
+        minAmount: 140000,
         riskLevel: 'low' as const,
     },
 ] as const;
@@ -487,8 +487,8 @@ export const EVENTS = [
         monthlyProbability: 0.05,
         severity: 'moderate' as const,
         impactType: 'uniform' as const,
-        impactMin: 5000,
-        impactMax: 20000,
+        impactMin: 35000,
+        impactMax: 140000,
         isNegative: true,
         tags: ['expense', 'vehicle'],
     },
@@ -498,8 +498,8 @@ export const EVENTS = [
         monthlyProbability: 0.03,
         severity: 'moderate' as const,
         impactType: 'normal' as const,
-        impactMean: 15000,
-        impactStdDev: 5000,
+        impactMean: 105000,
+        impactStdDev: 35000,
         isNegative: true,
         tags: ['expense', 'health'],
     },
@@ -509,8 +509,8 @@ export const EVENTS = [
         monthlyProbability: 0.08,
         severity: 'minor' as const,
         impactType: 'uniform' as const,
-        impactMin: 2000,
-        impactMax: 8000,
+        impactMin: 14000,
+        impactMax: 56000,
         isNegative: true,
         tags: ['expense', 'tech'],
     },
@@ -530,8 +530,8 @@ export const EVENTS = [
         monthlyProbability: 0.04,
         severity: 'moderate' as const,
         impactType: 'uniform' as const,
-        impactMin: 8000,
-        impactMax: 25000,
+        impactMin: 56000,
+        impactMax: 175000,
         isNegative: true,
         tags: ['expense', 'home'],
     },
@@ -543,8 +543,8 @@ export const EVENTS = [
         monthlyProbability: 0.02,
         severity: 'moderate' as const,
         impactType: 'uniform' as const,
-        impactMin: 10000,
-        impactMax: 30000,
+        impactMin: 70000,
+        impactMax: 210000,
         isNegative: false,
         tags: ['income', 'bonus'],
     },
@@ -554,8 +554,8 @@ export const EVENTS = [
         monthlyProbability: 0.03,
         severity: 'minor' as const,
         impactType: 'uniform' as const,
-        impactMin: 2000,
-        impactMax: 10000,
+        impactMin: 14000,
+        impactMax: 70000,
         isNegative: false,
         tags: ['income', 'gift'],
     },
@@ -565,8 +565,8 @@ export const EVENTS = [
         monthlyProbability: 0.04,
         severity: 'minor' as const,
         impactType: 'uniform' as const,
-        impactMin: 5000,
-        impactMax: 15000,
+        impactMin: 35000,
+        impactMax: 105000,
         isNegative: false,
         tags: ['income', 'work'],
     },
@@ -597,36 +597,36 @@ export const EVENTS = [
 export const SHOP_ITEMS = [
     // Avatars
     { name: 'Basic Avatar', category: 'avatar', price: 0, xpReward: 0, minLevel: 1 },
-    { name: 'Sporty Avatar', category: 'avatar', price: 5000, xpReward: 50, minLevel: 2 },
-    { name: 'Tech Avatar', category: 'avatar', price: 10000, xpReward: 100, minLevel: 3 },
-    { name: 'Explorer Avatar', category: 'avatar', price: 20000, xpReward: 150, minLevel: 5 },
-    { name: 'Legendary Avatar', category: 'avatar', price: 50000, xpReward: 300, minLevel: 8 },
+    { name: 'Sporty Avatar', category: 'avatar', price: 35000, xpReward: 50, minLevel: 2 },
+    { name: 'Tech Avatar', category: 'avatar', price: 70000, xpReward: 100, minLevel: 3 },
+    { name: 'Explorer Avatar', category: 'avatar', price: 140000, xpReward: 150, minLevel: 5 },
+    { name: 'Legendary Avatar', category: 'avatar', price: 350000, xpReward: 300, minLevel: 8 },
 
     // Accessories
-    { name: 'Cool Sunglasses', category: 'accessory', price: 2000, xpReward: 20, minLevel: 1 },
-    { name: 'Finance Hat', category: 'accessory', price: 3000, xpReward: 30, minLevel: 2 },
-    { name: 'Golden Watch', category: 'accessory', price: 15000, xpReward: 100, minLevel: 4 },
+    { name: 'Cool Sunglasses', category: 'accessory', price: 14000, xpReward: 20, minLevel: 1 },
+    { name: 'Finance Hat', category: 'accessory', price: 21000, xpReward: 30, minLevel: 2 },
+    { name: 'Golden Watch', category: 'accessory', price: 105000, xpReward: 100, minLevel: 4 },
 
     // Backgrounds
-    { name: 'City Skyline', category: 'background', price: 8000, xpReward: 50, minLevel: 2 },
-    { name: 'Mountain View', category: 'background', price: 8000, xpReward: 50, minLevel: 2 },
-    { name: 'Space Station', category: 'background', price: 25000, xpReward: 150, minLevel: 6 },
+    { name: 'City Skyline', category: 'background', price: 56000, xpReward: 50, minLevel: 2 },
+    { name: 'Mountain View', category: 'background', price: 56000, xpReward: 50, minLevel: 2 },
+    { name: 'Space Station', category: 'background', price: 175000, xpReward: 150, minLevel: 6 },
 
     // Badges
-    { name: 'Saver Badge', category: 'badge', price: 5000, xpReward: 75, minLevel: 3 },
-    { name: 'Investor Badge', category: 'badge', price: 10000, xpReward: 100, minLevel: 4 },
-    { name: 'Master Trader Badge', category: 'badge', price: 30000, xpReward: 200, minLevel: 7 },
+    { name: 'Saver Badge', category: 'badge', price: 35000, xpReward: 75, minLevel: 3 },
+    { name: 'Investor Badge', category: 'badge', price: 70000, xpReward: 100, minLevel: 4 },
+    { name: 'Master Trader Badge', category: 'badge', price: 210000, xpReward: 200, minLevel: 7 },
 
     // Properties (unlock passive income). Every tier is priced at roughly a
     // 25-month payback, so a bigger property is a bigger commitment rather than a
     // better deal -- the choice is about whether you can afford to tie the money
     // up, which is the lesson worth teaching.
-    { name: 'Lemonade Stand', category: 'property', price: 25000, xpReward: 200, minLevel: 3, passiveIncome: 1000 },
-    { name: 'Small Shop', category: 'property', price: 75000, xpReward: 400, minLevel: 5, passiveIncome: 3000 },
-    { name: 'Rental Property', category: 'property', price: 200000, xpReward: 800, minLevel: 8, passiveIncome: 8000 },
-    { name: 'Duplex House', category: 'property', price: 500000, xpReward: 1200, minLevel: 9, passiveIncome: 20000 },
-    { name: 'Apartment Block', category: 'property', price: 1200000, xpReward: 2000, minLevel: 10, passiveIncome: 48000 },
-    { name: 'Office Tower', category: 'property', price: 3000000, xpReward: 3500, minLevel: 10, passiveIncome: 120000 },
+    { name: 'Lemonade Stand', category: 'property', price: 175000, xpReward: 200, minLevel: 3, passiveIncome: 7000 },
+    { name: 'Small Shop', category: 'property', price: 525000, xpReward: 400, minLevel: 5, passiveIncome: 21000 },
+    { name: 'Rental Property', category: 'property', price: 1400000, xpReward: 800, minLevel: 8, passiveIncome: 56000 },
+    { name: 'Duplex House', category: 'property', price: 3500000, xpReward: 1200, minLevel: 9, passiveIncome: 140000 },
+    { name: 'Apartment Block', category: 'property', price: 8400000, xpReward: 2000, minLevel: 10, passiveIncome: 336000 },
+    { name: 'Office Tower', category: 'property', price: 21000000, xpReward: 3500, minLevel: 10, passiveIncome: 840000 },
 
     // ---- Gem-priced premium stock ------------------------------------------
     // Gems come from achievements and quiz streaks rather than the market, so
@@ -635,8 +635,8 @@ export const SHOP_ITEMS = [
     { name: 'Diamond Crown', category: 'accessory', price: 120, currency: 'gems', xpReward: 0, minLevel: 3 },
     { name: 'Neon Skyline', category: 'background', price: 80, currency: 'gems', xpReward: 0, minLevel: 2 },
     { name: 'Founder Badge', category: 'badge', price: 100, currency: 'gems', xpReward: 0, minLevel: 1 },
-    { name: 'Beachfront Villa', category: 'property', price: 350, currency: 'gems', xpReward: 500, minLevel: 7, passiveIncome: 30000 },
-    { name: 'Skyline Penthouse', category: 'property', price: 600, currency: 'gems', xpReward: 900, minLevel: 9, passiveIncome: 60000 },
+    { name: 'Beachfront Villa', category: 'property', price: 350, currency: 'gems', xpReward: 500, minLevel: 7, passiveIncome: 210000 },
+    { name: 'Skyline Penthouse', category: 'property', price: 600, currency: 'gems', xpReward: 900, minLevel: 9, passiveIncome: 420000 },
 ] as const;
 // ===========================================
 // LEARNING CENTER CONTENT

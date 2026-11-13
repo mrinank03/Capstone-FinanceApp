@@ -15,7 +15,7 @@ import NarratorButton from '../narrator/NarratorButton';
 
 export default function SIPOverlay({ onClose: _onClose }: { onClose: () => void }) {
     const [tab, setTab] = useState<'calculator' | 'plans'>('calculator');
-    const [monthly, setMonthly] = useState(20000);
+    const [monthly, setMonthly] = useState(140000);
     const [years, setYears] = useState(10);
     const [annualReturn, setAnnualReturn] = useState(0.1);
     const [result, setResult] = useState<any>(null);
@@ -23,7 +23,7 @@ export default function SIPOverlay({ onClose: _onClose }: { onClose: () => void 
     const [assets, setAssets] = useState<any[]>([]);
     const [plans, setPlans] = useState<any>(null);
     const [assetId, setAssetId] = useState('');
-    const [planAmount, setPlanAmount] = useState(20000);
+    const [planAmount, setPlanAmount] = useState(140000);
     const [error, setError] = useState<string | null>(null);
 
     const sync = useProgressionStore((s) => s.sync);
@@ -103,7 +103,7 @@ export default function SIPOverlay({ onClose: _onClose }: { onClose: () => void 
                     <Slider
                         label="Every month"
                         value={formatCoins(monthly)}
-                        min={5000} max={200000} step={5000}
+                        min={35000} max={1400000} step={35000}
                         raw={monthly} onChange={setMonthly}
                     />
                     <Slider
@@ -201,8 +201,8 @@ export default function SIPOverlay({ onClose: _onClose }: { onClose: () => void 
                         <input
                             type="number"
                             value={planAmount}
-                            min={5000}
-                            step={1000}
+                            min={35000}
+                            step={7000}
                             onChange={(e) => setPlanAmount(parseInt(e.target.value, 10) || 0)}
                             placeholder="Monthly amount in coins"
                             className="w-full px-3 py-2 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"

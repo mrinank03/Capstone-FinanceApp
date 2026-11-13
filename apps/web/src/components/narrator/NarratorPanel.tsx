@@ -17,11 +17,14 @@
  */
 
 import { useEffect } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useNarratorStore } from '../../stores/narrator';
+import { useTutorialStore } from '../../stores/tutorial';
+import SpeechScene, { SpeechPips } from './SpeechScene';
 
 export default function NarratorPanel() {
     const { active, lineIndex, narrators, next, dismiss, load } = useNarratorStore();
+    const tutorialActive = useTutorialStore((s) => s.active);
 
     useEffect(() => {
         void load();
@@ -53,69 +56,36 @@ export default function NarratorPanel() {
     const accent = speaker?.color ?? '#22c55e';
 
     return (
-        <div data-tutorial="narrator-panel" className="absolute bottom-24 left-3 z-[45] w-[min(30rem,calc(100vw-1.5rem))] pointer-events-auto animate-fadeIn">
-            <div
-                className="rounded-2xl bg-slate-900/95 backdrop-blur-md border-2 shadow-2xl overflow-hidden"
-                style={{ borderColor: `${accent}80` }}
-            >
-                {/* Speaker */}
-                <div
-                    className="flex items-center gap-3 px-4 py-2.5"
-                    style={{ background: `linear-gradient(90deg, ${accent}33, transparent)` }}
-                >
-                    <div
-                        className="w-11 h-11 rounded-xl flex items-center justify-center text-2xl shadow-md shrink-0"
-                        style={{ background: `${accent}26`, border: `2px solid ${accent}` }}
+        <SpeechScene
+            speakerId={line.speaker}
+            name={speaker?.name ?? 'Narrator'}
+            role={speaker?.role ?? active.title}
+            color={accent}
+            fallback={speaker?.avatar ?? '💬'}
+            // The tutorial (z-60) dims and click-blocks everything outside its
+            // spotlight. A line it did not ask for (a level-up intro still on
+            // screen, an objective's follow-up) would sit under that, unreadable,
+            // and anything queued behind it would never get its turn — so while
+            // the tutorial runs, narration goes on top of it.
+            className={tutorialActive ? 'z-[65]' : 'z-[45]'}
+            dataTutorial="narrator-panel"
+            onClick={next}
+            onClose={dismiss}
+            footer={
+                <>
+                    <SpeechPips count={active.lines.length} index={lineIndex} color={accent} />
+                    <span className="ml-auto text-[11px] text-slate-500 hidden sm:inline">Click or press Space</span>
+                    <span
+                        className="flex items-center gap-1 px-4 py-1.5 rounded-xl text-sm font-bold text-white shadow"
+                        style={{ background: accent }}
                     >
-                        {speaker?.avatar ?? '💬'}
-                    </div>
-                    <div className="min-w-0">
-                        <p className="font-display font-bold text-white leading-tight">
-                            {speaker?.name ?? 'Narrator'}
-                        </p>
-                        <p className="text-[11px] text-slate-400 leading-tight truncate">
-                            {speaker?.role ?? active.title}
-                        </p>
-                    </div>
-                    <button
-                        onClick={dismiss}
-                        title="Close"
-                        className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-slate-700/60 transition-colors cursor-pointer"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-
-                {/* Line */}
-                <div className="px-4 pb-3">
-                    <p className="text-slate-100 text-[15px] leading-relaxed min-h-[3.5rem]">{line.text}</p>
-
-                    <div className="flex items-center justify-between mt-2">
-                        {/* Progress pips */}
-                        <div className="flex items-center gap-1">
-                            {active.lines.map((_, i) => (
-                                <span
-                                    key={i}
-                                    className="h-1.5 rounded-full transition-all"
-                                    style={{
-                                        width: i === lineIndex ? '1.25rem' : '0.375rem',
-                                        background: i <= lineIndex ? accent : '#475569',
-                                    }}
-                                />
-                            ))}
-                        </div>
-
-                        <button
-                            onClick={next}
-                            className="flex items-center gap-1 px-3.5 py-1.5 rounded-xl font-bold text-sm text-slate-900 shadow-md transition-transform hover:scale-105 active:scale-95 cursor-pointer"
-                            style={{ background: accent }}
-                        >
-                            {isLast ? 'Got it' : 'Next'}
-                            <ChevronRight className="w-4 h-4" />
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
+                        {isLast ? 'Got it' : 'Next'}
+                        <ChevronRight className="w-4 h-4" />
+                    </span>
+                </>
+            }
+        >
+            {line.text}
+        </SpeechScene>
     );
 }

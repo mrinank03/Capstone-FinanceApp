@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { prisma } from '@fincraft/database';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireConsent } from '../middleware/auth';
-import type { PortfolioHolding, PortfolioResponse } from '@fincraft/shared';
+import { fdEarlyBreak, type PortfolioHolding, type PortfolioResponse } from '@fincraft/shared';
 
 const router = Router();
 
@@ -44,6 +44,9 @@ router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
         // they are valued from principal and carry their own fields.
         if (asset.category === 'fd') {
             if (!inv.principal || inv.principal <= 0) continue;
+            // avgPrice holds the amount deposited (principal compounds monthly).
+            const deposited = inv.avgPrice > 0 ? inv.avgPrice : inv.principal;
+            const early = fdEarlyBreak(deposited, inv.principal);
 
             holdings.push({
                 assetId: asset.id,
@@ -55,13 +58,19 @@ router.get('/', authenticate, requireConsent, asyncHandler(async (req, res) => {
                 avgPrice: inv.principal,
                 currentPrice: inv.principal,
                 currentValue: inv.principal,
-                profitLoss: 0, // interest compounds into the principal
-                profitLossPercent: 0,
+                profitLoss: early.interest,
+                profitLossPercent: deposited > 0 ? (early.interest / deposited) * 100 : 0,
                 riskLevel: 'low',
                 principal: inv.principal,
                 maturityDate: inv.maturityDate?.toISOString(),
                 apy: asset.apy || 0,
                 isMatured: inv.isMatured,
+                startDate: (inv.startDate ?? inv.createdAt).toISOString(),
+                termMonths: inv.termMonths ?? undefined,
+                deposited,
+                interestEarned: early.interest,
+                earlyBreakPayout: early.payout,
+                earlyBreakPenalty: early.penalty,
             });
 
             totalFDValue += inv.principal;

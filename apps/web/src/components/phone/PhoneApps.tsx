@@ -17,6 +17,7 @@ import { api, formatCoins } from '../../services/api';
 import { useGameStore } from '../../stores/game';
 import { useProgressionStore } from '../../stores/progression';
 import { useOverlayStore } from '../../stores/overlay';
+import { useTaxStore } from '../../stores/tax';
 import NarratorButton from '../narrator/NarratorButton';
 import JobsApp from '../jobs/JobsApp';
 
@@ -398,69 +399,182 @@ function PropertyApp() {
 // ===========================================
 
 function TaxApp() {
-    const { data, loading } = useEndpoint<any>('/api/tax/summary');
+    const [tab, setTab] = useState<'returns' | 'year' | 'calc'>('returns');
     const { openOverlay } = useOverlayStore();
-    if (loading) return <Loading />;
-    if (!data) return <Empty text="No tax information." />;
-
     return (
         <>
-            <Section title="This year" icon={Receipt}>
-                <Row label="Salary" value={formatCoins(data.annualSalary)} />
-                {data.annualRent > 0 && (
-                    <Row label="Rent received" value={formatCoins(data.annualRent)} tone="positive" hint={`${Math.round(data.rentalTaxableShare * 100)}% of it is taxable`} />
-                )}
-                <Row label="Tax bill" value={formatCoins(data.totalTax)} tone="negative" />
-                <Row label="Per month" value={formatCoins(data.monthlyTax)} tone="negative" />
-                <Row label="Take-home" value={formatCoins(data.netAnnualIncome)} tone="positive" />
-            </Section>
-
-            {!data.explained ? (
-                <p className="mx-3 mb-4 px-3 py-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
-                    You are being taxed, and right now that is all you need. Fin opens the box at Level 4,
-                    once you have something worth taxing.
-                </p>
-            ) : (
-                <>
-                    <Section title="How it is worked out" icon={Receipt}>
-                        {data.bands.map((band: any, i: number) => (
-                            <Row
-                                key={i}
-                                label={`${formatCoins(band.from)} – ${band.to === null ? 'above' : formatCoins(band.to)} at ${(band.rate * 100).toFixed(0)}%`}
-                                value={band.taxableInBand > 0 ? formatCoins(band.tax) : '—'}
-                                tone={band.tax > 0 ? 'negative' : 'neutral'}
-                                hint={band.taxableInBand > 0 ? `${formatCoins(band.taxableInBand)} fell in this band` : undefined}
-                            />
-                        ))}
-                    </Section>
-
-                    <Section title="Your rates" icon={TrendingUp}>
-                        <Row
-                            label="Effective rate"
-                            value={`${(data.effectiveRate * 100).toFixed(1)}%`}
-                            hint="Total tax divided by total income — always below your top band"
-                        />
-                        <Row
-                            label="Top band"
-                            value={`${(data.marginalRate * 100).toFixed(0)}%`}
-                            hint="Only the money inside this band pays this rate"
-                        />
-                        {data.taxOnRent > 0 && (
-                            <Row label="Extra tax from rent" value={formatCoins(data.taxOnRent)} tone="negative" />
-                        )}
-                    </Section>
-                </>
-            )}
-            {/* The Tax Office panel had no way in; it opens from here. */}
+            <div className="m-3 grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                {([['returns', 'Returns'], ['year', 'This year'], ['calc', 'Calculator']] as const).map(([id, label]) => (
+                    <button
+                        key={id}
+                        onClick={() => setTab(id)}
+                        className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${tab === id ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+            {tab === 'returns' && <TaxReturnsTab />}
+            {tab === 'year' && <TaxYearTab />}
+            {tab === 'calc' && <TaxCalculatorTab />}
+            {/* The Tax Office panel (how the slabs work) opens from here. */}
             <div className="px-3 pb-4">
                 <button
                     data-tutorial="phone-open-tax"
                     onClick={() => openOverlay('tax')}
-                    className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition-colors cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition-colors cursor-pointer"
                 >
                     Open the tax office
                 </button>
             </div>
+        </>
+    );
+}
+
+const fmtDay = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function TaxReturnsTab() {
+    const { data, loading } = useEndpoint<any>('/api/tax/returns');
+    const openReturn = useTaxStore((s) => s.openReturn);
+    if (loading) return <Loading />;
+    if (!data) return <Empty text="Could not load your returns." />;
+    return (
+        <>
+            {data.taxDue > 0 && (
+                <p className="mx-3 mb-1 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-300">
+                    {formatCoins(data.taxDue)} of tax is still owed; it will be taken from your next salary.
+                </p>
+            )}
+            <Section title="Income tax returns" icon={Receipt}>
+                {data.returns.length === 0 ? (
+                    <Empty text="No returns yet. Your first is filed on 31 March, when the financial year ends." />
+                ) : (
+                    data.returns.map((r: any) => (
+                        <button
+                            key={r.id}
+                            onClick={() => openReturn(r.id)}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 border-b border-slate-800 last:border-0 text-left hover:bg-slate-800/50 cursor-pointer"
+                        >
+                            <div className="min-w-0">
+                                <p className="text-[13px] font-bold text-white flex items-center gap-1.5">
+                                    {r.label}
+                                    {data.unseenId === r.id && <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px] font-bold">NEW</span>}
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                    Filed {fmtDay(r.filedAt)} · {r.balance > 0 ? `paid ${formatCoins(r.balance)}` : r.balance < 0 ? `refund ${formatCoins(-r.balance)}` : 'nil balance'}
+                                </p>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                        </button>
+                    ))
+                )}
+            </Section>
+        </>
+    );
+}
+
+function TaxYearTab() {
+    const { data, loading } = useEndpoint<any>('/api/tax/year');
+    if (loading) return <Loading />;
+    if (!data) return <Empty text="No tax information." />;
+    const e = data.estimate;
+    return (
+        <>
+            <Section title={`${data.label} so far`} icon={Receipt}>
+                <Row label="Salary" value={formatCoins(e.income.salary)} hint="Tax taken monthly on the payslip (TDS)" />
+                <Row label="Savings interest" value={formatCoins(e.income.savingsInterest)} />
+                <Row label="FD interest" value={formatCoins(e.income.fdInterest)} />
+                <Row label="Gig income" value={formatCoins(e.income.gigIncome)} />
+                <Row label="Rental income" value={formatCoins(e.income.rentIncome)} />
+                <Row label="Short-term gains" value={formatCoins(e.capitalGains.stcg)} hint={`20% above ${formatCoins(data.rules.allowance)}`} />
+                <Row label="Long-term gains" value={formatCoins(e.capitalGains.ltcg)} hint={`10% above ${formatCoins(data.rules.allowance)}`} />
+            </Section>
+            <Section title="If you filed today" icon={TrendingUp}>
+                <Row label="Income tax" value={formatCoins(e.incomeTax.totalTax)} tone="negative" />
+                <Row label="Capital gains tax" value={formatCoins(e.capitalGains.stcgTax + e.capitalGains.ltcgTax)} tone="negative" />
+                <Row label="Already paid (TDS)" value={formatCoins(e.tdsPaid)} tone="positive" />
+                <Row
+                    label={e.balance >= 0 ? 'Estimated tax payable' : 'Estimated refund'}
+                    value={formatCoins(Math.abs(e.balance))}
+                    tone={e.balance > 0 ? 'negative' : 'positive'}
+                    hint={`The return is filed on ${fmtDay(data.filingDate)}`}
+                />
+            </Section>
+        </>
+    );
+}
+
+function TaxCalculatorTab() {
+    const [income, setIncome] = useState('60000');
+    const [stcg, setStcg] = useState('0');
+    const [ltcg, setLtcg] = useState('0');
+    const [result, setResult] = useState<any>(null);
+
+    useEffect(() => {
+        const coins = (v: string) => Math.max(0, Math.round((parseFloat(v) || 0) * 100));
+        const t = setTimeout(() => {
+            api.get(`/api/tax/calculate?income=${coins(income)}&stcg=${coins(stcg)}&ltcg=${coins(ltcg)}`)
+                .then((r) => setResult(r.data.data))
+                .catch(() => setResult(null));
+        }, 250);
+        return () => clearTimeout(t);
+    }, [income, stcg, ltcg]);
+
+    const field = (label: string, value: string, set: (v: string) => void, hint: string) => (
+        <label className="block px-3 py-2 border-b border-slate-800 last:border-0">
+            <span className="text-slate-300 text-[12px] font-medium">{label}</span>
+            <input
+                type="number"
+                min={0}
+                value={value}
+                onChange={(e) => set(e.target.value)}
+                className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm tabular-nums focus:outline-none focus:border-rose-400"
+            />
+            <span className="text-slate-500 text-[10px]">{hint}</span>
+        </label>
+    );
+
+    const e = result;
+    const used = e ? e.incomeTax.bands.filter((b: any) => b.taxableInBand > 0) : [];
+    return (
+        <>
+            <Section title="Your numbers (per year)" icon={Wallet}>
+                {field('Yearly income', income, setIncome, 'Salary, interest, gigs and rent together')}
+                {field('Short-term gains', stcg, setStcg, 'Investments held under 12 months')}
+                {field('Long-term gains', ltcg, setLtcg, 'Investments held 12 months or more')}
+            </Section>
+            {e && (
+                <>
+                    <Section title="Income tax on slabs" icon={Receipt}>
+                        {used.length === 0 ? (
+                            <Empty text="No income, no income tax." />
+                        ) : (
+                            used.map((b: any, i: number) => (
+                                <Row
+                                    key={i}
+                                    label={`${formatCoins(b.from)} – ${b.to === null ? 'above' : formatCoins(b.to)} at ${(b.rate * 100).toFixed(0)}%`}
+                                    value={formatCoins(b.tax)}
+                                    tone="negative"
+                                    hint={`${formatCoins(b.taxableInBand)} in this slab`}
+                                />
+                            ))
+                        )}
+                        <Row label="Income tax" value={formatCoins(e.incomeTax.totalTax)} tone="negative" />
+                    </Section>
+                    <Section title="Capital gains tax" icon={TrendingUp}>
+                        <Row label="Short-term (20%)" value={formatCoins(e.capitalGains.stcgTax)} tone="negative" hint={`${formatCoins(e.capitalGains.stcgTaxable)} taxable after the ${formatCoins(e.capitalGains.allowance)} allowance`} />
+                        <Row label="Long-term (10%)" value={formatCoins(e.capitalGains.ltcgTax)} tone="negative" hint={`${formatCoins(e.capitalGains.ltcgTaxable)} taxable after the ${formatCoins(e.capitalGains.allowance)} allowance`} />
+                    </Section>
+                    <Section title="Total" icon={Landmark}>
+                        <Row label="Total tax" value={formatCoins(e.totalTax)} tone="negative" />
+                        <Row label="Kept after tax" value={formatCoins(e.income.total + e.capitalGains.stcg + e.capitalGains.ltcg - e.totalTax)} tone="positive" />
+                        <Row label="Effective rate" value={`${(e.effectiveRate * 100).toFixed(1)}%`} hint="Total tax ÷ everything earned" />
+                        <Row label="Top slab" value={`${(e.incomeTax.marginalRate * 100).toFixed(0)}%`} hint="Only the income inside it pays this rate" />
+                        <Row label="Tax per month on this salary" value={formatCoins(e.monthlyIncomeTax)} hint="What the payslip would deduct" />
+                    </Section>
+                </>
+            )}
         </>
     );
 }

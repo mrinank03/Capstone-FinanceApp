@@ -11,7 +11,8 @@ import {
     CATEGORY_LABELS,
     ASSET_CATEGORY_MIN_LEVEL,
     FD_PRODUCTS,
-    FD_PREMATURE_APY,
+    FD_EARLY_BREAK_PENALTY,
+    fdEarlyBreak,
 } from '@fincraft/shared';
 import {
     isPanicSellCondition,
@@ -285,7 +286,8 @@ router.post('/buy', authenticate, requireConsent, asyncHandler(async (req, res) 
             assetId: asset.id,
             quantity: newQuantity,
             avgPrice: newAvgPrice,
-            firstBoughtAt: new Date(),
+            // In-game date, so the 12-month long-term test counts game time.
+            firstBoughtAt: gameState.simTime,
         },
     });
 
@@ -395,11 +397,15 @@ router.post('/sell', authenticate, requireConsent, asyncHandler(async (req, res)
         });
     }
 
-    // Capital gains. A gain on paper is not a gain -- tax only bites here, at the
-    // moment the profit becomes real, which is the Level 5 lesson made mechanical.
+    // Capital gains. A gain on paper is not a gain -- it becomes real here, at
+    // the sale. Nothing is taken now: the gain (or loss) goes into the year's
+    // totals, short-term under 12 in-game months, long-term from 12, and is
+    // taxed in the 31 March return (20% / 10% above a 2,000 allowance each).
+    const state = await prisma.gameState.findUnique({ where: { userId }, select: { simTime: true, fyGains: true } });
+    const simNow = state?.simTime ?? new Date();
     const costBasis = Math.round(data.quantity * investment.avgPrice);
     const heldSince = investment.firstBoughtAt ?? investment.createdAt;
-    const holdingDays = Math.max(0, Math.floor((Date.now() - heldSince.getTime()) / 86400000));
+    const holdingDays = Math.max(0, Math.floor((simNow.getTime() - heldSince.getTime()) / 86400000));
     const gains = computeCapitalGains(saleValue, costBasis, holdingDays);
 
     // Record transaction
@@ -412,17 +418,28 @@ router.post('/sell', authenticate, requireConsent, asyncHandler(async (req, res)
         investmentId: investment.id,
     });
 
-    if (gains.tax > 0) {
-        await recordTransaction({
-            userId,
-            type: 'capital_gains_tax',
-            amount: -gains.tax,
-            description: `${gains.isLongTerm ? 'Long-term' : 'Short-term'} capital gains tax on ${asset.symbol}`,
-            assetId: asset.id,
-        });
+    if (gains.gain !== 0) {
+        const sale = {
+            asset: asset.symbol,
+            name: asset.name,
+            quantity: Number(data.quantity.toFixed(4)),
+            boughtOn: heldSince.toISOString(),
+            soldOn: simNow.toISOString(),
+            holdingDays,
+            cost: costBasis,
+            proceeds: saleValue,
+            gain: gains.gain,
+            type: gains.isLongTerm ? 'LTCG' : 'STCG',
+        };
+        const previous = Array.isArray(state?.fyGains) ? (state!.fyGains as any[]) : [];
         await prisma.gameState.update({
             where: { userId },
-            data: { capitalGainsYTD: { increment: gains.gain } },
+            data: {
+                capitalGainsYTD: { increment: gains.gain },
+                ...(gains.isLongTerm ? { fyLtcg: { increment: gains.gain } } : { fyStcg: { increment: gains.gain } }),
+                // Kept for the return's schedule of sales; capped so it stays small.
+                fyGains: [...previous, sale].slice(-200),
+            },
         });
     }
 
@@ -439,8 +456,9 @@ router.post('/sell', authenticate, requireConsent, asyncHandler(async (req, res)
                 gain: gains.gain,
                 isLongTerm: gains.isLongTerm,
                 rate: gains.rate,
-                tax: gains.tax,
-                netProceeds: gains.netProceeds,
+                // Taxed in the yearly return, not at the sale.
+                tax: 0,
+                netProceeds: saleValue,
                 holdingDays,
             },
         },
@@ -479,11 +497,23 @@ router.post('/fd/open', authenticate, requireConsent, asyncHandler(async (req, r
         throw createError('Insufficient funds', 400, 'INSUFFICIENT_FUNDS');
     }
 
-    // Calculate maturity date
-    const startDate = new Date();
+    // Dates are in game time: a 6-month deposit is six in-game months, so it
+    // matures on the date the HUD will actually show. Wall-clock dates meant a
+    // 6-month deposit took six real months.
+    const startDate = new Date(gameState.simTime);
     const termMonths = fdAsset.minTerm || 6;
     const maturityDate = new Date(startDate);
-    maturityDate.setMonth(maturityDate.getMonth() + termMonths);
+    maturityDate.setUTCMonth(maturityDate.getUTCMonth() + termMonths);
+
+    // One row per (user, deposit type). A matured deposit leaves a zero-value
+    // row behind, which would block opening the same term again.
+    const existing = await prisma.investment.findUnique({
+        where: { userId_assetId: { userId, assetId: fdAsset.id } },
+    });
+    if (existing && (existing.principal ?? 0) > 0 && !existing.isMatured) {
+        throw createError('You already have this deposit open. Pick another term, or wait for it to mature.', 400, 'FD_ALREADY_OPEN');
+    }
+    if (existing) await prisma.investment.delete({ where: { id: existing.id } });
 
     // Create FD investment
     const investment = await prisma.investment.create({
@@ -491,6 +521,9 @@ router.post('/fd/open', authenticate, requireConsent, asyncHandler(async (req, r
             userId,
             assetId: fdAsset.id,
             principal: data.amount,
+            // The worker compounds interest into principal, so the amount put in
+            // is kept here: it is what "interest earned" is measured against.
+            avgPrice: data.amount,
             termMonths,
             startDate,
             maturityDate,
@@ -541,7 +574,7 @@ router.get('/fd/products', authenticate, asyncHandler(async (req, res) => {
             ...p,
             maturityAmount: amount > 0 ? calculateMaturityAmount(amount, p.apy, p.termMonths) : null,
             interestEarned: amount > 0 ? calculateMaturityAmount(amount, p.apy, p.termMonths) - amount : null,
-            prematureApy: FD_PREMATURE_APY,
+            earlyBreakPenalty: FD_EARLY_BREAK_PENALTY,
         })),
     });
 }));
@@ -550,10 +583,9 @@ router.get('/fd/products', authenticate, asyncHandler(async (req, res) => {
  * POST /api/invest/fd/:id/close
  * Close a fixed deposit.
  *
- * Before maturity the contracted rate is torn up and interest is recomputed at
- * the penalty rate on the time actually served. The principal always comes back
- * -- what disappears is the growth the player thought they had, which is the
- * whole point of the Level 2 objective.
+ * The deposit's value is its principal, which the worker compounds monthly. At
+ * maturity the whole value is paid. Before it, the principal comes back in full
+ * but a quarter of the interest earned so far is kept as the penalty.
  */
 router.post('/fd/:id/close', authenticate, requireConsent, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
@@ -566,39 +598,28 @@ router.post('/fd/:id/close', authenticate, requireConsent, asyncHandler(async (r
     if (!investment || investment.asset.category !== 'fd' || !investment.principal) {
         throw createError('Deposit not found', 404, 'FD_NOT_FOUND');
     }
+    const gameState = await prisma.gameState.findUnique({ where: { userId }, select: { simTime: true } });
+    if (!gameState) throw createError('Game state not found', 404, 'NOT_FOUND');
 
-    const now = new Date();
-    const start = investment.startDate ?? investment.createdAt;
-    const maturity = investment.maturityDate ?? now;
-    const isPremature = now < maturity;
-
-    const monthsServed = Math.max(
-        0,
-        Math.floor((now.getTime() - start.getTime()) / (30 * 86400000))
-    );
-
-    const apy = isPremature ? FD_PREMATURE_APY : investment.asset.apy ?? 0;
-    const months = isPremature ? monthsServed : investment.termMonths ?? 0;
-    const payout = calculateMaturityAmount(investment.principal, apy, months);
-    const interest = payout - investment.principal;
-
-    // Interest the player would have received had they waited, for the
-    // explanation shown afterwards.
-    const wouldHaveEarned =
-        calculateMaturityAmount(
-            investment.principal,
-            investment.asset.apy ?? 0,
-            investment.termMonths ?? 0
-        ) - investment.principal;
+    const deposited = investment.avgPrice > 0 ? investment.avgPrice : investment.principal;
+    const currentValue = investment.principal;
+    const isPremature = !!investment.maturityDate && gameState.simTime < investment.maturityDate;
+    const { interest, penalty, payout } = isPremature
+        ? fdEarlyBreak(deposited, currentValue)
+        : { interest: Math.max(0, currentValue - deposited), penalty: 0, payout: currentValue };
 
     await prisma.investment.delete({ where: { id: investment.id } });
+    // The interest kept is income for the year's tax return.
+    if (interest - penalty > 0) {
+        await prisma.gameState.update({ where: { userId }, data: { fyFdInterest: { increment: interest - penalty } } });
+    }
 
     const transaction = await recordTransaction({
         userId,
         type: isPremature ? 'fd_withdraw' : 'fd_maturity',
         amount: payout,
         description: isPremature
-            ? `Broke ${investment.asset.name} early`
+            ? `Broke ${investment.asset.name} early (penalty ${(penalty / 100).toFixed(2)})`
             : `${investment.asset.name} matured`,
         assetId: investment.assetId,
     });
@@ -607,12 +628,11 @@ router.post('/fd/:id/close', authenticate, requireConsent, asyncHandler(async (r
         success: true,
         data: {
             payout,
-            principal: investment.principal,
+            deposited,
+            currentValue,
             interest,
+            penalty,
             isPremature,
-            penaltyApy: isPremature ? FD_PREMATURE_APY : null,
-            interestForgone: isPremature ? Math.max(0, wouldHaveEarned - interest) : 0,
-            monthsServed,
             transaction,
         },
     });

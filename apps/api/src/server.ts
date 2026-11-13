@@ -39,6 +39,7 @@ import careerRoutes from './routes/career';
 import taxRoutes from './routes/tax';
 import newsRoutes from './routes/news';
 import fuelRoutes from './routes/fuel';
+import dealershipRoutes from './routes/dealership';
 
 // Middleware
 import { errorHandler } from './middleware/error-handler';
@@ -134,6 +135,7 @@ app.use('/api/career', careerRoutes);
 app.use('/api/tax', taxRoutes);
 app.use('/api/news', newsRoutes);
 app.use('/api/fuel', fuelRoutes);
+app.use('/api/dealership', dealershipRoutes);
 
 // ===========================================
 // ERROR HANDLING

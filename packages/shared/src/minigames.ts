@@ -99,8 +99,8 @@ export const MINI_GAMES: MiniGame[] = [
             'You have one month of income and four places it can go. Move the sliders until the split is one you could actually live with — and repeat next month.',
         minLevel: 1,
         passMark: 3,
-        reward: { coins: 15000, gems: 3, xp: 40 },
-        income: 300000,
+        reward: { coins: 105000, gems: 3, xp: 40 },
+        income: 2100000,
         lesson:
             'Roughly half for needs, a fifth put away, and something left for wants. The exact numbers matter less than picking a split you will still be following in six months — a perfect budget you abandon loses to a rough one you keep.',
         buckets: [
@@ -147,7 +147,7 @@ export const MINI_GAMES: MiniGame[] = [
             'Six things land in your inbox. Mark each one safe or a scam. Take your time — the tells are all in the wording.',
         minLevel: 3,
         passMark: 5,
-        reward: { coins: 20000, gems: 4, xp: 50 },
+        reward: { coins: 140000, gems: 4, xp: 50 },
         lesson:
             'Almost every scam uses the same two levers: a return that could not exist, and a reason you must act right now. Anything real survives you closing the message and checking tomorrow.',
         items: [
@@ -186,7 +186,7 @@ export const MINI_GAMES: MiniGame[] = [
             {
                 id: 's5',
                 source: 'A friend of a friend online',
-                text: '"My cousin turned 500 into 50,000 in three weeks with this coin. Get in before the announcement on Friday."',
+                text: '"My cousin turned 3,500 into 350,000 in three weeks with this coin. Get in before the announcement on Friday."',
                 isBad: true,
                 explanation:
                     'One anecdote, no mechanism, and a deadline. Acting on unpublished news is also the part that is illegal.',
@@ -194,7 +194,7 @@ export const MINI_GAMES: MiniGame[] = [
             {
                 id: 's6',
                 source: 'Your employer',
-                text: '"Payslip for August attached. Gross 500.00, tax deducted 12.50, net 487.50."',
+                text: '"Payslip for August attached. Gross 2,800.00, tax deducted 319.33, net 2,480.67."',
                 isBad: false,
                 explanation:
                     'The arithmetic checks out against what you know you earn. Reconciling a payslip is a habit worth having.',
@@ -214,7 +214,7 @@ export const MINI_GAMES: MiniGame[] = [
             'Five headlines. For each, pick what it most likely does to your holdings. You are reasoning about direction, not predicting a price.',
         minLevel: 5,
         passMark: 4,
-        reward: { coins: 25000, gems: 5, xp: 60 },
+        reward: { coins: 175000, gems: 5, xp: 60 },
         lesson:
             'News moves different assets in different directions, which is exactly why holding several kinds is protection rather than clutter. And a single day of movement is not a reason to undo a decision you made for years.',
         rounds: [

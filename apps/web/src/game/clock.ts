@@ -30,23 +30,49 @@ export const REAL_MINUTES_PER_MONTH = 5;
 export const DAYS_PER_MONTH = 30;
 
 export const MONTH_LENGTH_MS = REAL_MINUTES_PER_MONTH * 60 * 1000;
-/** How far through the current in-game month we are, 0 .. 1. */
-export function monthProgress(now: number = Date.now()): number {
-    return (now % MONTH_LENGTH_MS) / MONTH_LENGTH_MS;
+
+/**
+ * One in-game day: ten real seconds at a five-minute month. The worker ticks
+ * one day at a time on these wall-clock boundaries, so the HUD can tell when a
+ * new day has landed without asking the server.
+ */
+export const DAY_MS = MONTH_LENGTH_MS / DAYS_PER_MONTH;
+
+/** Milliseconds until the worker's next day tick. */
+export function msUntilNextDay(now: number = Date.now()): number {
+    return DAY_MS - (now % DAY_MS);
+}
+
+/** Which wall-clock day slot `now` is in; changes exactly when a day ticks. */
+export function daySlot(now: number = Date.now()): number {
+    return Math.floor(now / DAY_MS);
 }
 
 /**
- * Milliseconds until the next in-game month rolls over.
- *
- * This is the countdown that matters to the player: rent, EMIs, card interest
- * and deposit interest all land on the first of the month.
+ * Milliseconds until the in-game calendar month ends — the 1st, when rent, EMIs
+ * and interest land. Months are calendar months (28 to 31 days), read from the
+ * in-game date in UTC like the server does.
  */
-export function msUntilNextMonth(now: number = Date.now()): number {
-    return MONTH_LENGTH_MS - (now % MONTH_LENGTH_MS);
+export function msUntilMonthEnd(simTime: string | Date, now: number = Date.now()): number {
+    const d = new Date(simTime);
+    const daysInMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const fullDaysAfterToday = daysInMonth - d.getUTCDate();
+    return fullDaysAfterToday * DAY_MS + msUntilNextDay(now);
+}
+
+/** How far through the in-game calendar month we are, 0 .. 1. */
+export function monthProgressOf(simTime: string | Date, now: number = Date.now()): number {
+    const d = new Date(simTime);
+    const daysInMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    return 1 - msUntilMonthEnd(simTime, now) / (daysInMonth * DAY_MS);
 }
 
 /**
  * The in-game date as DD/MM.
+ *
+ * Read in UTC, like the server: simTime carries a time of day, and in a local
+ * zone ahead of UTC the date would tip over early and show a day the server
+ * has not reached yet.
  *
  * The year is deliberately left off, and there is no wall clock anywhere in the
  * HUD. A day is ten real seconds, so an hour:minute readout would sweep past
@@ -58,8 +84,8 @@ export function formatGameDate(simTime: string | Date | undefined): string {
     if (!simTime) return '';
     const d = new Date(simTime);
     if (Number.isNaN(d.getTime())) return '';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
     return `${day}/${month}`;
 }
 
