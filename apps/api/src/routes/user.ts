@@ -9,6 +9,7 @@ import { ACHIEVEMENTS, getLevel, TUTORIAL_REWARD, TUTORIAL_MAX_STEP, calendarMon
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireParent } from '../middleware/auth';
 import { markDialogueSeen } from '../services/progression';
+import { salaryPayslip } from './career';
 
 const router = Router();
 
@@ -59,7 +60,10 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
                 monthlyExpenses: user.gameState.monthlyExpenses,
                 simDay: user.gameState.simDay,
                 // This calendar month's salary is waiting at the Job Centre (see routes/career.ts).
-                salaryDue: user.gameState.salaryPaidMonth !== calendarMonthKey(user.gameState.simTime),
+                // The latest month's salary credited (by the worker on the 1st), for
+                // the "salary credited" toast: it shows when this month key changes.
+                salaryPaidMonth: user.gameState.salaryPaidMonth,
+                lastPayslip: salaryPayslip(user.gameState.monthlyIncome),
                 tutorialStep: user.gameState.tutorialStep,
                 tutorialDone: user.gameState.tutorialDoneAt != null,
                 // Cars bought at the dealership; the client keeps only which is equipped.

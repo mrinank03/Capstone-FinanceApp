@@ -25,8 +25,10 @@ interface GameState {
     monthlyExpenses: number;
     /** In-game days elapsed, shown instead of a wall clock. */
     simDay: number;
-    /** This month's salary has not been collected at the Job Centre yet. */
-    salaryDue?: boolean;
+    /** Calendar month (calendarMonthKey) of the last salary the worker credited. */
+    salaryPaidMonth?: number;
+    /** That salary's payslip: gross, income tax at source, net. */
+    lastPayslip?: { gross: number; tax: number; net: number };
     /** First-run tutorial: the step to resume at, and whether it is finished. */
     tutorialStep: number;
     tutorialDone: boolean;

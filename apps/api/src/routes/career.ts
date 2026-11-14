@@ -6,12 +6,11 @@
  *   GET  /api/career         the current job, this month's payslip and status,
  *                            and every job in the listings (open or not yet)
  *   POST /api/career/switch  take another open job, starting next month
- *   POST /api/career/work    collect this month's salary (once per sim month)
+ *   (salary itself is credited by the worker on the 1st of each month)
  *
- * Salary is never paid automatically. The worker stopped paying it daily; the
- * player clicks Work at the Job Centre once per in-game calendar month (once in
- * January, once in February — the 31st and then the 1st is fine). A month not
- * collected before it ends is lost. Income tax comes off the payslip.
+ * Salary is paid automatically: the worker credits the whole month's salary
+ * on the 1st, with income tax taken off at source (TDS), and the HUD shows a
+ * small "salary credited" toast. There is nothing to collect.
  *
  * "Month" here is the calendar month of simTime (see calendarMonthKey), the same
  * month the HUD date shows. salaryPaidMonth and pendingCareerMonth hold those keys.
@@ -109,51 +108,6 @@ router.post('/switch', authenticate, requireConsent, asyncHandler(async (req, re
         success: true,
         data: { currentJobId: current.id, nextJobId: cancel ? null : job.id, startsMonth: cancel ? null : calendarMonthName(startsMonth) },
     });
-}));
-
-router.post('/work', authenticate, requireConsent, asyncHandler(async (req, res) => {
-    const userId = req.user!.id;
-    const state = await loadState(userId);
-    const monthKey = calendarMonthKey(state.simTime);
-    const month = calendarMonthName(monthKey);
-    const job = careerFor(state.careerJobId);
-    const slip = salaryPayslip(job.salary);
-
-    // Claim the month and credit the salary in one database transaction, so
-    // the month can never be marked worked without the money arriving. The
-    // check runs on the state read inside that transaction: a second click or
-    // tab conflicts, retries, sees the month taken and is refused.
-    await recordTransaction(
-        { userId, type: 'income', amount: slip.gross, description: `Salary — ${job.title}, ${month}` },
-        (current) => {
-            if (current.salaryPaidMonth === monthKey) {
-                throw createError("You've already worked this month. Come back next month.", 409, 'ALREADY_WORKED');
-            }
-            return { salaryPaidMonth: monthKey, monthlyIncome: job.salary, fySalary: { increment: slip.gross } };
-        }
-    );
-    if (slip.tax > 0) {
-        await recordTransaction(
-            { userId, type: 'tax', amount: -slip.tax, description: `Income tax on salary — ${month}` },
-            () => ({ taxPaidThisYear: { increment: slip.tax }, fyTds: { increment: slip.tax } })
-        );
-    }
-
-    // Tax a past return found payable but cash and savings could not cover is
-    // taken from this salary.
-    let taxRecovered = 0;
-    const after = await prisma.gameState.findUnique({ where: { userId }, select: { taxDue: true, cash: true } });
-    if (after && after.taxDue > 0 && after.cash > 0) {
-        taxRecovered = Math.min(after.taxDue, after.cash, slip.net);
-        if (taxRecovered > 0) {
-            await recordTransaction(
-                { userId, type: 'tax', amount: -taxRecovered, description: 'Unpaid income tax from last year\'s return' },
-                () => ({ taxDue: { decrement: taxRecovered } })
-            );
-        }
-    }
-
-    res.json({ success: true, data: { job: { id: job.id, title: job.title, employer: job.employer, icon: job.icon }, month, ...slip, taxRecovered } });
 }));
 
 export default router;

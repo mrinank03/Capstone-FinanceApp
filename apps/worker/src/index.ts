@@ -50,6 +50,8 @@ import {
     monthlyFixedExpenses,
     taxYearOf,
     taxYearLabel,
+    careerFor,
+    calendarMonthName,
 } from '@fincraft/shared';
 import {
     createRNG,
@@ -58,6 +60,7 @@ import {
     generateEvents,
     splitPayment,
     computeTaxReturn,
+    monthlyTaxDeduction,
 } from '@fincraft/simulation';
 
 // parseFloat rather than parseInt: a month is the configured unit and someone
@@ -409,6 +412,39 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
     let rentReceived = 0;
     let cardInterest = 0;
 
+    // ---- Salary: credited automatically on the 1st ----
+    //
+    // The whole month's salary lands on the 1st, with income tax taken off at
+    // source (TDS) like a real payslip. A job switched to last month starts
+    // today, so it is promoted first and this month is paid at the new rate.
+    // salaryPaidMonth guards against paying a month twice.
+    let salaryPaid: { monthKey: number; gross: number; tax: number } | null = null;
+    let taxRecovered = 0;
+    const monthKey = calendarMonthKey(simTime);
+    if (isMonthStart && state.salaryPaidMonth !== monthKey) {
+        let jobId = state.careerJobId;
+        const pending = state.pendingCareerJobId ? CAREER_BY_ID[state.pendingCareerJobId] : undefined;
+        if (pending && state.pendingCareerMonth !== null && monthKey >= state.pendingCareerMonth) {
+            await prisma.gameState.updateMany({
+                where: { userId, pendingCareerJobId: pending.id },
+                data: { careerJobId: pending.id, monthlyIncome: pending.salary, pendingCareerJobId: null, pendingCareerMonth: null },
+            });
+            jobId = pending.id;
+        }
+        const job = careerFor(jobId);
+        const tax = monthlyTaxDeduction(job.salary * 12);
+        const month = calendarMonthName(monthKey);
+        // First in the day's ledger, so the day's bills are paid out of it.
+        const salaryEntries: LedgerEntry[] = [{ type: 'income', amount: job.salary, description: `Salary — ${job.title}, ${month}` }];
+        if (tax > 0) salaryEntries.push({ type: 'tax', amount: -tax, description: `Income tax on salary — ${month}` });
+        // Tax an earlier return left unpaid comes out of this salary.
+        if (state.taxDue > 0) {
+            salaryEntries.push({ type: 'tax', amount: -Math.min(state.taxDue, job.salary - tax), description: 'Unpaid income tax from last year\'s return', ref: 'taxdue' });
+        }
+        entries.unshift(...salaryEntries);
+        salaryPaid = { monthKey, gross: job.salary, tax };
+    }
+
     if (isMonthStart) {
         // Rent. Taxable, which is why the tax figure above already includes it.
         for (const property of rentedProperties) {
@@ -536,6 +572,7 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
 
     // ---- Write everything ----
     const { cash: finalCash, applied } = await applyLedger(userId, state.cash, entries, simTime);
+    taxRecovered = Math.abs(applied.get('taxdue') ?? 0);
 
     for (const record of eventRecords) {
         await prisma.occurredEvent.create({
@@ -642,6 +679,16 @@ async function processDay(userId: string, simTime: Date): Promise<void> {
             creditCardInterest: cardInterest > 0 ? { increment: cardInterest } : undefined,
             // Income for the year's tax return.
             fySavingsInterest: savingsInterest > 0 ? { increment: savingsInterest } : undefined,
+            ...(salaryPaid
+                ? {
+                      salaryPaidMonth: salaryPaid.monthKey,
+                      monthlyIncome: salaryPaid.gross,
+                      fySalary: { increment: salaryPaid.gross },
+                      fyTds: { increment: salaryPaid.tax },
+                      taxPaidThisYear: { increment: salaryPaid.tax },
+                  }
+                : {}),
+            taxDue: taxRecovered > 0 ? { decrement: taxRecovered } : undefined,
             fyRentIncome: rentReceived > 0 ? { increment: rentReceived } : undefined,
             rentalIncomeYTD: rentReceived > 0 ? { increment: rentReceived } : undefined,
             monthlyExpenses,

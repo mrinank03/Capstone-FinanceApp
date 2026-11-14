@@ -1,22 +1,20 @@
 /**
  * Job Centre: the player's career.
  *
- * Two large tiles:
- *   - Work: collect this month's salary. Once per in-game month. The screen
- *     fades to black and back, then "MONEY CREDITED" (stores/work.ts). Nothing
- *     to play.
- *   - Job listings: every career job (packages/shared/src/careers.ts), two more
- *     each level. Compare them and switch to any open one. A switch starts
- *     next month; this month is still paid by the current job.
+ * Salary is not collected here any more: the worker credits it automatically
+ * on the 1st of every month (income tax taken off), and a small toast says so.
+ *
+ * One large tile, Job listings: every career job (packages/shared/src/careers.ts),
+ * two more each level. Compare them and switch to any open one. A switch
+ * starts next month; this month is still paid by the current job.
  *
  * Side gigs are not here. They are the phone's Gigs app.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Briefcase, ChevronLeft, Clock, Car, Gift, Lock, CheckCircle2, ListChecks } from 'lucide-react';
+import { ChevronLeft, Clock, Car, Gift, Lock, CheckCircle2, ListChecks, CalendarCheck } from 'lucide-react';
 import { api, formatCoins } from '../../services/api';
 import { useGameStore } from '../../stores/game';
-import { useWorkStore } from '../../stores/work';
 
 interface Payslip { gross: number; tax: number; net: number }
 
@@ -64,7 +62,6 @@ export default function CareerPanel() {
     const [view, setView] = useState<'home' | 'listings'>('home');
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const working = useWorkStore((s) => s.phase !== 'idle');
 
     const load = useCallback(() => {
         api.get('/api/career')
@@ -207,39 +204,27 @@ export default function CareerPanel() {
                 </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
-                {/* WORK */}
-                <button
-                    onClick={() => void useWorkStore.getState().work()}
-                    disabled={data.paid || working}
-                    className={`aspect-square rounded-2xl border-2 flex flex-col items-center justify-center gap-2 p-3 text-center transition-all cursor-pointer disabled:cursor-not-allowed ${
-                        data.paid
-                            ? 'bg-slate-900/60 border-slate-700'
-                            : 'bg-gradient-to-b from-amber-400/25 to-amber-600/10 border-amber-400/70 hover:scale-[1.03] hover:border-amber-300'
-                    }`}
-                >
-                    {data.paid ? <CheckCircle2 className="w-12 h-12 text-emerald-400" /> : <Briefcase className="w-12 h-12 text-amber-300" />}
-                    <p className="font-display font-black text-white text-xl">Work</p>
-                    <p className={`text-[11px] leading-snug ${data.paid ? 'text-slate-400' : 'text-amber-200'}`}>
-                        {data.paid
-                            ? `Done for ${data.month}. Back on 1 ${data.nextMonth}.`
-                            : `Collect ${formatCoins(data.payslip.net)} · ${data.daysLeft} day${data.daysLeft === 1 ? '' : 's'} left`}
-                    </p>
-                </button>
+            {/* JOB LISTINGS: one double-width tile */}
+            <button
+                onClick={() => setView('listings')}
+                className="w-full aspect-[2/1] rounded-2xl border-2 bg-gradient-to-b from-sky-400/20 to-sky-600/10 border-sky-400/60 flex flex-col items-center justify-center gap-2 p-4 text-center transition-all cursor-pointer hover:scale-[1.02] hover:border-sky-300"
+            >
+                <ListChecks className="w-14 h-14 text-sky-300" />
+                <p className="font-display font-black text-white text-2xl">Job listings</p>
+                <p className="text-xs text-sky-200 leading-snug">{openCount} open job{openCount === 1 ? '' : 's'} · compare & switch</p>
+            </button>
 
-                {/* JOB LISTINGS */}
-                <button
-                    onClick={() => setView('listings')}
-                    className="aspect-square rounded-2xl border-2 bg-gradient-to-b from-sky-400/20 to-sky-600/10 border-sky-400/60 flex flex-col items-center justify-center gap-2 p-3 text-center transition-all cursor-pointer hover:scale-[1.03] hover:border-sky-300"
-                >
-                    <ListChecks className="w-12 h-12 text-sky-300" />
-                    <p className="font-display font-black text-white text-xl">Job listings</p>
-                    <p className="text-[11px] text-sky-200 leading-snug">{openCount} open job{openCount === 1 ? '' : 's'} · compare & switch</p>
-                </button>
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-[12px] text-emerald-200">
+                {data.paid ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <CalendarCheck className="w-4 h-4 shrink-0" />}
+                <span>
+                    {data.paid
+                        ? `${data.month}'s salary is in your account. Next payday: 1 ${data.nextMonth}.`
+                        : `Your salary is credited automatically on the 1st of every month.`}
+                </span>
             </div>
 
             <div className="rounded-xl bg-slate-900/70 border border-slate-800 overflow-hidden">
-                <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 bg-slate-800/60">THIS MONTH'S PAYSLIP</p>
+                <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 bg-slate-800/60">MONTHLY PAYSLIP · CREDITED ON THE 1ST</p>
                 {[
                     ['Gross salary', `+${formatCoins(data.payslip.gross)}`, 'text-white'],
                     ['Income tax', `−${formatCoins(data.payslip.tax)}`, 'text-rose-400'],
@@ -251,7 +236,6 @@ export default function CareerPanel() {
                 ))}
             </div>
 
-            {!data.paid && <p className="text-[11px] text-slate-400 text-center">Work once each month to get paid. Miss a month and that salary is gone.</p>}
             <p className="text-[11px] text-slate-500 text-center">Want extra money? Side gigs are in the Gigs app on your phone.</p>
         </div>
     );

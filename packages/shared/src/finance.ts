@@ -350,7 +350,11 @@ export interface PropertyListing {
     name: string;
     description: string;
     price: number;
-    /** Minimum finance level before this appears in Rex's listings. */
+    /**
+     * Finance level from which this can be bought. Every listing opens at
+     * Level 3, together with the property market itself: once you can buy
+     * property, you can buy any of it, and the price is the only gate.
+     */
     minLevel: number;
     /** Whether this can serve as the player's primary home. */
     canBePrimary: boolean;
@@ -390,7 +394,7 @@ export const PROPERTY_LISTINGS: PropertyListing[] = [
         name: 'City Studio',
         description: 'Too small to live in comfortably. Ideal to let out.',
         price: 2240000,
-        minLevel: 4,
+        minLevel: 3,
         canBePrimary: false,
         monthlyRent: yieldRent(2240000),
         appreciation: 0.035,
@@ -400,7 +404,7 @@ export const PROPERTY_LISTINGS: PropertyListing[] = [
         name: 'Suburban Duplex',
         description: 'Two units, two tenants, one mortgage.',
         price: 8400000,
-        minLevel: 4,
+        minLevel: 3,
         canBePrimary: true,
         monthlyRent: yieldRent(8400000),
         appreciation: 0.05,
@@ -410,7 +414,7 @@ export const PROPERTY_LISTINGS: PropertyListing[] = [
         name: 'Skyline Penthouse',
         description: 'Expensive to buy, expensive to hold, excellent to own.',
         price: 19600000,
-        minLevel: 5,
+        minLevel: 3,
         canBePrimary: true,
         monthlyRent: yieldRent(19600000),
         appreciation: 0.055,
@@ -420,10 +424,100 @@ export const PROPERTY_LISTINGS: PropertyListing[] = [
         name: 'High Street Shopfront',
         description: 'A commercial let. Higher yield, and a tenant who can leave.',
         price: 11200000,
-        minLevel: 5,
+        minLevel: 3,
         canBePrimary: false,
         monthlyRent: yieldRent(11200000),
         appreciation: 0.045,
+    },
+    {
+        id: 'prop_student_bedsit',
+        name: 'Student Bedsit',
+        description: 'One room near the college. Cheap, and never empty for long.',
+        price: 1750000,
+        minLevel: 3,
+        canBePrimary: false,
+        monthlyRent: yieldRent(1750000),
+        appreciation: 0.03,
+    },
+    {
+        id: 'prop_garden_cottage',
+        name: 'Garden Cottage',
+        description: 'Small, quiet, with a garden you will actually use.',
+        price: 4200000,
+        minLevel: 3,
+        canBePrimary: true,
+        monthlyRent: yieldRent(4200000),
+        appreciation: 0.04,
+    },
+    {
+        id: 'prop_downtown_loft',
+        name: 'Downtown Loft',
+        description: 'Open plan, high ceilings, five minutes from everything.',
+        price: 5600000,
+        minLevel: 3,
+        canBePrimary: true,
+        monthlyRent: yieldRent(5600000),
+        appreciation: 0.045,
+    },
+    {
+        id: 'prop_cafe_unit',
+        name: 'Corner Café Unit',
+        description: 'A small commercial let on a busy corner.',
+        price: 7000000,
+        minLevel: 3,
+        canBePrimary: false,
+        monthlyRent: yieldRent(7000000),
+        appreciation: 0.04,
+    },
+    {
+        id: 'prop_lakeside_bungalow',
+        name: 'Lakeside Bungalow',
+        description: 'Single storey, water view, room for a family.',
+        price: 8400000,
+        minLevel: 3,
+        canBePrimary: true,
+        monthlyRent: yieldRent(8400000),
+        appreciation: 0.045,
+    },
+    {
+        id: 'prop_twin_townhouses',
+        name: 'Twin Townhouses',
+        description: 'Two homes side by side: live in one, let the other, or let both.',
+        price: 15000000,
+        minLevel: 3,
+        canBePrimary: true,
+        monthlyRent: yieldRent(15000000),
+        appreciation: 0.05,
+    },
+    {
+        id: 'prop_beach_villa',
+        name: 'Beach Villa',
+        description: 'On the sand, with the sea at the bottom of the garden.',
+        price: 24500000,
+        minLevel: 3,
+        canBePrimary: true,
+        monthlyRent: yieldRent(24500000),
+        appreciation: 0.055,
+    },
+    {
+        id: 'prop_office_floor',
+        name: 'Office Floor',
+        description: 'A whole floor of a city office block, let to businesses.',
+        price: 28000000,
+        minLevel: 3,
+        canBePrimary: false,
+        monthlyRent: yieldRent(28000000),
+        appreciation: 0.05,
+    },
+    {
+        id: 'prop_hillside_mansion',
+        name: 'Hillside Mansion',
+        description: 'Gates, a long drive and a view over the whole city.',
+        price: 42000000,
+        minLevel: 3,
+        canBePrimary: true,
+        monthlyRent: yieldRent(42000000),
+        appreciation: 0.06,
     },
 ];
 

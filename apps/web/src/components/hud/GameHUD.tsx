@@ -125,22 +125,15 @@ export default function GameHUD() {
                     </div>
                 </div>
 
-                {/* RIGHT — this month's salary: waiting at the Job Centre, or collected */}
+                {/* RIGHT — salary: credited automatically on the 1st */}
                 <div className={`${panel} ${SIDE_PANEL} px-3 flex items-center justify-center gap-2`}>
                     <div className="flex items-center gap-2">
-                        <Briefcase className={`w-4 h-4 ${gameState.salaryDue ? 'text-amber-300' : 'text-emerald-400'}`} />
+                        <Briefcase className="w-4 h-4 text-emerald-400" />
                         <div>
                             <p className="text-[10px] text-slate-400 leading-tight">
                                 Salary {formatCoins(gameState.monthlyIncome)}/mo
                             </p>
-                            {gameState.salaryDue ? (
-                                <p className="text-amber-300 text-xs font-bold leading-tight flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                                    Collect at Job Centre
-                                </p>
-                            ) : (
-                                <p className="text-emerald-400 text-xs font-bold leading-tight">Paid this month ✓</p>
-                            )}
+                            <p className="text-emerald-400 text-xs font-bold leading-tight">Credited on the 1st</p>
                         </div>
                     </div>
                 </div>
