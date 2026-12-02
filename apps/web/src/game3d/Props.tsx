@@ -183,28 +183,82 @@ function Statue({ position }: { position: [number, number, number] }) {
     );
 }
 
-// Golden-arches "M": two overlapping semicircular arcs. TorusGeometry's ring
-// sits in the local XY plane by default with θ=0 at +X, so `arc={Math.PI}`
-// with no extra rotation already sweeps from +X up through the top to -X —
-// exactly the "∩" shape wanted, with no rotation math to get wrong. Two of
-// them offset sideways so their inner legs overlap read as a single M.
-function GoldenArches({ position }: { position: [number, number, number] }) {
-    const gold = { color: '#ffc72c', metalness: 0.75, roughness: 0.25 };
+// McDonald's logo, drawn once onto a canvas texture: tall pointed golden
+// arches standing on a red trapezoid sign with "McDonald's" in white, like the
+// real roadside sign. A texture rather than geometry, because the arches'
+// parabolic shape and the lettering can't be built convincingly from boxes.
+function makeMcdonaldsLogo(): THREE.CanvasTexture {
+    const W = 1024, H = 720;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d')!;
+
+    // Red sign, wider at the top, with a darker rim.
+    const panelTop = 430, panelBottom = 700;
+    const trap = () => {
+        g.beginPath();
+        g.moveTo(70, panelTop); g.lineTo(954, panelTop);
+        g.lineTo(890, panelBottom); g.lineTo(134, panelBottom);
+        g.closePath();
+    };
+    trap();
+    g.fillStyle = '#7f1d1d'; g.fill();
+    g.save();
+    g.translate(W / 2, (panelTop + panelBottom) / 2); g.scale(0.975, 0.93); g.translate(-W / 2, -(panelTop + panelBottom) / 2);
+    trap();
+    const red = g.createLinearGradient(0, panelTop, 0, panelBottom);
+    red.addColorStop(0, '#e1251b'); red.addColorStop(1, '#c41a12');
+    g.fillStyle = red; g.fill();
+    g.restore();
+
+    // Golden arches: two tall, pointed arches whose inner legs meet.
+    const arch = (cx: number, w: number, top: number, base: number) => {
+        g.beginPath();
+        g.moveTo(cx - w / 2, base);
+        g.bezierCurveTo(cx - w / 2, base - (base - top) * 0.95, cx - w * 0.14, top, cx, top);
+        g.bezierCurveTo(cx + w * 0.14, top, cx + w / 2, base - (base - top) * 0.95, cx + w / 2, base);
+        g.stroke();
+    };
+    const gold = g.createLinearGradient(170, 0, 850, 0);
+    gold.addColorStop(0, '#ffd42a'); gold.addColorStop(0.5, '#ffc72c'); gold.addColorStop(1, '#f5b400');
+    g.lineCap = 'butt';
+    // Soft shadow edge first, then the face of the arches.
+    g.strokeStyle = '#c98a00'; g.lineWidth = 104;
+    arch(352, 330, 64, 475); arch(672, 330, 64, 475);
+    g.strokeStyle = gold; g.lineWidth = 88;
+    arch(352, 330, 64, 475); arch(672, 330, 64, 475);
+
+    // Lettering
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 132px "Arial Rounded MT Bold", "Arial Black", Arial, sans-serif';
+    g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowOffsetY = 5; g.shadowBlur = 6;
+    g.fillText("McDonald's", W / 2, 590, 760);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+/** The logo as a two-sided sign: one plane each way so neither side reads mirrored. */
+function McdonaldsLogo({ position, width }: { position: [number, number, number]; width: number }) {
+    const tex = useMemo(makeMcdonaldsLogo, []);
+    useEffect(() => () => tex.dispose(), [tex]);
+    const size: [number, number] = [width, width * (720 / 1024)];
     return (
         <group position={position}>
-            <mesh position={[-0.16, 0, 0]} castShadow>
-                <torusGeometry args={[0.22, 0.045, 10, 24, Math.PI]} />
-                <meshStandardMaterial {...gold} />
-            </mesh>
-            <mesh position={[0.16, 0, 0]} castShadow>
-                <torusGeometry args={[0.22, 0.045, 10, 24, Math.PI]} />
-                <meshStandardMaterial {...gold} />
-            </mesh>
+            {[0, Math.PI].map((ry) => (
+                <mesh key={ry} rotation={[0, ry, 0]} position={[0, 0, ry ? -0.006 : 0.006]}>
+                    <planeGeometry args={size} />
+                    <meshStandardMaterial map={tex} transparent alphaTest={0.3} roughness={0.45} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.25} />
+                </mesh>
+            ))}
         </group>
     );
 }
 
-/** A fast-food stand with a roadside golden-arches "M" sign. */
+/** A fast-food stand with a tall roadside McDonald's sign. */
 function Mcdonalds({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
     return (
         <group position={position} rotation={[0, rotation, 0]}>
@@ -226,13 +280,15 @@ function Mcdonalds({ position, rotation = 0 }: { position: [number, number, numb
                 <boxGeometry args={[0.7, 0.5, 0.03]} />
                 <meshStandardMaterial color="#bfe3f5" transparent opacity={0.6} metalness={0.4} roughness={0.15} />
             </mesh>
+            {/* Logo on the roof edge, over the order window */}
+            <McdonaldsLogo position={[0, 1.42, 0.92]} width={0.8} />
 
-            {/* Roadside sign: pole + golden arches on top */}
-            <mesh position={[1.5, 0.75, 0]} castShadow>
-                <cylinderGeometry args={[0.05, 0.06, 1.5, 8]} />
-                <meshStandardMaterial color="#94a3b8" roughness={0.6} />
+            {/* Roadside sign: tall pole with the logo on top */}
+            <mesh position={[1.5, 1.2, 0]} castShadow>
+                <cylinderGeometry args={[0.06, 0.07, 2.4, 10]} />
+                <meshStandardMaterial color="#94a3b8" metalness={0.5} roughness={0.5} />
             </mesh>
-            <GoldenArches position={[1.5, 1.75, 0]} />
+            <McdonaldsLogo position={[1.5, 2.85, 0]} width={1.4} />
         </group>
     );
 }
@@ -322,9 +378,275 @@ function ParkPlaza({ position }: { position: [number, number, number] }) {
 // pulling up alongside the pump in a car (which is wider than a pedestrian)
 // still counts as "there".
 const REFUEL_RADIUS = 2.4;
-// Mirrors REFUEL_COST in apps/api/src/routes/fuel.ts — the server is the one
-// that actually enforces it, this is only for the prompt's own copy.
-const REFUEL_COST = 15;
+// Fuel costs 1.00 for every percent of the tank that is missing (arrive at 23%,
+// pay 77). Mirrors refillCost in apps/api/src/routes/fuel.ts — the server is
+// the one that charges; this is only for the prompt's own copy.
+const FUEL_PRICE_PER_PERCENT = 100;
+const refillCost = (fuel01: number) =>
+    (100 - Math.floor(Math.min(100, Math.max(0, fuel01 * 100)))) * FUEL_PRICE_PER_PERCENT;
+
+// ---------------------------------------------------------------------------
+// Petrol station
+//
+// A full forecourt rather than a lone pump: asphalt apron with painted bays,
+// a raised island with two modern dispensers and safety bollards, a canopy on
+// four columns with a red fascia and glowing downlights, a small mini-mart
+// with a lit shopfront, a fuel price board, an air & water stand and planters.
+// No brand marks. Everything is in the station's local frame: the island runs
+// along X, the shop sits behind it at -Z, and the road side is +Z.
+// ---------------------------------------------------------------------------
+
+const STATION_RED = '#d72d2d';
+const STATION_WHITE = '#f4f6f8';
+
+/** Digital fuel price board, drawn once to a canvas. */
+function makePriceBoard(): THREE.CanvasTexture {
+    const W = 256, H = 448;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#0b1220';
+    g.fillRect(0, 0, W, H);
+    // Header
+    g.fillStyle = STATION_RED;
+    g.fillRect(0, 0, W, 92);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 54px "Arial Black", Arial, sans-serif';
+    g.fillText('FUEL', W / 2, 50);
+    // Price rows
+    const rows: [string, string, string][] = [
+        ['UNLEADED', '1.05', '#fbbf24'],
+        ['PREMIUM', '1.19', '#fbbf24'],
+        ['DIESEL', '0.98', '#fbbf24'],
+        ['EV CHARGE', '0.42', '#4ade80'],
+    ];
+    rows.forEach(([label, price, colour], i) => {
+        const y = 128 + i * 82;
+        g.fillStyle = '#1e293b';
+        g.fillRect(14, y - 4, W - 28, 70);
+        g.fillStyle = '#cbd5e1';
+        g.textAlign = 'left';
+        g.font = 'bold 22px Arial, sans-serif';
+        g.fillText(label, 26, y + 16);
+        g.fillStyle = colour;
+        g.textAlign = 'right';
+        g.font = 'bold 40px "Courier New", monospace';
+        g.shadowColor = colour; g.shadowBlur = 10;
+        g.fillText(price, W - 26, y + 44);
+        g.shadowBlur = 0;
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+function PriceTotem({ position }: { position: [number, number, number] }) {
+    const tex = useMemo(makePriceBoard, []);
+    useEffect(() => () => tex.dispose(), [tex]);
+    const w = 0.5, h = w * (448 / 256);
+    const cy = 0.32 + h / 2;
+    return (
+        <group position={position}>
+            {/* Plinth and frame */}
+            <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.66, 0.32, 0.26]} />
+                <meshStandardMaterial color="#374151" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, cy, 0]} castShadow>
+                <boxGeometry args={[w + 0.08, h + 0.08, 0.16]} />
+                <meshStandardMaterial color="#1f2937" metalness={0.4} roughness={0.5} />
+            </mesh>
+            <mesh position={[0, cy + h / 2 + 0.07, 0]} castShadow>
+                <boxGeometry args={[w + 0.12, 0.08, 0.2]} />
+                <meshStandardMaterial color={STATION_RED} roughness={0.5} />
+            </mesh>
+            {[0, Math.PI].map((ry) => (
+                <mesh key={ry} rotation={[0, ry, 0]} position={[0, cy, ry ? -0.082 : 0.082]}>
+                    <planeGeometry args={[w, h]} />
+                    <meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.55} roughness={0.4} />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
+/** One modern dispenser: white cabinet, red header, lit screen, a nozzle and hose each side. */
+function FuelDispenser({ position }: { position: [number, number, number] }) {
+    return (
+        <group position={position}>
+            {/* Plinth */}
+            <mesh position={[0, 0.03, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.5, 0.06, 0.34]} />
+                <meshStandardMaterial color="#4b5563" roughness={0.8} />
+            </mesh>
+            {/* Cabinet */}
+            <mesh position={[0, 0.5, 0]} castShadow>
+                <boxGeometry args={[0.42, 0.88, 0.26]} />
+                <meshStandardMaterial color={STATION_WHITE} roughness={0.35} metalness={0.1} />
+            </mesh>
+            {/* Red side panels */}
+            {[-1, 1].map((sx) => (
+                <mesh key={sx} position={[sx * 0.215, 0.5, 0]} castShadow>
+                    <boxGeometry args={[0.02, 0.88, 0.27]} />
+                    <meshStandardMaterial color={STATION_RED} roughness={0.4} />
+                </mesh>
+            ))}
+            {/* Header with a light strip */}
+            <mesh position={[0, 1.02, 0]} castShadow>
+                <boxGeometry args={[0.46, 0.16, 0.3]} />
+                <meshStandardMaterial color={STATION_RED} roughness={0.4} />
+            </mesh>
+            {[-1, 1].map((sz) => (
+                <mesh key={sz} position={[0, 1.02, sz * 0.152]}>
+                    <boxGeometry args={[0.38, 0.03, 0.005]} />
+                    <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={1.2} />
+                </mesh>
+            ))}
+            {/* Screens and keypads, front and back */}
+            {[-1, 1].map((sz) => (
+                <group key={sz} position={[0, 0, sz * 0.132]} rotation={[0, sz > 0 ? 0 : Math.PI, 0]}>
+                    <mesh position={[0, 0.74, 0]}>
+                        <boxGeometry args={[0.3, 0.18, 0.012]} />
+                        <meshStandardMaterial color="#0b1220" emissive="#22d3ee" emissiveIntensity={0.55} />
+                    </mesh>
+                    <mesh position={[0, 0.55, 0]}>
+                        <boxGeometry args={[0.14, 0.1, 0.012]} />
+                        <meshStandardMaterial color="#1f2937" />
+                    </mesh>
+                    <mesh position={[0, 0.3, 0]}>
+                        <boxGeometry args={[0.3, 0.2, 0.008]} />
+                        <meshStandardMaterial color="#e5e7eb" roughness={0.3} metalness={0.5} />
+                    </mesh>
+                </group>
+            ))}
+            {/* Nozzles in holsters, and hoses looping down beside the cabinet */}
+            {[-1, 1].map((sx) => (
+                <group key={sx} position={[sx * 0.25, 0, 0]}>
+                    <mesh position={[0, 0.62, 0.06]} castShadow>
+                        <boxGeometry args={[0.06, 0.16, 0.08]} />
+                        <meshStandardMaterial color="#111827" />
+                    </mesh>
+                    <mesh position={[0, 0.66, 0.11]} rotation={[0.5, 0, 0]}>
+                        <cylinderGeometry args={[0.012, 0.012, 0.1, 6]} />
+                        <meshStandardMaterial color="#9ca3af" metalness={0.8} roughness={0.3} />
+                    </mesh>
+                    <mesh position={[0, 0.48, 0.02]} rotation={[0, Math.PI / 2, Math.PI]}>
+                        <torusGeometry args={[0.13, 0.014, 6, 18, Math.PI]} />
+                        <meshStandardMaterial color="#111827" roughness={0.7} />
+                    </mesh>
+                </group>
+            ))}
+        </group>
+    );
+}
+
+function SafetyBollard({ position }: { position: [number, number, number] }) {
+    return (
+        <group position={position}>
+            {[0, 1, 2, 3].map((i) => (
+                <mesh key={i} position={[0, 0.06 + i * 0.09, 0]} castShadow>
+                    <cylinderGeometry args={[0.045, 0.045, 0.09, 10]} />
+                    <meshStandardMaterial color={i % 2 ? '#111827' : '#facc15'} roughness={0.6} />
+                </mesh>
+            ))}
+            <mesh position={[0, 0.41, 0]}>
+                <sphereGeometry args={[0.045, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                <meshStandardMaterial color="#facc15" roughness={0.6} />
+            </mesh>
+        </group>
+    );
+}
+
+function StationPlanter({ position, w = 0.5 }: { position: [number, number, number]; w?: number }) {
+    return (
+        <group position={position}>
+            <mesh position={[0, 0.12, 0]} castShadow receiveShadow>
+                <boxGeometry args={[w, 0.24, 0.3]} />
+                <meshStandardMaterial color="#57534e" roughness={0.9} />
+            </mesh>
+            {[-w / 4, w / 4].map((x, i) => (
+                <mesh key={i} position={[x, 0.36, 0]} castShadow>
+                    <sphereGeometry args={[0.15 + i * 0.02, 10, 8]} />
+                    <meshStandardMaterial color={i ? '#15803d' : '#16a34a'} roughness={0.9} />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
+/** Small convenience store behind the pumps, with a lit glass front. */
+function MiniMart({ position }: { position: [number, number, number] }) {
+    const W = 1.35, D = 0.75, H = 0.95;
+    return (
+        <group position={position}>
+            {/* Walls */}
+            <mesh position={[0, H / 2, 0]} castShadow receiveShadow>
+                <boxGeometry args={[W, H, D]} />
+                <meshStandardMaterial color="#e7e5e4" roughness={0.8} />
+            </mesh>
+            {/* Base course */}
+            <mesh position={[0, 0.06, 0]} castShadow>
+                <boxGeometry args={[W + 0.02, 0.12, D + 0.02]} />
+                <meshStandardMaterial color="#57534e" roughness={0.9} />
+            </mesh>
+            {/* Glass shopfront (lit from inside) and door */}
+            <mesh position={[-0.18, 0.5, D / 2 + 0.006]}>
+                <boxGeometry args={[0.8, 0.62, 0.012]} />
+                <meshStandardMaterial color="#bfdbfe" emissive="#fde68a" emissiveIntensity={0.55} transparent opacity={0.85} metalness={0.3} roughness={0.1} />
+            </mesh>
+            {[-0.58, -0.18, 0.22].map((x) => (
+                <mesh key={x} position={[x, 0.5, D / 2 + 0.014]}>
+                    <boxGeometry args={[0.03, 0.64, 0.012]} />
+                    <meshStandardMaterial color="#374151" />
+                </mesh>
+            ))}
+            <mesh position={[0.43, 0.42, D / 2 + 0.008]}>
+                <boxGeometry args={[0.36, 0.72, 0.014]} />
+                <meshStandardMaterial color="#1e3a5f" emissive="#fde68a" emissiveIntensity={0.25} metalness={0.4} roughness={0.2} />
+            </mesh>
+            {/* Roof and red fascia with a white stripe */}
+            <mesh position={[0, H + 0.04, 0]} castShadow>
+                <boxGeometry args={[W + 0.12, 0.08, D + 0.12]} />
+                <meshStandardMaterial color={STATION_WHITE} roughness={0.6} />
+            </mesh>
+            <mesh position={[0, H - 0.06, D / 2 + 0.04]} castShadow>
+                <boxGeometry args={[W + 0.12, 0.16, 0.06]} />
+                <meshStandardMaterial color={STATION_RED} roughness={0.5} />
+            </mesh>
+            <mesh position={[0, H - 0.06, D / 2 + 0.072]}>
+                <boxGeometry args={[W + 0.12, 0.025, 0.005]} />
+                <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} />
+            </mesh>
+            {/* Rooftop AC unit */}
+            <mesh position={[-0.3, H + 0.16, -0.1]} castShadow>
+                <boxGeometry args={[0.36, 0.16, 0.3]} />
+                <meshStandardMaterial color="#9ca3af" metalness={0.5} roughness={0.5} />
+            </mesh>
+        </group>
+    );
+}
+
+/** Air & water stand for the forecourt. */
+function AirStand({ position }: { position: [number, number, number] }) {
+    return (
+        <group position={position}>
+            <mesh position={[0, 0.36, 0]} castShadow>
+                <boxGeometry args={[0.2, 0.72, 0.16]} />
+                <meshStandardMaterial color="#2563eb" roughness={0.5} />
+            </mesh>
+            <mesh position={[0, 0.6, 0.082]}>
+                <boxGeometry args={[0.12, 0.08, 0.005]} />
+                <meshStandardMaterial color="#0b1220" emissive="#38bdf8" emissiveIntensity={0.7} />
+            </mesh>
+            <mesh position={[0.1, 0.32, 0.05]} rotation={[Math.PI / 2, 0, Math.PI / 2]}>
+                <torusGeometry args={[0.1, 0.012, 6, 18, Math.PI * 1.5]} />
+                <meshStandardMaterial color="#111827" />
+            </mesh>
+        </group>
+    );
+}
 
 function GasPump({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
     const [near, setNear] = useState(false);
@@ -351,10 +673,11 @@ function GasPump({ position, rotation = 0 }: { position: [number, number, number
         if (!canRefuel) return;
         const onKey = async (e: KeyboardEvent) => {
             if (e.key.toLowerCase() !== 'e') return;
-            if ((gameState?.cash ?? 0) < REFUEL_COST) return;
+            const cost = refillCost(fuelState.fuel / FUEL_MAX);
+            if (cost <= 0 || (gameState?.cash ?? 0) < cost) return;
             setBusy(true);
             try {
-                await api.post('/api/fuel/refill');
+                await api.post('/api/fuel/refill', { fuelPercent: (fuelState.fuel / FUEL_MAX) * 100 });
                 refillFuel();
                 setFuelPct(1);
                 await refreshGameState();
@@ -369,12 +692,13 @@ function GasPump({ position, rotation = 0 }: { position: [number, number, number
         return () => window.removeEventListener('keydown', onKey);
     }, [canRefuel, gameState, refreshGameState]);
 
-    const affordable = (gameState?.cash ?? 0) >= REFUEL_COST;
+    const cost = refillCost(fuelPct);
+    const affordable = (gameState?.cash ?? 0) >= cost;
 
     return (
         <group position={position} rotation={[0, rotation, 0]}>
             {near && vehicle && (
-                <Html position={[0, 1.9, 0]} center zIndexRange={[15, 0]} distanceFactor={6}>
+                <Html position={[0, 2.6, 0]} center zIndexRange={[15, 0]} distanceFactor={6}>
                     <div
                         className="rounded-lg px-3 py-1.5 text-center whitespace-nowrap shadow-xl"
                         style={{
@@ -391,48 +715,101 @@ function GasPump({ position, rotation = 0 }: { position: [number, number, number
                             : busy
                                 ? 'Refuelling…'
                                 : affordable
-                                    ? <><span className="font-bold">E</span> to refuel — {formatCoins(REFUEL_COST)}</>
-                                    : <span className="text-red-400">Need {formatCoins(REFUEL_COST)} to refuel</span>}
+                                    ? <><span className="font-bold">E</span> to fill {100 - Math.floor(fuelPct * 100)}% — {formatCoins(cost)}</>
+                                    : <span className="text-red-400">Need {formatCoins(cost)} to refuel</span>}
                     </div>
                 </Html>
             )}
-            {/* Concrete island */}
-            <mesh position={[0, 0.06, 0]} receiveShadow castShadow>
-                <boxGeometry args={[0.9, 0.12, 0.6]} />
-                <meshStandardMaterial color="#9ca3af" roughness={1} />
+            {/* Forecourt apron with painted bay lines */}
+            <mesh position={[0, 0.012, 0.15]} receiveShadow>
+                <boxGeometry args={[3.7, 0.024, 3.3]} />
+                <meshStandardMaterial color="#4b5563" roughness={0.95} />
             </mesh>
-            {/* Pump body */}
-            <mesh position={[0, 0.55, 0]} castShadow>
-                <boxGeometry args={[0.4, 0.85, 0.28]} />
-                <meshStandardMaterial color="#dc2626" roughness={0.6} />
+            {[-1.6, 1.6].map((x) => (
+                <mesh key={x} position={[x, 0.026, 0.55]}>
+                    <boxGeometry args={[0.05, 0.004, 1.9]} />
+                    <meshStandardMaterial color="#f8fafc" roughness={0.8} />
+                </mesh>
+            ))}
+            {[-0.62, 0.62].map((z) => (
+                <mesh key={z} position={[0, 0.026, z]}>
+                    <boxGeometry args={[2.9, 0.004, 0.04]} />
+                    <meshStandardMaterial color="#facc15" roughness={0.8} />
+                </mesh>
+            ))}
+
+            {/* Pumps and canopy sit left of centre so the shop shows beside them */}
+            <group position={[-0.4, 0, 0]}>
+            {/* Raised island with two dispensers and bollards at each end */}
+            <mesh position={[0, 0.07, 0]} receiveShadow castShadow>
+                <boxGeometry args={[2.1, 0.14, 0.62]} />
+                <meshStandardMaterial color="#d6d3d1" roughness={0.9} />
             </mesh>
-            <mesh position={[0, 0.99, 0]} castShadow>
-                <boxGeometry args={[0.42, 0.1, 0.3]} />
-                <meshStandardMaterial color="#f8fafc" />
+            {/* Yellow kerb edges */}
+            {[-1, 1].map((sz) => (
+                <mesh key={`kz${sz}`} position={[0, 0.07, sz * 0.315]}>
+                    <boxGeometry args={[2.12, 0.142, 0.03]} />
+                    <meshStandardMaterial color="#facc15" roughness={0.7} />
+                </mesh>
+            ))}
+            {[-1, 1].map((sx) => (
+                <mesh key={`kx${sx}`} position={[sx * 1.055, 0.07, 0]}>
+                    <boxGeometry args={[0.03, 0.142, 0.64]} />
+                    <meshStandardMaterial color="#facc15" roughness={0.7} />
+                </mesh>
+            ))}
+            <FuelDispenser position={[-0.52, 0.14, 0]} />
+            <FuelDispenser position={[0.52, 0.14, 0]} />
+            <SafetyBollard position={[-1.0, 0.14, 0]} />
+            <SafetyBollard position={[1.0, 0.14, 0]} />
+
+            {/* Canopy: four columns, deck, red fascia with a white stripe, and
+                glowing downlight panels underneath */}
+            {[[-1.2, -0.5], [1.2, -0.5], [-1.2, 0.5], [1.2, 0.5]].map(([x, z]) => (
+                <group key={`${x}:${z}`} position={[x, 0, z]}>
+                    <mesh position={[0, 1.06, 0]} castShadow>
+                        <boxGeometry args={[0.1, 2.0, 0.1]} />
+                        <meshStandardMaterial color={STATION_WHITE} roughness={0.4} metalness={0.2} />
+                    </mesh>
+                    <mesh position={[0, 0.2, 0]} castShadow>
+                        <boxGeometry args={[0.15, 0.36, 0.15]} />
+                        <meshStandardMaterial color={STATION_RED} roughness={0.5} />
+                    </mesh>
+                </group>
+            ))}
+            <mesh position={[0, 2.12, 0]} castShadow receiveShadow>
+                <boxGeometry args={[2.9, 0.14, 1.65]} />
+                <meshStandardMaterial color={STATION_WHITE} roughness={0.5} />
             </mesh>
-            {/* Digital price display */}
-            <mesh position={[0, 0.68, 0.145]}>
-                <boxGeometry args={[0.26, 0.16, 0.02]} />
-                <meshStandardMaterial color="#111827" emissive="#22c55e" emissiveIntensity={0.6} />
+            <mesh position={[0, 2.1, 0]} castShadow>
+                <boxGeometry args={[2.96, 0.24, 1.71]} />
+                <meshStandardMaterial color={STATION_RED} roughness={0.45} />
             </mesh>
-            {/* Nozzle holster + hose */}
-            <mesh position={[0.24, 0.42, 0.1]} castShadow>
-                <cylinderGeometry args={[0.03, 0.03, 0.35, 8]} />
-                <meshStandardMaterial color="#1f2937" />
+            <mesh position={[0, 2.16, 0]}>
+                <boxGeometry args={[2.975, 0.035, 1.725]} />
+                <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.5} />
             </mesh>
-            <mesh position={[0.24, 0.24, 0.16]} rotation={[0.6, 0, 0]} castShadow>
-                <cylinderGeometry args={[0.025, 0.02, 0.16, 6]} />
-                <meshStandardMaterial color="#374151" />
+            <mesh position={[0, 2.24, 0]} castShadow>
+                <boxGeometry args={[2.8, 0.04, 1.55]} />
+                <meshStandardMaterial color="#e5e7eb" roughness={0.7} />
             </mesh>
-            {/* Overhead canopy */}
-            <mesh position={[0, 1.5, 0]} castShadow>
-                <cylinderGeometry args={[0.03, 0.03, 1.0, 6]} />
-                <meshStandardMaterial color="#e5e7eb" />
-            </mesh>
-            <mesh position={[0, 2.02, 0]} castShadow receiveShadow>
-                <boxGeometry args={[1.6, 0.08, 1.2]} />
-                <meshStandardMaterial color="#f1f5f9" roughness={0.7} />
-            </mesh>
+            {[[-0.85, -0.38], [0, -0.38], [0.85, -0.38], [-0.85, 0.38], [0, 0.38], [0.85, 0.38]].map(([x, z]) => (
+                <mesh key={`l${x}:${z}`} position={[x, 1.975, z]}>
+                    <boxGeometry args={[0.46, 0.012, 0.3]} />
+                    <meshStandardMaterial color="#fffbeb" emissive="#fff4d6" emissiveIntensity={1.4} />
+                </mesh>
+            ))}
+
+            </group>
+
+            {/* Mini-mart at the back right, beside the canopy */}
+            <MiniMart position={[1.15, 0.024, -1.1]} />
+            <StationPlanter position={[0.25, 0.024, -1.45]} w={0.42} />
+
+            {/* Price board at the road corner, air & water by the shop */}
+            <PriceTotem position={[-1.55, 0.024, 1.35]} />
+            <AirStand position={[-1.55, 0.024, -1.35]} />
+            <StationPlanter position={[1.55, 0.024, 1.4]} w={0.4} />
         </group>
     );
 }

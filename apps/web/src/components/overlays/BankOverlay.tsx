@@ -7,8 +7,8 @@
  * rather than hidden, so the player can see what is coming.
  *
  * Note the deposit form quotes the maturity figure before the money is
- * committed, and closing early shows exactly how much interest the penalty rate
- * cost. Feeling that once, here, is the entire point of Level 2.
+ * committed, and each open deposit shows what breaking it now would pay after
+ * the penalty (a quarter of the interest earned). Feeling that once, here, is the entire point of Level 2.
  *
  * This panel is the reference for light-mode correctness: the overlay shell is
  * `bg-white dark:bg-slate-900`, so every colour needs a light value or the panel
@@ -33,7 +33,7 @@ interface FDProduct {
     description: string;
     maturityAmount: number | null;
     interestEarned: number | null;
-    prematureApy: number;
+    earlyBreakPenalty: number;
 }
 
 interface Deposit {
@@ -44,7 +44,19 @@ interface Deposit {
     apy?: number;
     maturityDate?: string;
     isMatured?: boolean;
+    startDate?: string;
+    termMonths?: number;
+    deposited?: number;
+    interestEarned?: number;
+    earlyBreakPayout?: number;
+    earlyBreakPenalty?: number;
 }
+
+/** "15 Jan 2031". simTime is a calendar date, read in UTC like the rest of the game. */
+const gameDate = (iso?: string) =>
+    iso
+        ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+        : '—';
 
 export default function BankOverlay({ onClose: _onClose }: { onClose: () => void }) {
     const [account, setAccount] = useState<any>(null);
@@ -88,6 +100,10 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
     useEffect(() => {
         const id = setInterval(() => {
             api.get('/api/bank/account').then((r) => setAccount(r.data.data)).catch(() => {});
+            // Deposit values compound on the 1st; keep the cards current too.
+            api.get('/api/portfolio')
+                .then((r) => setDeposits((r.data.data?.holdings ?? []).filter((h: any) => h.category === 'fd')))
+                .catch(() => {});
         }, MONTH_LENGTH_MS / DAYS_PER_MONTH);
         return () => clearInterval(id);
     }, []);
@@ -147,9 +163,9 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
 
             if (result.isPremature) {
                 setNotice(
-                    `Broken early. You got ${formatCoins(result.payout)} back — interest was recalculated at ` +
-                    `${(result.penaltyApy * 100).toFixed(0)}%, so ${formatCoins(result.interestForgone)} of the ` +
-                    `interest you were expecting is gone.`
+                    `Broken early. ${formatCoins(result.payout)} is back in your cash: your ` +
+                    `${formatCoins(result.deposited)} plus ${formatCoins(result.interest - result.penalty)} interest, after a ` +
+                    `${formatCoins(result.penalty)} penalty (25% of the ${formatCoins(result.interest)} you had earned).`
                 );
                 say('l2_broke_early');
             } else {
@@ -275,9 +291,9 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                 ) : (
                     <>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                            A better rate in exchange for not touching the money. Break one early and interest
-                            is recomputed at {products[0] ? (products[0].prematureApy * 100).toFixed(0) : '1'}% —
-                            the growth you were counting on simply is not there.
+                            A better rate in exchange for not touching the money. Break one early and you
+                            give up {products[0] ? (products[0].earlyBreakPenalty * 100).toFixed(0) : '25'}% of the
+                            interest earned so far. Your principal always comes back in full.
                         </p>
 
                         <NarratorButton
@@ -335,24 +351,61 @@ export default function BankOverlay({ onClose: _onClose }: { onClose: () => void
                         {deposits.length > 0 && (
                             <div className="mt-4 space-y-2">
                                 {deposits.map((deposit) => {
-                                    const matured =
-                                        deposit.isMatured ||
-                                        (deposit.maturityDate ? new Date(deposit.maturityDate) <= new Date() : false);
+                                    const now = gameState?.simTime ? new Date(gameState.simTime).getTime() : Date.now();
+                                    const start = deposit.startDate ? new Date(deposit.startDate).getTime() : now;
+                                    const end = deposit.maturityDate ? new Date(deposit.maturityDate).getTime() : now;
+                                    const matured = deposit.isMatured || now >= end;
+                                    const progress = end > start ? Math.min(1, Math.max(0, (now - start) / (end - start))) : 1;
+                                    const value = deposit.principal ?? 0;
+                                    const deposited = deposit.deposited ?? value;
+                                    const interest = deposit.interestEarned ?? Math.max(0, value - deposited);
                                     return (
                                         <div
                                             key={deposit.investmentId ?? deposit.assetId}
                                             className="rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3"
                                         >
-                                            <div className="flex items-center justify-between">
-                                                <div className="min-w-0">
-                                                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                                                        {deposit.name}
-                                                    </p>
-                                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                        {formatCoins(deposit.principal ?? 0)} ·{' '}
-                                                        {matured ? 'matured' : `matures ${deposit.maturityDate ? new Date(deposit.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }) : 'later'}`}
-                                                    </p>
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                                    {deposit.name}
+                                                </p>
+                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                                                    {deposit.termMonths ? `${deposit.termMonths} months · ` : ''}
+                                                    {((deposit.apy ?? 0) * 100).toFixed(1)}% a year
+                                                </p>
+                                            </div>
+
+                                            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                                                <div>
+                                                    <dt className="text-slate-500 dark:text-slate-400">Deposited on</dt>
+                                                    <dd className="font-semibold text-slate-900 dark:text-white">{gameDate(deposit.startDate)}</dd>
                                                 </div>
+                                                <div>
+                                                    <dt className="text-slate-500 dark:text-slate-400">Matures on</dt>
+                                                    <dd className="font-semibold text-slate-900 dark:text-white">{gameDate(deposit.maturityDate)}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt className="text-slate-500 dark:text-slate-400">Amount deposited</dt>
+                                                    <dd className="font-semibold text-slate-900 dark:text-white tabular-nums">{formatCoins(deposited)}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt className="text-slate-500 dark:text-slate-400">Current value</dt>
+                                                    <dd className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                                        {formatCoins(value)}
+                                                        <span className="ml-1 font-semibold text-[10px]">+{formatCoins(interest)}</span>
+                                                    </dd>
+                                                </div>
+                                            </dl>
+
+                                            <div className="mt-2 h-1 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                                <div className="h-full bg-emerald-500" style={{ width: `${progress * 100}%` }} />
+                                            </div>
+
+                                            <div className="mt-2.5 flex items-center justify-between gap-2">
+                                                <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                                                    {matured
+                                                        ? 'Matured. The full value is yours.'
+                                                        : `Break now: get ${formatCoins(deposit.earlyBreakPayout ?? value)} (−${formatCoins(deposit.earlyBreakPenalty ?? 0)} penalty)`}
+                                                </p>
                                                 <button
                                                     onClick={() => closeDeposit(deposit)}
                                                     disabled={busy}

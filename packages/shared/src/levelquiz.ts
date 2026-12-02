@@ -172,12 +172,12 @@ export const LEVEL_QUIZZES: LevelQuiz[] = [
                 question: 'You break an FD before maturity. What typically happens?',
                 options: [
                     'You get the full maturity amount anyway',
-                    'You lose most of the interest you had earned',
+                    'You pay a penalty out of the interest you had earned',
                     'You lose the entire principal',
                     'Nothing at all',
                 ],
                 correctIndex: 1,
-                explanation: 'Your principal is safe, but the interest is recalculated at a penalty rate — the growth you were counting on largely disappears.',
+                explanation: 'Your principal is safe, but a penalty comes out of the interest — here, a quarter of what you had earned.',
             },
             {
                 id: 'q2_4',

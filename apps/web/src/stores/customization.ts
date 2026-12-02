@@ -3,9 +3,11 @@
  * Persisted to localStorage so the look survives reloads. CityCanvas reads this
  * and feeds it to <PlayerCharacter>; the Shop and Dealership overlays mutate it.
  *
- * Nothing here is server-backed (see the fuel/gas-pump work for why that's a
- * real distinction in this app) — it's a single localStorage blob for the
- * whole browser, not per-account. Left alone, that means a fresh account
+ * The look and accessories are not server-backed — a single localStorage blob
+ * for the whole browser, not per-account. Owned cars are the exception: they
+ * are bought with real in-game money at the dealership, so the server holds
+ * them (GameState.ownedVehicles) and this store mirrors that list from the game
+ * state; only which car is equipped stays local. Left alone, that means a fresh account
  * created in a browser that already had someone driving a car around
  * inherits that car: same storage key, same "vehicle" field, no idea a new
  * user even exists. `ownerUserId` below is what closes that gap — it's
@@ -19,6 +21,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ACCESSORIES } from '../game3d/cosmetics';
 import { useAuthStore } from './auth';
+import { useGameStore } from './game';
 
 interface CustomizationState {
     bodyColor: string;
@@ -38,7 +41,8 @@ interface CustomizationState {
     setPantsColor: (color: string) => void;
     buyAccessory: (id: string) => void;
     toggleAccessory: (id: string) => void;
-    buyVehicle: (id: string) => void;
+    /** Replace the owned-car list with the server's. Unequips a car no longer owned. */
+    setOwnedVehicles: (ids: string[]) => void;
     equipVehicle: (id: string | null) => void;
     isAccessoryOwned: (id: string) => boolean;
     isVehicleOwned: (id: string) => boolean;
@@ -82,11 +86,10 @@ export const useCustomizationStore = create<CustomizationState>()(
                 return { accessories: [...kept, id] };
             }),
 
-            buyVehicle: (id) => set((s) =>
-                s.ownedVehicles.includes(id)
-                    ? { vehicle: id }
-                    : { ownedVehicles: [...s.ownedVehicles, id], vehicle: id }
-            ),
+            setOwnedVehicles: (ids) => set((s) => ({
+                ownedVehicles: ids,
+                vehicle: s.vehicle && ids.includes(s.vehicle) ? s.vehicle : null,
+            })),
 
             equipVehicle: (id) => set({ vehicle: id }),
 
@@ -118,3 +121,17 @@ function syncOwner(userId: string | null) {
 
 syncOwner(useAuthStore.getState().user?.id ?? null);
 useAuthStore.subscribe((state) => syncOwner(state.user?.id ?? null));
+
+// Mirror the server's owned-car list whenever the game state refreshes. Cars
+// from the old, local-only dealership (never paid for) drop off here.
+function syncVehicles(owned: string[] | undefined) {
+    if (!owned) return;
+    const current = useCustomizationStore.getState().ownedVehicles;
+    if (current.length === owned.length && current.every((id, i) => id === owned[i])) {
+        const v = useCustomizationStore.getState().vehicle;
+        if (v === null || owned.includes(v)) return;
+    }
+    useCustomizationStore.getState().setOwnedVehicles(owned);
+}
+syncVehicles(useGameStore.getState().gameState?.ownedVehicles);
+useGameStore.subscribe((state) => syncVehicles(state.gameState?.ownedVehicles));

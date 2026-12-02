@@ -14,8 +14,10 @@ import {
     Home,
     LogOut,
     Monitor,
+    Moon,
     Repeat,
     Settings,
+    Sun,
     ShoppingBag,
     Trophy,
 } from 'lucide-react';
@@ -84,6 +86,8 @@ export default function BottomBar() {
     const [graphicsOpen, setGraphicsOpen] = useState(false);
     const quality = useGraphicsStore((s) => s.quality);
     const setQuality = useGraphicsStore((s) => s.setQuality);
+    const night = useGraphicsStore((s) => s.night);
+    const setNight = useGraphicsStore((s) => s.setNight);
 
     const isUnlocked = (item: BottomBarItem) => {
         const buildingId = item.buildingId ?? item.gateBuildingId;
@@ -186,6 +190,16 @@ export default function BottomBar() {
                                     ))}
                                 </div>
                             )}
+                            <button
+                                onClick={() => setNight(!night)}
+                                aria-pressed={night}
+                                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-700/60 transition-colors cursor-pointer"
+                            >
+                                {night ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />} Night mode
+                                <span className={`ml-auto text-xs font-bold ${night ? 'text-indigo-300' : 'text-slate-500'}`}>
+                                    {night ? 'On' : 'Off'}
+                                </span>
+                            </button>
                             <button
                                 onClick={() => {
                                     setSettingsOpen(false);

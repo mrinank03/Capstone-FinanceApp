@@ -35,9 +35,11 @@ import sipRoutes from './routes/sip';
 import questRoutes from './routes/quests';
 import miniGameRoutes from './routes/minigames';
 import jobRoutes from './routes/jobs';
+import careerRoutes from './routes/career';
 import taxRoutes from './routes/tax';
 import newsRoutes from './routes/news';
 import fuelRoutes from './routes/fuel';
+import dealershipRoutes from './routes/dealership';
 
 // Middleware
 import { errorHandler } from './middleware/error-handler';
@@ -129,9 +131,11 @@ app.use('/api/sip', sipRoutes);
 app.use('/api/quests', questRoutes);
 app.use('/api/minigames', miniGameRoutes);
 app.use('/api/jobs', jobRoutes);
+app.use('/api/career', careerRoutes);
 app.use('/api/tax', taxRoutes);
 app.use('/api/news', newsRoutes);
 app.use('/api/fuel', fuelRoutes);
+app.use('/api/dealership', dealershipRoutes);
 
 // ===========================================
 // ERROR HANDLING

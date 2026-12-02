@@ -75,8 +75,8 @@ export const PHONE_APPS: PhoneApp[] = [
         name: 'Tax',
         icon: '🧾',
         color: '#ef4444',
-        description: 'Your slabs, your bill, your effective rate',
-        minLevel: 4,
+        description: 'Your tax returns and a tax calculator',
+        minLevel: 0,
     },
     {
         id: 'stocks',

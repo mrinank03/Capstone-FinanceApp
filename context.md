@@ -81,11 +81,16 @@ mid-level, which teaches nothing.
 
 ### Quizzes
 
-`packages/shared/src/levelquiz.ts` holds eight quizzes of five MCQs each. Correct answers
-never leave the server — the client receives questions without them and posts back
-indices to be marked. 80% passes, which is four of five. Failing costs nothing but the retry, and every question
-returns its explanation either way. The reward pays once; retaking a passed quiz for
-practice pays nothing.
+`packages/shared/src/levelquiz.ts` holds eight quizzes of five MCQs each. The level quiz
+is played full screen, one question at a time (`LevelQuizOverlay`,
+`POST /api/progression/quiz/start` and `/answer`). The level's narrator introduces it. Each
+pick is marked instantly, green or red. A wrong pick costs one of 3 hearts and the player
+stays on the question until they find the right answer; the explanation shows once they do.
+Running out of hearts fails the attempt and closes the quiz, and it can be retried any time.
+Options are shuffled per attempt. The shuffle lives on the server (`GameState.levelQuizRun`),
+so the client only sends an on-screen position and correct answers never leave the server.
+Clearing every question passes. The reward pays once; retaking a passed quiz for practice
+pays nothing.
 
 ---
 
@@ -130,6 +135,22 @@ The Gigs phone app (`packages/shared/src/jobs.ts`, `/api/jobs`, `JobRun`) offers
 repeatable jobs, unlocked by level. There are at most 12, with 5 shifts per in-game month.
 Every job is scored on the server from a seed the client never sees, and pays through the
 ledger with 10% tax. Some are played in the phone, some at a building, some in the city.
+
+### Career and salary
+
+Separate from gigs. The player has a career job (`packages/shared/src/careers.ts`: 16
+illustrative jobs, two more at each finance level, earlier ones stay open). The Job Centre
+(`CareerPanel`) has two tiles:
+- **Work** (`POST /api/career/work`, once per sim month): the screen fades to black and back,
+  then "MONEY CREDITED" shows centre screen (`stores/work.ts`, `WorkSequence`). The month's
+  salary is credited, with income tax taken on the payslip. Nothing to play.
+  `GameState.salaryPaidMonth` guards the month; a month not collected is lost.
+- **Job listings** (`GET /api/career`, `POST /api/career/switch`): compare every job (gross,
+  take-home, per hour, hours, commute, perk) and switch to any open one. A switch takes
+  effect next month (`pendingCareerJobId` / `pendingCareerMonth`, promoted by the worker or
+  the career route); this month is still paid by the current job.
+
+The worker no longer pays salary daily, and XP level-ups no longer change `monthlyIncome`.
 
 L0 and L1 jobs are finished. Everything from L2 up is being refactored so each job is
 interactive and teaches its level. See `docs/jobs-refactor/07-refactor-plan.md`.
@@ -258,8 +279,11 @@ No controller layer — route handlers hold the logic.
   42×38 grid.
 - `components/overlays/` (19) — building interiors, each a panel rather than a route.
 - `components/jobs/` — the Gigs app and each job's screen.
-- `components/hud/` (12) — top bar, bottom menu, `QuickActions`, compass, status panel, plus
+- `components/hud/` (13) — top bar, bottom menu, `QuickActions`, status panel, plus
   `ObjectiveTracker`, `CameraModeHint`, `ActiveJobHUD`, `LevelUpBanner`, `AwaySummary`.
+  `QuickActions` → Navigation picks one destination; `NavigationPointer` guides there with the
+  tutorial's yellow beacon and edge arrow (`BeaconArrow`) and clears on arrival. The top
+  compass strip is gone. Building name tags hide while the tutorial or narrator is talking.
 - `components/narrator/`, `components/phone/` — narration and the handset.
 - `stores/` (11 Zustand) — `game`, `auth`, `properties`, `overlay`, `navigation`,
   `customization`, `theme`, `progression`, `narrator`, `activeJob`, `graphics`.

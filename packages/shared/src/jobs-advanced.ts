@@ -129,7 +129,7 @@ function genGigBoard(rng: Rng): GeneratedRound {
         spot: spotOf(spots[i]),
         pay,
     });
-    const gigs = [0, 1, 2].map((i) => makeGig(i, `g${i}`, GIG_DAYS[i], int(rng, 10, 15) * 100));
+    const gigs = [0, 1, 2].map((i) => makeGig(i, `g${i}`, GIG_DAYS[i], int(rng, 10, 15) * 700));
     const total = gigs.reduce((s, g) => s + g.pay, 0);
 
     // The week is quiet or busy; the forecast is right 4 times in 5. A busy
@@ -290,14 +290,14 @@ const BIKE_PROBLEMS = [
 const BIKE_OWNERS = ['Ravi', 'Ella', 'Omar', 'Tara', 'Finn', 'Sana', 'Dev', 'Lina', 'Kai', 'Asha', 'Nils', 'Rhea'];
 export const WORKSHOP_MONTHS = 4;
 const BIKES_PER_MONTH = 3;
-export const BIKE_PAY_PER_FIX = 800;
-export const MISSED_EMI_FEE = 300;
+export const BIKE_PAY_PER_FIX = 5600;
+export const MISSED_EMI_FEE = 2100;
 /** Equipment finance: dear, like most small-business credit. */
 export const WORKSHOP_LOAN_RATE = 0.3;
 const WORKSHOP_TENURES = [2, 4];
 const WORKSHOP_LOANS = [
-    { id: 'basic', label: 'Basic tool kit', amount: 3000, fixes: ['patch', 'oil'] },
-    { id: 'pro', label: 'Pro tool kit', amount: 6000, fixes: ['patch', 'oil', 'brakes'] },
+    { id: 'basic', label: 'Basic tool kit', amount: 21000, fixes: ['patch', 'oil'] },
+    { id: 'pro', label: 'Pro tool kit', amount: 42000, fixes: ['patch', 'oil', 'brakes'] },
 ];
 
 interface WorkshopLoan {
@@ -483,7 +483,7 @@ const REPAIRS = [
 ];
 export const AGENCY_FEE_RATE = 0.1;
 /** Paid for each tenant visited. */
-export const PROPERTY_VISIT_PAY = 1000;
+export const PROPERTY_VISIT_PAY = 7000;
 
 function genPropertyHelper(rng: Rng, ctx: JobContext): GeneratedRound {
     const math = requireMath(ctx);
@@ -491,10 +491,10 @@ function genPropertyHelper(rng: Rng, ctx: JobContext): GeneratedRound {
     const names = sample(rng, TENANT_NAMES, 3);
     const situations = shuffle(rng, ['repair', 'short', 'empty'] as const);
     const tenants = houses.map((h, i) => {
-        const rent = int(rng, 15, 25) * 1000;
+        const rent = int(rng, 15, 25) * 7000;
         const situation = situations[i];
-        const paid = situation === 'empty' ? 0 : situation === 'short' ? rent - int(rng, 3, 8) * 1000 : rent;
-        const repair = situation === 'repair' ? { ...pick(rng, REPAIRS), cost: int(rng, 2, 6) * 500 } : null;
+        const paid = situation === 'empty' ? 0 : situation === 'short' ? rent - int(rng, 3, 8) * 7000 : rent;
+        const repair = situation === 'repair' ? { ...pick(rng, REPAIRS), cost: int(rng, 2, 6) * 3500 } : null;
         return {
             id: `t${i}`,
             name: situation === 'empty' ? 'Empty flat' : names[i],
@@ -511,7 +511,7 @@ function genPropertyHelper(rng: Rng, ctx: JobContext): GeneratedRound {
     const keeps = collected - repairCost - fee;
 
     // The owner's job puts them in a band; a year of this rent pushes part of it higher.
-    const salary = int(rng, 55, 68) * 10000;
+    const salary = int(rng, 55, 68) * 70000;
     const annualTaxable = Math.round(keeps * 12 * RENTAL_TAXABLE_SHARE);
     const before = math.computeIncomeTax(salary);
     const after = math.computeIncomeTax(salary + annualTaxable);
@@ -591,9 +591,9 @@ const PHOTO_EVENTS = [
 export const PHOTO_SHOTS_PER_EVENT = 3;
 /** A shot this sharp or better is one the client will pay for. */
 export const PHOTO_GOOD_QUALITY = 0.8;
-export const PHOTO_PAY_GOOD = 500;
-export const PHOTO_PENALTY_BAD = 400;
-const PHOTO_TAX_BONUS = 300;
+export const PHOTO_PAY_GOOD = 3500;
+export const PHOTO_PENALTY_BAD = 2800;
+const PHOTO_TAX_BONUS = 2100;
 /** Longest a single shoot can claim to have lasted, in ms. */
 const PHOTO_MAX_SHOOT_MS = 20000;
 
@@ -618,9 +618,9 @@ function genPhotographer(rng: Rng, ctx: JobContext): GeneratedRound {
     }));
 
     // The photographer's year so far sits just under a slab line.
-    const incomeSoFar = 700000 - int(rng, 2, 12) * 100;
-    const pay = int(rng, 20, 35) * 100;
-    const rental = int(rng, 8, 40) * 100;
+    const incomeSoFar = 4900000 - int(rng, 2, 12) * 700;
+    const pay = int(rng, 20, 35) * 700;
+    const rental = int(rng, 8, 40) * 700;
     const taxable = Math.max(0, pay - rental);
     const before = math.computeIncomeTax(incomeSoFar);
     const after = math.computeIncomeTax(incomeSoFar + taxable);
@@ -735,7 +735,7 @@ const MARKET_GOODS = [
     { id: 'silver', name: 'Silver', emoji: '🥈' },
 ];
 export const MARKET_DAYS = 3;
-export const MARKET_BUDGET = 30000;
+export const MARKET_BUDGET = 210000;
 /** Profit that counts as a top day's trading (Gold), in coins. */
 const MARKET_TARGET = Math.round(MARKET_BUDGET * 0.12);
 type Mood = 'good' | 'none' | 'bad';
@@ -902,7 +902,7 @@ export const CAFE_MONTHS = 6;
 /** Kilos of beans the café gets through each month. */
 export const CAFE_NEED_KG = 10;
 /** The fixed monthly amount — the café's SIP. */
-export const CAFE_SIP = 5000;
+export const CAFE_SIP = 35000;
 /** Interest on the bean fund each month. */
 export const CAFE_FUND_RATE = 0.005;
 /** The store room holds this much; you cannot buy past it. */
@@ -910,9 +910,9 @@ export const CAFE_STORAGE_KG = 25;
 /** Running out means buying at the corner shop at a mark-up. */
 export const CAFE_EMERGENCY_MARKUP = 0.5;
 const CAFE_START_STOCK = 15;
-const CAFE_BASE_PAY = 3500;
+const CAFE_BASE_PAY = 24500;
 /** Saving this much against the plain plan counts as a top shift. */
-const CAFE_TARGET_SAVING = 300;
+const CAFE_TARGET_SAVING = 2100;
 type CafeChoice = 'sip' | 'need' | 'wait' | 'stock';
 const CAFE_CHOICES: CafeChoice[] = ['sip', 'need', 'wait', 'stock'];
 

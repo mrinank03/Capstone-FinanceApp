@@ -25,9 +25,19 @@ interface GameState {
     monthlyExpenses: number;
     /** In-game days elapsed, shown instead of a wall clock. */
     simDay: number;
+    /** Calendar month (calendarMonthKey) of the last salary the worker credited. */
+    salaryPaidMonth?: number;
+    /** That salary's payslip: gross, income tax at source, net. */
+    lastPayslip?: { gross: number; tax: number; net: number };
     /** First-run tutorial: the step to resume at, and whether it is finished. */
     tutorialStep: number;
     tutorialDone: boolean;
+    /** Dealership cars owned (server-side). */
+    ownedVehicles?: string[];
+    /** A filed tax return not opened yet: drives the phone notification. */
+    taxNoticeId?: string | null;
+    /** Tax a return left unpaid, taken from the next salary. */
+    taxDue?: number;
 }
 
 interface GameStore {

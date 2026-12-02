@@ -125,11 +125,10 @@ function askInPanel(id: string, overlay: string, spotlight: string, dialogueId: 
         {
             id: `${id}-read`,
             hud: ALL_HUD,
+            // Plain dialogue, no spotlight or prompt — see read-income in steps.ts.
             lines: [],
-            spotlight: 'narrator-panel',
             overlays: [overlay],
             keys: [' ', 'enter'],
-            prompt: 'Read the answer — Space or Next to continue',
             done: () => useNarratorStore.getState().active?.id !== dialogueId,
         },
     ];

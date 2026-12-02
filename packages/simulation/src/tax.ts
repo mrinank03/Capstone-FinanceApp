@@ -13,6 +13,9 @@ import {
     LONG_TERM_CAPITAL_GAINS_RATE,
     LONG_TERM_HOLDING_DAYS,
     RENTAL_TAXABLE_SHARE,
+    STCG_RATE,
+    LTCG_RATE,
+    CAPITAL_GAINS_ALLOWANCE,
     bankersRound,
     type TaxSlab,
 } from '@fincraft/shared';
@@ -121,4 +124,94 @@ export function computeCapitalGains(
 
     const tax = bankersRound(gain * rate);
     return { gain, isLongTerm, rate, tax, netProceeds: proceeds - tax };
+}
+
+// ===========================================
+// CAPITAL GAINS TAX AND THE YEARLY RETURN
+// ===========================================
+
+export interface CapitalGainsTaxResult {
+    /** Net gains after losses are set off, never below zero. */
+    stcg: number;
+    ltcg: number;
+    stcgTaxable: number;
+    ltcgTaxable: number;
+    stcgTax: number;
+    ltcgTax: number;
+    allowance: number;
+}
+
+/**
+ * Tax on a year's net capital gains. A loss first reduces gains of its own
+ * kind; anything left over reduces the other kind. Each kind then gets the
+ * tax-free allowance, and the rest is taxed at its flat rate.
+ */
+export function computeCapitalGainsTax(netStcg: number, netLtcg: number): CapitalGainsTaxResult {
+    let st = netStcg;
+    let lt = netLtcg;
+    if (st < 0 && lt > 0) { lt = Math.max(0, lt + st); st = 0; }
+    if (lt < 0 && st > 0) { st = Math.max(0, st + lt); lt = 0; }
+    st = Math.max(0, st);
+    lt = Math.max(0, lt);
+    const stcgTaxable = Math.max(0, st - CAPITAL_GAINS_ALLOWANCE);
+    const ltcgTaxable = Math.max(0, lt - CAPITAL_GAINS_ALLOWANCE);
+    return {
+        stcg: st,
+        ltcg: lt,
+        stcgTaxable,
+        ltcgTaxable,
+        stcgTax: bankersRound(stcgTaxable * STCG_RATE),
+        ltcgTax: bankersRound(ltcgTaxable * LTCG_RATE),
+        allowance: CAPITAL_GAINS_ALLOWANCE,
+    };
+}
+
+export interface TaxReturnInput {
+    salary: number;
+    savingsInterest: number;
+    fdInterest: number;
+    gigIncome: number;
+    rentIncome: number;
+    /** Net short-term and long-term gains for the year (may be negative). */
+    stcg: number;
+    ltcg: number;
+    /** Tax already taken off payslips during the year. */
+    tdsPaid: number;
+}
+
+export interface TaxReturnResult {
+    income: { salary: number; savingsInterest: number; fdInterest: number; gigIncome: number; rentIncome: number; total: number };
+    incomeTax: IncomeTaxResult;
+    capitalGains: CapitalGainsTaxResult;
+    totalTax: number;
+    tdsPaid: number;
+    /** Positive: tax payable. Negative: refund due. */
+    balance: number;
+    /** Total tax over everything earned, gains included. */
+    effectiveRate: number;
+}
+
+/** The whole return: income tax on the slabs, plus capital gains tax, minus TDS. */
+export function computeTaxReturn(input: TaxReturnInput): TaxReturnResult {
+    const total = input.salary + input.savingsInterest + input.fdInterest + input.gigIncome + input.rentIncome;
+    const incomeTax = computeIncomeTax(total);
+    const capitalGains = computeCapitalGainsTax(input.stcg, input.ltcg);
+    const totalTax = incomeTax.totalTax + capitalGains.stcgTax + capitalGains.ltcgTax;
+    const earned = total + capitalGains.stcg + capitalGains.ltcg;
+    return {
+        income: {
+            salary: input.salary,
+            savingsInterest: input.savingsInterest,
+            fdInterest: input.fdInterest,
+            gigIncome: input.gigIncome,
+            rentIncome: input.rentIncome,
+            total,
+        },
+        incomeTax,
+        capitalGains,
+        totalTax,
+        tdsPaid: input.tdsPaid,
+        balance: totalTax - input.tdsPaid,
+        effectiveRate: earned > 0 ? totalTax / earned : 0,
+    };
 }

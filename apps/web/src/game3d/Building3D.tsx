@@ -1,4 +1,4 @@
-import { useRef, useMemo, useState } from 'react';
+import { useRef, useMemo, useState, useEffect } from 'react';
 import { Html, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { Lock } from 'lucide-react';
@@ -11,6 +11,9 @@ import Frozen from './Frozen';
 import { useGameStore } from '../stores/game';
 import { useOverlayStore } from '../stores/overlay';
 import { usePropertyStore, propertyForBuilding } from '../stores/properties';
+import { useTutorialStore } from '../stores/tutorial';
+import { useGraphicsStore } from '../stores/graphics';
+import { useNarratorStore } from '../stores/narrator';
 import { formatCoins } from '../services/api';
 
 // World units from the player at which a building opens up into a full plaque.
@@ -27,6 +30,57 @@ const FADE_OPACITY = 0.2;    // how transparent an occluding building becomes
 
 /** Clearance left between a building and the kerb, in world units. */
 const PLOT_MARGIN = 0.3;
+
+/*
+ * Night emissive mask.
+ *
+ * Every building and house model is coloured from one 512x512 palette atlas
+ * (16 swatches across, 4 bands down, each swatch 32x128). Glass is always the
+ * light-blue swatch pair in band 1, columns 10-11, so lighting that region
+ * lights every window without touching the models. The rest of the atlas is
+ * kept at a low fraction of its own colour, which is the faint wall glow.
+ */
+const ATLAS_SWATCH_W = 1 / 16;
+const ATLAS_BAND_H = 1 / 4;
+const GLASS = { col0: 10, col1: 12, band: 1 };
+const WINDOW_LIGHT = '#ffcf7a';
+const WALL_GLOW = 0.12;
+const nightMasks = new Map<string, THREE.Texture>();
+
+function nightMask(map: THREE.Texture): THREE.Texture {
+    const cached = nightMasks.get(map.uuid);
+    if (cached) return cached;
+    const img = map.image as CanvasImageSource & { width: number; height: number };
+    const w = img.width;
+    const h = img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = WALL_GLOW;
+    g.drawImage(img, 0, 0, w, h);
+    g.globalAlpha = 1;
+    g.fillStyle = WINDOW_LIGHT;
+    g.fillRect(
+        GLASS.col0 * ATLAS_SWATCH_W * w,
+        GLASS.band * ATLAS_BAND_H * h,
+        (GLASS.col1 - GLASS.col0) * ATLAS_SWATCH_W * w,
+        ATLAS_BAND_H * h,
+    );
+    const tex = new THREE.CanvasTexture(canvas);
+    // Match the source so the mask lines up texel for texel.
+    tex.flipY = map.flipY;
+    tex.colorSpace = map.colorSpace;
+    tex.wrapS = map.wrapS;
+    tex.wrapT = map.wrapT;
+    tex.magFilter = map.magFilter;
+    tex.minFilter = map.minFilter;
+    tex.channel = map.channel;
+    nightMasks.set(map.uuid, tex);
+    return tex;
+}
 
 /** Raycast that never hits, used while a building is faded out of the way. */
 const NO_RAYCAST = () => {};
@@ -125,6 +179,39 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             scale: [fitted, fitted * tall, fitted] as [number, number, number],
         };
     }, [scene, requestedScale, plot.w, plot.d, config.rotation, config.heightScale]);
+
+    // Night: windows light up warm, the rest of the building glows faintly from
+    // its own texture so walls and signs still read against the dark. Both come
+    // from one emissive mask built off the shared colormap (nightMask below).
+    // Landmarks burn a little brighter than filler blocks. Ground pools of light
+    // around each plot come from StreetLights.tsx.
+    const night = useGraphicsStore((s) => s.night);
+    useEffect(() => {
+        const glow = config.type === 'interactive' ? 1 : 0.75;
+        for (const m of materials) {
+            const mat = m as THREE.MeshStandardMaterial;
+            if (!mat.isMeshStandardMaterial) continue;
+            if (!mat.userData.dayEmissive) {
+                mat.userData.dayEmissive = {
+                    color: mat.emissive.clone(),
+                    map: mat.emissiveMap,
+                    intensity: mat.emissiveIntensity,
+                };
+            }
+            const day = mat.userData.dayEmissive;
+            const nextMap = night ? (mat.map ? nightMask(mat.map) : day.map) : day.map;
+            if (nextMap !== mat.emissiveMap) mat.needsUpdate = true;
+            if (night) {
+                mat.emissive.set('#ffffff');
+                mat.emissiveMap = nextMap;
+                mat.emissiveIntensity = glow;
+            } else {
+                mat.emissive.copy(day.color);
+                mat.emissiveMap = day.map;
+                mat.emissiveIntensity = day.intensity;
+            }
+        }
+    }, [night, materials, config.type]);
 
     /**
      * Open this building.
@@ -258,6 +345,10 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
     });
 
     const showPlaque = hovered || near;
+    // A guide or narrator is talking: keep the city's name tags out of the way.
+    const tutorialTalking = useTutorialStore((s) => s.active && s.phase === 'lines');
+    const narratorTalking = useNarratorStore((s) => Boolean(s.active));
+    const hideTags = tutorialTalking || narratorTalking;
 
     return (
         <group position={[x, 0, z]}>
@@ -283,7 +374,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
 
             {/* Owned property plaque — same shape as the landmark plaques so it
                 reads as part of the city rather than as UI pinned over it. */}
-            {ownedProperty && (
+            {ownedProperty && !hideTags && (
                 <Html position={[0, height + 0.7, 0]} center zIndexRange={[15, 0]}>
                     <div
                         onClick={openBuilding}
@@ -309,7 +400,7 @@ export default function Building3D({ config }: { config: BuildingConfig }) {
             )}
 
             {/* Roblox-style plaque with tagline; collapses to a pin when far out */}
-            {config.type === 'interactive' && (
+            {config.type === 'interactive' && !hideTags && (
                 // Capped below the HUD's z-20, or labels float over its panels.
                 <Html position={[0, height + 0.7, 0]} center zIndexRange={[15, 0]}>
                     {/* The nametag is a hit target in its own right, not decoration

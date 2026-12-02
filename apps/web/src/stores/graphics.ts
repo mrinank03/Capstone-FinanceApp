@@ -32,6 +32,9 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
 interface GraphicsStore {
     quality: GraphicsQuality;
     setQuality: (quality: GraphicsQuality) => void;
+    /** Night look for the city: moonlight, stars, dark fog, a lantern on the player. */
+    night: boolean;
+    setNight: (night: boolean) => void;
 }
 
 export const useGraphicsStore = create<GraphicsStore>()(
@@ -39,6 +42,8 @@ export const useGraphicsStore = create<GraphicsStore>()(
         (set) => ({
             quality: 'medium',
             setQuality: (quality) => set({ quality }),
+            night: false,
+            setNight: (night) => set({ night }),
         }),
         {
             name: 'graphics-storage',

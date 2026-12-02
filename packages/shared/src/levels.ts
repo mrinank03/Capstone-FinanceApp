@@ -130,7 +130,7 @@ export const LEVELS: LevelDefinition[] = [
             {
                 id: 'l0_visit_job',
                 label: 'Go to work',
-                hint: 'The Job Centre is where your salary comes from.',
+                hint: 'Your employer. Salary is credited on the 1st of every month; switch jobs here.',
                 kind: 'visit',
                 target: 'job_center',
             },
@@ -166,7 +166,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: [],
         unlocksOverlays: ['house', 'job_center', 'bank', 'quiz'],
         unlocksPhoneApps: ['finances', 'quests', 'jobs'],
-        reward: { coins: 20000, gems: 5, xp: 50 },
+        reward: { coins: 140000, gems: 5, xp: 50 },
     },
 
     // ===================================================================
@@ -189,10 +189,10 @@ export const LEVELS: LevelDefinition[] = [
             {
                 id: 'l1_deposit',
                 label: 'Move money into savings',
-                hint: 'Deposit at least 200 coins. Cash in your pocket earns nothing.',
+                hint: 'Deposit at least 1,400 coins. Cash in your pocket earns nothing.',
                 kind: 'action',
                 check: 'savings_balance_at_least',
-                threshold: 20000,
+                threshold: 140000,
             },
             {
                 id: 'l1_earn_interest',
@@ -213,7 +213,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['savings_interest', 'side_quests'],
         unlocksOverlays: [],
         unlocksPhoneApps: ['banking', 'news'],
-        reward: { coins: 25000, gems: 5, xp: 75 },
+        reward: { coins: 175000, gems: 5, xp: 75 },
     },
 
     // ===================================================================
@@ -251,7 +251,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['fixed_deposits'],
         unlocksOverlays: [],
         unlocksPhoneApps: [],
-        reward: { coins: 30000, gems: 8, xp: 100 },
+        reward: { coins: 210000, gems: 8, xp: 100 },
     },
 
     // ===================================================================
@@ -296,7 +296,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['loans', 'credit_card', 'property_purchase'],
         unlocksOverlays: ['loans', 'properties', 'dealership'],
         unlocksPhoneApps: ['realestate'],
-        reward: { coins: 40000, gems: 10, xp: 150 },
+        reward: { coins: 280000, gems: 10, xp: 150 },
     },
 
     // ===================================================================
@@ -341,7 +341,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['taxes', 'rental_income'],
         unlocksOverlays: ['tax'],
         unlocksPhoneApps: ['tax'],
-        reward: { coins: 50000, gems: 10, xp: 200 },
+        reward: { coins: 350000, gems: 10, xp: 200 },
     },
 
     // ===================================================================
@@ -386,7 +386,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['index_funds', 'mutual_funds', 'commodities', 'capital_gains'],
         unlocksOverlays: ['stock_market', 'portfolio'],
         unlocksPhoneApps: ['stocks'],
-        reward: { coins: 60000, gems: 12, xp: 250 },
+        reward: { coins: 420000, gems: 12, xp: 250 },
     },
 
     // ===================================================================
@@ -431,7 +431,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['equities', 'debt_instruments', 'sip', 'sip_calculator'],
         unlocksOverlays: ['sip'],
         unlocksPhoneApps: [],
-        reward: { coins: 75000, gems: 15, xp: 300 },
+        reward: { coins: 525000, gems: 15, xp: 300 },
     },
 
     // ===================================================================
@@ -478,7 +478,7 @@ export const LEVELS: LevelDefinition[] = [
         unlocks: ['portfolio_analytics', 'diversification', 'crypto'],
         unlocksOverlays: ['advisor'],
         unlocksPhoneApps: ['advisor'],
-        reward: { coins: 100000, gems: 25, xp: 500 },
+        reward: { coins: 700000, gems: 25, xp: 500 },
     },
 
     // ===================================================================

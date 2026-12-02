@@ -104,6 +104,7 @@ export const DIALOGUES: Dialogue[] = [
         completesObjective: 'l0_learn_income',
         lines: [
             { speaker: 'fin', text: "This is your monthly income: what the job pays you before anybody else takes a slice." },
+            { speaker: 'fin', text: "It does not just appear. Once a month you go to the Job Centre and hit Work — that is when you get paid. Skip the month and that pay is gone." },
             { speaker: 'fin', text: "Nobody keeps the whole slice. Tax comes off the top, then the bills walk out on their own — whether you planned for them or not." },
             { speaker: 'fin', text: "So do not watch what you earn. Watch what is still standing at the end of the month. That is your real score." },
         ],
@@ -181,7 +182,7 @@ export const DIALOGUES: Dialogue[] = [
         lines: [
             { speaker: 'benny', text: "A fixed deposit is a trade. You promise not to touch a sum of money for an agreed period — the tenure — and I pay you a better rate than your savings account." },
             { speaker: 'benny', text: "The money you put in is the principal. The date you get it back is maturity." },
-            { speaker: 'benny', text: "Now the part people skip: if you break it early, you lose most of the interest you had earned. Not a fee on top — the interest you thought you had simply is not there." },
+            { speaker: 'benny', text: "Now the part people skip: if you break it early, you give up a quarter of the interest you had earned. Your principal comes back in full; the penalty comes out of the growth." },
             { speaker: 'benny', text: "So only lock away money you are confident you will not need. Try it and see." },
         ],
     },
@@ -200,7 +201,7 @@ export const DIALOGUES: Dialogue[] = [
         level: 2,
         title: 'That is what a penalty feels like',
         lines: [
-            { speaker: 'benny', text: "You broke the deposit early, so the penalty rate applied and most of your interest went with it." },
+            { speaker: 'benny', text: "You broke the deposit early, so a quarter of the interest you had earned went as the penalty." },
             { speaker: 'benny', text: "I am not annoyed. You needed to feel that once, in a game, rather than for the first time with real money." },
         ],
     },

@@ -97,17 +97,8 @@ router.post('/tick', authenticate, asyncHandler(async (req, res) => {
 
         // Check for monthly events (on day 1 of each month)
         if (currentSimTime.getDate() === 1) {
-            // Monthly income
+            // No salary here: it is collected at the Job Centre (see routes/jobs.ts).
             const gameState = await prisma.gameState.findUnique({ where: { userId } });
-            if (gameState) {
-                await recordTransaction({
-                    userId,
-                    type: 'income',
-                    amount: gameState.monthlyIncome,
-                    description: 'Monthly income',
-                });
-                results.incomeReceived += gameState.monthlyIncome;
-            }
 
             // FD interest
             const fdInvestments = await prisma.investment.findMany({

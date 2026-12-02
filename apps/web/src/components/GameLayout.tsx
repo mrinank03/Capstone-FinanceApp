@@ -7,7 +7,6 @@ import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
 import CameraModeHint from './hud/CameraModeHint';
-import BuildingCompass from './hud/BuildingCompass';
 import ActiveJobHUD from './hud/ActiveJobHUD';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
@@ -19,6 +18,8 @@ import NarratorTriggers from './narrator/NarratorTriggers';
 import Phone from './phone/Phone';
 import FuelGauge from './hud/FuelGauge';
 import Tutorial, { useHudVisible } from './tutorial/Tutorial';
+import NavigationPointer from './hud/NavigationPointer';
+import SalaryToast from './hud/SalaryToast';
 import type { HudPiece } from './tutorial/steps';
 import { usePropertyStore } from '../stores/properties';
 import { useProgressionStore } from '../stores/progression';
@@ -111,7 +112,6 @@ export default function GameLayout() {
                     {/* Each piece fades in as the first-run tutorial introduces it. */}
                     <HudSlot piece="top"><GameHUD /></HudSlot>
                     <HudSlot piece="objectives"><ObjectiveTracker /></HudSlot>
-                    <HudSlot piece="compass"><BuildingCompass /></HudSlot>
                     <HudSlot piece="camera"><CameraModeHint /></HudSlot>
                     <HudSlot piece="phone"><Phone /></HudSlot>
                     <HudSlot piece="status">
@@ -143,8 +143,12 @@ export default function GameLayout() {
                     <AwaySummary />
                 </>
             )}
+            {/* Free-roam route to the building picked in Navigation. */}
+            {gameReady && <NavigationPointer />}
             {/* First-run tutorial (z-60): above everything it spotlights. */}
             {gameReady && <Tutorial />}
+            {/* Going to work (z-80): the fade to black and "MONEY CREDITED". */}
+            {gameReady && <SalaryToast />}
         </div>
     );
 }

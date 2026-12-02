@@ -1,3 +1,10 @@
+// White and the colour families below read from CSS variables so a subtree can
+// reskin them (see .overlay-theme in index.css). Their defaults in :root are
+// Tailwind's own values, so everywhere else renders exactly as before.
+const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const themed = (name) =>
+    Object.fromEntries(SHADES.map((s) => [s, `rgb(var(--c-${name}-${s}) / <alpha-value>)`]));
+
 /** @type {import('tailwindcss').Config} */
 export default {
     content: [
@@ -8,19 +15,20 @@ export default {
     theme: {
         extend: {
             colors: {
-                // Primary palette
-                primary: {
-                    50: '#f0f9ff',
-                    100: '#e0f2fe',
-                    200: '#bae6fd',
-                    300: '#7dd3fc',
-                    400: '#38bdf8',
-                    500: '#0ea5e9',
-                    600: '#0284c7',
-                    700: '#0369a1',
-                    800: '#075985',
-                    900: '#0c4a6e',
-                },
+                white: 'rgb(var(--c-white) / <alpha-value>)',
+                slate: themed('slate'),
+                blue: themed('blue'),
+                sky: themed('sky'),
+                emerald: themed('emerald'),
+                green: themed('green'),
+                rose: themed('rose'),
+                red: themed('red'),
+                amber: themed('amber'),
+                yellow: themed('yellow'),
+                cyan: themed('cyan'),
+                indigo: themed('indigo'),
+                // Primary palette (defaults in index.css :root)
+                primary: themed('primary'),
                 // Accent - Gold/Coin theme
                 accent: {
                     50: '#fffbeb',

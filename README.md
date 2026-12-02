@@ -36,6 +36,7 @@ The game is playable from Level 0 to Level 7.
 - **Property:** buy with a loan, rent it out, sell it, and see it appear in the city
 - **Tax:** progressive income tax with the working shown, plus capital gains
 - **Investing:** index funds, mutual funds, commodities, equities, debt, crypto and SIPs, in a live simulated market
+- **Career:** pick a job at the Job Centre (new ones every level, compare and switch), then click Work once a month to collect your salary (miss the month, lose the pay)
 - **Side jobs:** 12 jobs in a Gigs phone app, played on the phone, at a building or across the city
 - **Extras:** side quests, minigames, achievements and an in-game phone that grows as you level up
 - **Time:** the world moves on while you are away, slowly and with a limit, and you get a summary when you return

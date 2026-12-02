@@ -5,10 +5,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@fincraft/database';
-import { ACHIEVEMENTS, getLevel, TUTORIAL_REWARD, TUTORIAL_MAX_STEP } from '@fincraft/shared';
+import { ACHIEVEMENTS, getLevel, TUTORIAL_REWARD, TUTORIAL_MAX_STEP, calendarMonthKey, MONTHLY_QUIZ_MIN_LEVEL } from '@fincraft/shared';
 import { asyncHandler, createError } from '../middleware/error-handler';
 import { authenticate, requireParent } from '../middleware/auth';
 import { markDialogueSeen } from '../services/progression';
+import { salaryPayslip } from './career';
 
 const router = Router();
 
@@ -58,8 +59,18 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
                 creditCardBalance: user.gameState.creditCardBalance,
                 monthlyExpenses: user.gameState.monthlyExpenses,
                 simDay: user.gameState.simDay,
+                // This calendar month's salary is waiting at the Job Centre (see routes/career.ts).
+                // The latest month's salary credited (by the worker on the 1st), for
+                // the "salary credited" toast: it shows when this month key changes.
+                salaryPaidMonth: user.gameState.salaryPaidMonth,
+                lastPayslip: salaryPayslip(user.gameState.monthlyIncome),
                 tutorialStep: user.gameState.tutorialStep,
                 tutorialDone: user.gameState.tutorialDoneAt != null,
+                // Cars bought at the dealership; the client keeps only which is equipped.
+                ownedVehicles: user.gameState.ownedVehicles,
+                // A newly filed tax return the player has not opened (phone notification).
+                taxNoticeId: user.gameState.taxNoticeId,
+                taxDue: user.gameState.taxDue,
             } : null,
         },
     });
@@ -136,7 +147,14 @@ router.get('/profile', authenticate, asyncHandler(async (req, res) => {
                 interestEarned: gs.interestEarned,
             },
             activity: {
-                hearts: gs.hearts,
+                // Quiz Hall, once a calendar month from MONTHLY_QUIZ_MIN_LEVEL.
+                monthlyQuiz:
+                    gs.financeLevel < MONTHLY_QUIZ_MIN_LEVEL
+                        ? 'locked'
+                        : gs.lastQuizAt && gs.lastQuizAt <= gs.simTime &&
+                          calendarMonthKey(gs.lastQuizAt) === calendarMonthKey(gs.simTime)
+                        ? 'done'
+                        : 'ready',
                 activeDays: gs.activeDays,
                 simDay: gs.simDay,
                 simTime: gs.simTime,

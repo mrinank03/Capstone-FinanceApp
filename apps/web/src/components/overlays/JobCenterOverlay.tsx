@@ -1,14 +1,17 @@
 /**
- * Job Centre — the building in the city opens the same Gigs app the phone has,
- * so there is one set of employers, one shift allowance and one payslip.
+ * Job Centre: the player's career, with Work (the monthly salary) and Job
+ * listings (compare and switch jobs). See CareerPanel. Side gigs are not here;
+ * they live in the phone's Gigs app.
  */
 
-import JobsApp from '../jobs/JobsApp';
+import CareerPanel from '../career/CareerPanel';
 
 export default function JobCenterOverlay({ onClose: _onClose }: { onClose: () => void }) {
+    // No card of its own: it sits straight on the panel surface. -m-4 cancels
+    // CareerPanel's own p-4 so it lines up with the panel's padding.
     return (
-        <div className="rounded-2xl bg-slate-950 border border-slate-800 max-w-md mx-auto overflow-hidden">
-            <JobsApp />
+        <div className="-m-4">
+            <CareerPanel />
         </div>
     );
 }

@@ -3,7 +3,7 @@
  * Uses React.lazy for code-splitting overlay components
  */
 
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { X, Lock } from 'lucide-react';
 import { useOverlayStore } from '../../stores/overlay';
 import { useProgressionStore, overlayMinLevel } from '../../stores/progression';
@@ -29,6 +29,7 @@ const SIPOverlay = lazy(() => import('./SIPOverlay'));
 const SideQuestOverlay = lazy(() => import('./SideQuestOverlay'));
 const ProfileOverlay = lazy(() => import('./ProfileOverlay'));
 const CurrencyStoreOverlay = lazy(() => import('./CurrencyStoreOverlay'));
+const TaxReturnOverlay = lazy(() => import('./TaxReturnOverlay'));
 
 const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<{ onClose: () => void }>>> = {
     job_center: JobCenterOverlay,
@@ -50,6 +51,7 @@ const OVERLAY_MAP: Record<string, React.LazyExoticComponent<React.ComponentType<
     side_quest: SideQuestOverlay,
     profile: ProfileOverlay,
     currency_store: CurrencyStoreOverlay,
+    itr: TaxReturnOverlay,
 };
 
 const OVERLAY_TITLES: Record<string, string> = {
@@ -71,7 +73,8 @@ const OVERLAY_TITLES: Record<string, string> = {
     sip: '🔁 SIP',
     side_quest: '🎯 Side Quests',
     profile: '👤 Your Profile',
-    currency_store: '💎 Coins & Gems',
+    currency_store: '💎 Gems',
+    itr: '🧾 Income Tax Return',
 };
 
 export default function OverlayContainer() {
@@ -130,67 +133,102 @@ export default function OverlayContainer() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [activeOverlay, closeOverlay]);
 
-    if (!activeOverlay) return null;
+    // Leave along the path it came in: on close, keep rendering the last panel
+    // for the length of the slide-out instead of vanishing on the spot. It
+    // takes no input while it goes, and opening anything cancels it at once.
+    const [leaving, setLeaving] = useState<string | null>(null);
+    const lastOpen = useRef<string | null>(null);
+    useEffect(() => {
+        if (activeOverlay) {
+            lastOpen.current = activeOverlay;
+            setLeaving(null);
+            return;
+        }
+        if (!lastOpen.current) return;
+        setLeaving(lastOpen.current);
+        lastOpen.current = null;
+        const t = setTimeout(() => setLeaving(null), 260);
+        return () => clearTimeout(t);
+    }, [activeOverlay]);
 
-    const OverlayComponent = OVERLAY_MAP[activeOverlay];
+    const shownId = activeOverlay ?? leaving;
+    if (!shownId) return null;
+    const isLeaving = !activeOverlay;
+
+    const OverlayComponent = OVERLAY_MAP[shownId];
     if (!OverlayComponent) return null;
 
-    const title = OVERLAY_TITLES[activeOverlay] || 'Building';
+    const title = OVERLAY_TITLES[shownId] || 'Building';
 
     // A locked panel opens and explains itself rather than refusing to open.
     // Silently doing nothing reads as a broken button, and the player should be
     // able to see what they are working towards.
-    const requiredLevel = overlayMinLevel(activeOverlay);
+    const requiredLevel = overlayMinLevel(shownId);
     const locked = progression !== null && progression.financeLevel < requiredLevel;
 
     return (
         <div className="absolute inset-0 z-30 pointer-events-none">
-            {/* Backdrop */}
+            {/* Scrim: dims the city to focus the task */}
             <div
-                className="absolute inset-0 bg-black/40 backdrop-blur-sm pointer-events-auto animate-fadeIn"
+                className={`absolute inset-0 bg-black/40 backdrop-blur-sm ${
+                    isLeaving ? 'overlay-scrim-out' : 'pointer-events-auto animate-fadeIn'
+                }`}
                 onClick={closeOverlay}
             />
 
-            {/* Panel — slides in from right */}
-            <div className="absolute top-0 right-0 bottom-0 w-full max-w-lg pointer-events-auto animate-slideInRight">
-                <div className="h-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden border-l border-slate-200 dark:border-slate-700">
-                    {/* Header */}
-                    <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-gradient-to-r from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
-                        <h2 className="text-lg font-display font-bold text-slate-900 dark:text-white">
-                            {title}
-                        </h2>
-                        <button
-                            onClick={closeOverlay}
-                            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
-                    </div>
+            {/* Panel. overlay-theme + dark: every panel renders its dark variant
+                in the Corona palette (index.css); overlay-material makes it a
+                translucent sheet over the city (index.css). */}
+            <div
+                className={`overlay-theme dark absolute top-0 right-0 bottom-0 w-full max-w-lg ${
+                    isLeaving ? 'overlay-sheet-out' : 'pointer-events-auto overlay-sheet-in'
+                }`}
+            >
+                <div className="overlay-material relative h-full text-slate-200 overflow-hidden">
+                    {/* The soft magenta glow sits above the header (see .overlay-glow),
+                        so the header's fill cannot cut a band across it. */}
+                    <div className="overlay-glow pointer-events-none absolute inset-0 z-20" />
 
-                    {/* Content */}
-                    <div className="flex-1 overflow-y-auto p-5">
-                        {locked ? (
-                            <div className="flex flex-col items-center justify-center h-full text-center px-6">
-                                <Lock className="w-10 h-10 text-slate-400" />
-                                <p className="mt-3 font-display font-bold text-lg text-slate-900 dark:text-white">
-                                    Not yet
-                                </p>
-                                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                                    This opens at Level {requiredLevel}. You are on Level{' '}
-                                    {progression?.financeLevel ?? 0} — finish its objectives and pass the quiz.
-                                </p>
-                            </div>
-                        ) : (
-                            <Suspense
-                                fallback={
-                                    <div className="flex items-center justify-center h-40">
-                                        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary-500 border-t-transparent" />
-                                    </div>
-                                }
+                    <div className="relative h-full overflow-y-auto overscroll-contain">
+                        {/* Floating header: content scrolls under it, its edge fades out */}
+                        <div className="overlay-header sticky top-0 z-10 flex items-center justify-between gap-4 px-6 pt-6 pb-4">
+                            <h2 className="text-[22px] leading-[1.15] tracking-[-0.02em] font-display font-bold text-white">
+                                {title}
+                            </h2>
+                            <button
+                                onClick={closeOverlay}
+                                aria-label="Close"
+                                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center bg-white/[0.06] text-slate-300 hover:bg-white/[0.12] hover:text-white transition-colors"
                             >
-                                <OverlayComponent onClose={closeOverlay} />
-                            </Suspense>
-                        )}
+                                <X className="w-[18px] h-[18px]" />
+                            </button>
+                        </div>
+
+                        {/* Content */}
+                        <div className="px-6 pt-2 pb-10">
+                            {locked ? (
+                                <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-6">
+                                    <Lock className="w-10 h-10 text-slate-400" />
+                                    <p className="mt-3 font-display font-bold text-lg tracking-[-0.01em] text-white">
+                                        Not yet
+                                    </p>
+                                    <p className="mt-1 text-sm text-slate-300 leading-relaxed">
+                                        This opens at Level {requiredLevel}. You are on Level{' '}
+                                        {progression?.financeLevel ?? 0} — finish its objectives and pass the quiz.
+                                    </p>
+                                </div>
+                            ) : (
+                                <Suspense
+                                    fallback={
+                                        <div className="flex items-center justify-center h-40">
+                                            <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary-500 border-t-transparent" />
+                                        </div>
+                                    }
+                                >
+                                    <OverlayComponent onClose={closeOverlay} />
+                                </Suspense>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

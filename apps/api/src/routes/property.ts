@@ -45,7 +45,8 @@ router.get('/listings', authenticate, asyncHandler(async (req, res) => {
     res.json({
         success: true,
         data: {
-            listings: PROPERTY_LISTINGS.map((l) => ({
+            // Cheapest first.
+            listings: [...PROPERTY_LISTINGS].sort((x, y) => x.price - y.price).map((l) => ({
                 ...l,
                 locked: l.minLevel > gameState.financeLevel,
                 owned: ownedIds.has(l.id),

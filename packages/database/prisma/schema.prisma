@@ -57,6 +57,7 @@ model User {
   quizAttempts      QuizAttempt[]
   achievements      UnlockedAchievement[]
   loans             Loan[]
+  taxReturns        TaxReturn[]
   sipPlans          SipPlan[]
   properties        Property[]
   completedQuests   CompletedQuest[]
@@ -80,6 +81,48 @@ model GameState {
   cash            Int       @default(100000) // Starting cash: 1000.00 coins
   netWorth        Int       @default(100000)
   monthlyIncome   Int       @default(30000)  // Base salary: 300.00 coins/month
+  // Career job (see packages/shared/src/careers.ts). Picked in the Job
+  // Centre's job listings; null = the default starting job. Its salary is
+  // copied into monthlyIncome whenever it changes.
+  careerJobId     String?
+  // A job switch waits for the next month: the new job and the sim month it
+  // starts in. Promoted to careerJobId (and monthlyIncome) once that month
+  // arrives, by the worker or the career route, whichever sees it first.
+  pendingCareerJobId String?
+  pendingCareerMonth Int?
+  // The level quiz attempt in progress (routes/progression.ts): level, the
+  // shuffled option order per question, hearts left, current question, and
+  // mistakes so far. Null when no attempt is running.
+  levelQuizRun    Json?
+  // Salary is collected, not paid automatically: once per in-game month the
+  // player clicks Work at the Job Centre. This is the sim month
+  // (floor(simDay / 30)) last paid; -1 = never. A month not collected before
+  // it ends is lost.
+  salaryPaidMonth Int       @default(-1)
+  // Cars bought at the dealership (DEALER_CARS ids). Server-side, so a car is
+  // paid for once and owned on every device; which one is equipped stays a
+  // client preference.
+  ownedVehicles   String[]  @default([])
+
+  // ---- Tax year to date (financial year 1 April - 31 March) ----
+  // Filled as income arrives; the worker files the return when the year turns
+  // and resets them. taxYear is the year the current FY starts in; -1 = not
+  // started yet (set on the first day processed).
+  taxYear         Int       @default(-1)
+  fySalary        Int       @default(0)
+  fyTds           Int       @default(0)   // income tax already taken off payslips
+  fySavingsInterest Int     @default(0)
+  fyFdInterest    Int       @default(0)
+  fyGigIncome     Int       @default(0)
+  fyRentIncome    Int       @default(0)
+  fyStcg          Int       @default(0)   // net short-term gains (can be negative)
+  fyLtcg          Int       @default(0)   // net long-term gains (can be negative)
+  fyGains         Json?                   // each sale this year, for the return
+  // Tax a return found payable that cash and savings could not cover; taken
+  // from the next salary.
+  taxDue          Int       @default(0)
+  // A newly filed return the player has not opened yet (phone notification).
+  taxNoticeId     String?
 
   // Premium currency. Unlike coins these are not earned by the simulation --
   // they come from quiz streaks, achievements and daily rewards, so they stay a
@@ -728,4 +771,36 @@ model LlmCache {
   createdAt  DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+// A filed income tax return (one per financial year), created by the worker
+// when the year turns on 31 March. `details` holds the full computation the
+// ITR screen renders.
+model TaxReturn {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  taxYear       Int       // the year the FY starts in
+  label         String    // "FY 2030-31"
+  ackNo         String
+  filedAt       DateTime  // in-game date (31 March)
+
+  totalIncome   Int
+  incomeTax     Int
+  stcgTax       Int
+  ltcgTax       Int
+  totalTax      Int
+  tdsPaid       Int
+  balance       Int       // + payable, - refund
+  paidFromCash  Int       @default(0)
+  paidFromSavings Int     @default(0)
+  outstanding   Int       @default(0)
+  status        String    // "paid" | "refunded" | "outstanding" | "nil"
+  details       Json
+
+  createdAt     DateTime  @default(now())
+
+  @@unique([userId, taxYear])
+  @@index([userId, createdAt])
 }

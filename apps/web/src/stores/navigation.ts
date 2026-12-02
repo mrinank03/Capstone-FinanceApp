@@ -1,42 +1,33 @@
 /**
- * Navigation Store — which building markers the top-of-screen compass shows.
+ * Navigation Store — the one building the player is being guided to.
  *
- * Persisted to localStorage so the choice survives reloads.
+ * Picked from the Navigation panel in the bottom bar. While set, the same yellow
+ * beacon and edge arrow the tutorial uses point the way (NavigationPointer.tsx),
+ * and the target clears itself once the player arrives.
  *
- * Deliberately stores the HIDDEN ids rather than the visible ones: a building
- * added to BUILDING_CONFIG later then shows up by default instead of silently
- * missing because it wasn't in a previously-saved visible list.
+ * It used to hold a multi-select list of compass markers to hide. That list
+ * was dropped, and later so was the compass strip itself.
+ *
+ * Persisted to localStorage so a route survives a reload.
  */
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 interface NavigationState {
-    hiddenMarkers: string[];
-
-    isMarkerVisible: (buildingId: string) => boolean;
-    toggleMarker: (buildingId: string) => void;
-    showAll: () => void;
-    hideAll: (buildingIds: string[]) => void;
+    target: string | null;
+    setTarget: (buildingId: string | null) => void;
 }
 
 export const useNavigationStore = create<NavigationState>()(
     persist(
-        (set, get) => ({
-            hiddenMarkers: [],
-
-            isMarkerVisible: (buildingId) => !get().hiddenMarkers.includes(buildingId),
-
-            toggleMarker: (buildingId) => set((s) => ({
-                hiddenMarkers: s.hiddenMarkers.includes(buildingId)
-                    ? s.hiddenMarkers.filter((id) => id !== buildingId)
-                    : [...s.hiddenMarkers, buildingId],
-            })),
-
-            showAll: () => set({ hiddenMarkers: [] }),
-
-            hideAll: (buildingIds) => set({ hiddenMarkers: [...buildingIds] }),
+        (set) => ({
+            target: null,
+            setTarget: (buildingId) => set({ target: buildingId }),
         }),
-        { name: 'fincraft-navigation' },
+        {
+            name: 'fincraft-navigation-target',
+            partialize: (s) => ({ target: s.target }),
+        },
     ),
 );

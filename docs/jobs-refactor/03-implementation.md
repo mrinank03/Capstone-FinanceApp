@@ -217,3 +217,14 @@ panel. No React state changes per frame.
 `JobWorld` sets that to `round.walkSpeed / 5` while the dog is on the lead.
 The walk speed comes from the server round, so the client and the "too fast"
 check agree.
+
+## Gigs vs career (FIN-12-NNN, fixes 8-9)
+
+Fix 8 briefly ran the monthly salary through this gig engine. Fix 9 reverted
+that: `routes/jobs.ts`, `JobsApp.tsx`, `ActiveJobHUD.tsx` and
+`stores/activeJob.ts` are back exactly as they were before fix 8. Gigs are side
+income, phone only, and unchanged.
+
+Salary now comes from a separate career system (`careers.ts`,
+`routes/career.ts`, `components/career/`). The Job Centre building opens that
+system, not the Gigs app.

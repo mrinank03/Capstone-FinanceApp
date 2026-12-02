@@ -1,6 +1,6 @@
 import { useRef, useMemo, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html, useGLTF, Clone } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridToWorld, isWalkableWorld, isDrivableWorld } from './config';
 import { jobWorld } from '../stores/activeJob';
@@ -9,7 +9,8 @@ import { TELEPORT_EVENT } from './navigation';
 import { playerPosition } from './playerPosition';
 import { cameraModeState } from './cameraMode';
 import { fuelState, depleteFuel, EMPTY_SPEED_FACTOR } from './fuelState';
-import { modelUrl } from './assets';
+import { VEHICLE_LOOKS } from './cosmetics';
+import CarBody from './CarBody';
 import { useCustomizationStore } from '../stores/customization';
 import AvatarModel from './AvatarModel';
 
@@ -21,6 +22,12 @@ import AvatarModel from './AvatarModel';
 // (CITY_WALK_SPEED, CITY_DRIVE_SPEED, DOG_WALK_SPEED) are tuned to these.
 const WALK_SPEED = 5;
 const DRIVE_SPEED = 11;
+/** Top driving speed for the equipped car: its dealership speed boost on top of
+ *  DRIVE_SPEED, cut back when the tank is empty. */
+function carTopSpeed(speedBoost: number): number {
+    const top = DRIVE_SPEED * (1 + speedBoost);
+    return fuelState.fuel > 0 ? top : top * EMPTY_SPEED_FACTOR;
+}
 const MAX_STEP_DELTA = 0.05; // clamp so a backgrounded tab can't tunnel through walls
 // Radians/second the vehicle's heading is allowed to change by. On foot the
 // avatar snaps straight to its new heading every frame — a pedestrian
@@ -73,148 +80,6 @@ const AVATAR_SCALE = PLAYER_SCALE;
 const NAMETAG_HEIGHT_ON_FOOT = 1.05; // just above the 0.787-tall avatar
 const NAMETAG_HEIGHT_DRIVING = 0.95; // just above the 0.65-tall car
 
-// Vehicle colours (id -> paint). Geometry is procedural below, except where
-// `model` names a kit GLB instead — the F1 car is a real open-wheel shape
-// that the boxy procedural body can't fake, so it uses the Car Kit's own
-// race.glb (same kit every other vehicle in the city, traffic included,
-// already comes from) rather than another hand-built primitive stack.
-// The Indian-market cars (Alto through Fortuner) each get a real kit model
-// rather than the recoloured procedural box the original six use — a hatch,
-// a sedan and a full-size SUV don't read as different cars from the same
-// body shape in three different paints the way real ones do. Matched to the
-// closest shape the Car Kit actually has, not a literal replica: Thar Roxx in
-// particular has no true off-roader in the kit, so it borrows the van's
-// boxier silhouette rather than the same suv.glb Seltos and Fortuner use.
-const VEHICLE_DEFS: Record<string, { color: string; name: string; model?: string }> = {
-    'alto':         { color: '#dc2626', name: 'Maruti Alto' }, // AltoBody below, not a kit model
-    'dzire':        { color: '#94a3b8', name: 'Maruti Dzire', model: 'cars/sedan.glb' },
-    'red-sedan':    { color: '#ef4444', name: 'Red Sedan' },
-    'honda-city':   { color: '#1e293b', name: 'Honda City', model: 'cars/sedan-sports.glb' },
-    'blue-suv':     { color: '#3b82f6', name: 'Blue SUV' },
-    'green-truck':  { color: '#22c55e', name: 'Green Truck' },
-    'gold-sports':  { color: '#f59e0b', name: 'Gold Sports Car' },
-    'seltos':       { color: '#f97316', name: 'Kia Seltos', model: 'cars/suv.glb' },
-    'purple-limo':  { color: '#8b5cf6', name: 'Purple Limo' },
-    'thar-roxx':    { color: '#15803d', name: 'Mahindra Thar Roxx', model: 'cars/van.glb' },
-    'black-super':  { color: '#1e293b', name: 'Black Supercar' },
-    'fortuner':     { color: '#78716c', name: 'Toyota Fortuner', model: 'cars/suv-luxury.glb' },
-    'f1-car':       { color: '#dc2626', name: 'F1 Race Car', model: 'cars/race.glb' },
-};
-
-// The Alto specifically — not the shared Vehicle3D box below. A reference
-// photo was asked for at one point; that was a paid, watermarked Hum3D stock
-// render, not something with a license to bring into this project, so this
-// is a from-scratch procedural body instead of a copy of it. What it does
-// take from the photo is the *silhouette*: a short nose, a tall greenhouse
-// that runs almost the full length of the car rather than being set back
-// like a sedan's, and small wheels — genuinely boxier and stubbier than the
-// shared Vehicle3D shape every other non-GLB vehicle in the dealership uses,
-// which was the actual point of asking for it to look different.
-function AltoBody({ color }: { color: string }) {
-    return (
-        <group scale={VEHICLE_SCALE} rotation={[0, -Math.PI / 2, 0]}>
-            {/* Lower body — short and tall rather than long and low */}
-            <mesh position={[0, 0.13, 0]} castShadow>
-                <boxGeometry args={[0.72, 0.16, 0.42]} />
-                <meshStandardMaterial color={color} metalness={0.35} roughness={0.35} />
-            </mesh>
-            {/* Greenhouse — spans most of the body, not set back toward the
-                rear the way Vehicle3D's sedan cabin is. */}
-            <mesh position={[-0.02, 0.34, 0]} castShadow>
-                <boxGeometry args={[0.5, 0.24, 0.38]} />
-                <meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.15} />
-            </mesh>
-            {/* Grille */}
-            <mesh position={[0.35, 0.09, 0]}>
-                <boxGeometry args={[0.03, 0.1, 0.3]} />
-                <meshStandardMaterial color="#1e293b" roughness={0.7} />
-            </mesh>
-            {[[-0.24, 0.055, 0.2], [-0.24, 0.055, -0.2], [0.24, 0.055, 0.2], [0.24, 0.055, -0.2]].map((pos, i) => (
-                <mesh key={`w-${i}`} position={pos as [number, number, number]} rotation={[Math.PI / 2, 0, 0]}>
-                    <cylinderGeometry args={[0.065, 0.065, 0.05, 8]} />
-                    <meshStandardMaterial color="#1e293b" />
-                </mesh>
-            ))}
-            <mesh position={[0.36, 0.14, 0.17]}>
-                <sphereGeometry args={[0.028, 6, 6]} />
-                <meshBasicMaterial color="#fef08a" />
-            </mesh>
-            <mesh position={[0.36, 0.14, -0.17]}>
-                <sphereGeometry args={[0.028, 6, 6]} />
-                <meshBasicMaterial color="#fef08a" />
-            </mesh>
-            <mesh position={[-0.36, 0.14, 0.17]}>
-                <sphereGeometry args={[0.028, 6, 6]} />
-                <meshBasicMaterial color="#ef4444" />
-            </mesh>
-            <mesh position={[-0.36, 0.14, -0.17]}>
-                <sphereGeometry args={[0.028, 6, 6]} />
-                <meshBasicMaterial color="#ef4444" />
-            </mesh>
-        </group>
-    );
-}
-
-// Procedural 3D car. When a vehicle is equipped the player *becomes* the car —
-// the avatar is hidden and this is drawn centred on the player's position
-// rather than parked alongside them.
-function Vehicle3D({ color }: { color: string }) {
-    return (
-        // The body is modelled long-axis along X with the headlights at +X, but
-        // the group's yaw is computed as atan2(dir.x, dir.z), which orients a
-        // +Z-facing model. Without this quarter turn the car drives sideways.
-        <group scale={VEHICLE_SCALE} rotation={[0, -Math.PI / 2, 0]}>
-            <mesh position={[0, 0.15, 0]} castShadow>
-                <boxGeometry args={[0.9, 0.15, 0.45]} />
-                <meshStandardMaterial color={color} metalness={0.4} roughness={0.3} />
-            </mesh>
-            <mesh position={[0.05, 0.32, 0]} castShadow>
-                <boxGeometry args={[0.45, 0.2, 0.4]} />
-                <meshStandardMaterial color="#e2e8f0" metalness={0.6} roughness={0.2} />
-            </mesh>
-            {[[-0.3, 0.06, 0.24], [-0.3, 0.06, -0.24], [0.3, 0.06, 0.24], [0.3, 0.06, -0.24]].map((pos, i) => (
-                <mesh key={`w-${i}`} position={pos as [number, number, number]} rotation={[Math.PI / 2, 0, 0]}>
-                    <cylinderGeometry args={[0.07, 0.07, 0.05, 8]} />
-                    <meshStandardMaterial color="#1e293b" />
-                </mesh>
-            ))}
-            <mesh position={[0.45, 0.18, 0.15]}>
-                <sphereGeometry args={[0.03, 6, 6]} />
-                <meshBasicMaterial color="#fef08a" />
-            </mesh>
-            <mesh position={[0.45, 0.18, -0.15]}>
-                <sphereGeometry args={[0.03, 6, 6]} />
-                <meshBasicMaterial color="#fef08a" />
-            </mesh>
-            <mesh position={[-0.45, 0.18, 0.15]}>
-                <sphereGeometry args={[0.03, 6, 6]} />
-                <meshBasicMaterial color="#ef4444" />
-            </mesh>
-            <mesh position={[-0.45, 0.18, -0.15]}>
-                <sphereGeometry args={[0.03, 6, 6]} />
-                <meshBasicMaterial color="#ef4444" />
-            </mesh>
-        </group>
-    );
-}
-
-// GLB-backed vehicle — currently only the F1 car (see VEHICLE_DEFS' `model`).
-// CAR_SCALE rather than VEHICLE_SCALE: that constant was hand-tuned to match
-// the *procedural* box body above against the traffic; a real kit model needs
-// the same scale every other kit car in the city already uses (traffic
-// included, see Props.tsx's DrivingCar) so it doesn't show up oddly sized
-// next to them. No extra rotation either, for the same reason the traffic
-// cars don't need any — the kit's own models are already authored facing the
-// convention the outer group's yaw expects; that need only existed for the
-// hand-built box above.
-function GltfVehicle({ model }: { model: string }) {
-    const { scene } = useGLTF(modelUrl(model));
-    useMemo(() => {
-        scene.traverse((c: any) => { if (c.isMesh) c.castShadow = true; });
-    }, [scene]);
-    return <Clone object={scene} scale={CAR_SCALE} />;
-}
-
 interface PlayerCharacterProps {
     startCol?: number;
     startRow?: number;
@@ -250,7 +115,7 @@ export default function PlayerCharacter({
     const rightVec = useRef(new THREE.Vector3());
     const moveVec = useRef(new THREE.Vector3());
 
-    const equippedVehicle = useMemo(() => (vehicle ? VEHICLE_DEFS[vehicle] : null), [vehicle]);
+    const equippedVehicle = useMemo(() => (vehicle ? VEHICLE_LOOKS[vehicle] ?? null : null), [vehicle]);
     const equipVehicle = useCustomizationStore((s) => s.equipVehicle);
 
     // Track raw key state only — the movement itself is resolved in the frame
@@ -322,7 +187,7 @@ export default function PlayerCharacter({
             // movement and collision code as the other modes, below.
             const upInput = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
             const rightInput = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
-            const maxForward = fuelState.fuel > 0 ? DRIVE_SPEED : DRIVE_SPEED * EMPTY_SPEED_FACTOR;
+            const maxForward = carTopSpeed(equippedVehicle?.speedBoost ?? 0);
 
             let targetSpeed = 0;
             if (upInput !== 0 || rightInput !== 0) {
@@ -370,7 +235,7 @@ export default function PlayerCharacter({
             // Running on empty slows the car rather than stopping it dead —
             // stalling outright could strand the player somewhere they can
             // never crawl back to the pump from.
-            const maxForward = fuelState.fuel > 0 ? DRIVE_SPEED : DRIVE_SPEED * EMPTY_SPEED_FACTOR;
+            const maxForward = carTopSpeed(equippedVehicle?.speedBoost ?? 0);
             const maxReverse = maxForward * VEHICLE_REVERSE_FACTOR;
 
             if (throttleInput !== 0) {
@@ -520,11 +385,7 @@ export default function PlayerCharacter({
             {/* Driving replaces the character rather than adding to them, so the
                 avatar is unmounted while a vehicle is equipped. */}
             {equippedVehicle
-                ? (vehicle === 'alto'
-                    ? <AltoBody color={equippedVehicle.color} />
-                    : equippedVehicle.model
-                        ? <GltfVehicle model={equippedVehicle.model} />
-                        : <Vehicle3D color={equippedVehicle.color} />)
+                ? <CarBody style={equippedVehicle.style} color={equippedVehicle.color} metalness={equippedVehicle.metalness} scale={VEHICLE_SCALE} />
                 : (
                     <group scale={AVATAR_SCALE}>
                         <AvatarModel

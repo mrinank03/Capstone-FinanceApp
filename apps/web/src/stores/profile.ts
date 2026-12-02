@@ -42,7 +42,7 @@ export interface Profile {
         interestEarned: number;
     };
     activity: {
-        hearts: number;
+        monthlyQuiz: 'locked' | 'done' | 'ready';
         activeDays: number;
         simDay: number;
         simTime: string;
