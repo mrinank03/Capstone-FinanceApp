@@ -57,34 +57,31 @@ const openFDSchema = z.object({
 
 /**
  * GET /api/invest/assets
- * Get all available assets (filtered by user level)
+ * Every tradeable asset, each marked with whether the player's curriculum level
+ * lets them buy it. Locked assets are still listed so the market shows what is
+ * coming, the same way locked panels explain themselves.
  */
 router.get('/assets', authenticate, asyncHandler(async (req, res) => {
     const userId = req.user!.id;
-    
-    // Get user's game state to check level
+
     const gameState = await prisma.gameState.findUnique({
         where: { userId },
     });
 
     const userLevel = gameState?.level || 1;
+    const financeLevel = gameState?.financeLevel ?? 0;
     const category = req.query.category as string | undefined;
 
-    const whereClause: any = { 
-        isActive: true,
-        // Remove level filter to show all assets (including locked ones)
-    };
-
-    if (category) {
-        whereClause.category = category;
-    }
-
-    // Fetch all tradeable assets (not FDs)
-    const tradeableCategories = ['stock', 'commodity', 'crypto', 'bond', 'mutual_fund'];
-    whereClause.category = { in: tradeableCategories };
+    // Everything the market sells. Fixed deposits are opened at the bank. Index
+    // funds were missing from this list, which left the Level 5 "buy an index
+    // fund" objective with nothing to buy.
+    const tradeableCategories = ['index_fund', 'mutual_fund', 'commodity', 'stock', 'bond', 'crypto'];
 
     const assets = await prisma.asset.findMany({
-        where: whereClause,
+        where: {
+            isActive: true,
+            category: category && tradeableCategories.includes(category) ? category : { in: tradeableCategories },
+        },
         orderBy: [
             { category: 'asc' },
             { unlockLevel: 'asc' },
@@ -92,10 +89,12 @@ router.get('/assets', authenticate, asyncHandler(async (req, res) => {
         ],
     });
 
-    // Add lock status to each asset
+    // Locked by the curriculum, as POST /buy decides it, not by Asset.unlockLevel,
+    // which is keyed to XP.
     const assetsWithLockStatus = assets.map(asset => ({
         ...asset,
-        isLocked: asset.unlockLevel > userLevel,
+        isLocked: !canTradeCategory(financeLevel, asset.category),
+        requiredLevel: ASSET_CATEGORY_MIN_LEVEL[asset.category] ?? 0,
     }));
 
     res.json({
