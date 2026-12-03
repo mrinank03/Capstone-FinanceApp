@@ -2,8 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './stores/auth';
 
 // Pages
-import Login from './pages/Login';
-import Register from './pages/Register';
+import Landing from './pages/Landing';
 import ParentDashboard from './pages/ParentDashboard';
 
 // Layouts
@@ -33,8 +32,8 @@ function App() {
         <BrowserRouter>
             <Routes>
                 {/* Public routes */}
-                <Route path="/login" element={<Login />} />
-                <Route path="/register" element={<Register />} />
+                <Route path="/login" element={<Landing />} />
+                <Route path="/register" element={<Landing initialMode="signup" />} />
 
                 {/* Game route — the primary isometric city experience */}
                 <Route

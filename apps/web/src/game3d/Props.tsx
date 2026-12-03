@@ -1071,46 +1071,6 @@ function DrivingCar({ cfg }: { cfg: typeof DRIVING_CARS[number] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Cartoon clouds drifting high above the city
-// ---------------------------------------------------------------------------
-const CLOUD_SPECS = [
-    { z: -16, y: 22, speed: 0.55, scale: 1.3, seed: 1 },
-    { z: -5,  y: 25, speed: 0.4,  scale: 1.6, seed: 2 },
-    { z: 6,   y: 23, speed: 0.65, scale: 1.1, seed: 3 },
-    { z: 15,  y: 26, speed: 0.35, scale: 1.7, seed: 4 },
-    { z: -10, y: 27, speed: 0.5,  scale: 1.4, seed: 5 },
-];
-
-function CloudPuff({ spec }: { spec: typeof CLOUD_SPECS[number] }) {
-    const ref = useRef<THREE.Group>(null);
-    useFrame((_, dt) => {
-        if (!ref.current) return;
-        ref.current.position.x += dt * spec.speed;
-        if (ref.current.position.x > 45) ref.current.position.x = -45;
-    });
-    const blobs = useMemo(() => [
-        { p: [0, 0, 0] as [number, number, number], s: 1 },
-        { p: [0.9, -0.1, 0.2] as [number, number, number], s: 0.7 },
-        { p: [-0.85, -0.15, -0.1] as [number, number, number], s: 0.65 },
-        { p: [0.3, 0.3, -0.2] as [number, number, number], s: 0.6 },
-    ], []);
-    return (
-        <group ref={ref} position={[-45 + spec.seed * 17, spec.y, spec.z]} scale={spec.scale}>
-            {blobs.map((b, i) => (
-                <mesh key={i} position={b.p} scale={[b.s * 1.5, b.s * 0.8, b.s]}>
-                    <sphereGeometry args={[1, 10, 10]} />
-                    <meshStandardMaterial color="#ffffff" transparent opacity={0.88} roughness={1} />
-                </mesh>
-            ))}
-        </group>
-    );
-}
-
-function Clouds() {
-    return <group>{CLOUD_SPECS.map((s, i) => <CloudPuff key={i} spec={s} />)}</group>;
-}
-
-// ---------------------------------------------------------------------------
 // Top-level Props renderer
 // ---------------------------------------------------------------------------
 function renderProp(p: PropConfig, i: number) {
@@ -1153,8 +1113,6 @@ export default function Props() {
                 artefact than a moment of overlap. Opposing headings sit on
                 opposite sides of the road, which hides most of it. */}
 
-            {/* Sky */}
-            <Clouds />
         </group>
     );
 }

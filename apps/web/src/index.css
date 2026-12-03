@@ -635,3 +635,22 @@
     scrollbar-width: none;
 }
 
+
+/* Landing page: login / sign-up panel pops in over the video */
+@keyframes landing-pop {
+    from { opacity: 0; transform: translateY(12px) scale(0.96); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.landing-pop {
+    animation: landing-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .landing-pop { animation: none; }
+}
+
+/* Photo mode (camera 4): hide the drei <Html> labels (building locks, the "You"
+   tag, job pins). drei mounts them on the Canvas's outer div, beside the inner
+   div that holds the <canvas>, so everything there but that div goes. */
+body.photo-mode .city-canvas > div:not(:has(> canvas)) {
+    display: none;
+}

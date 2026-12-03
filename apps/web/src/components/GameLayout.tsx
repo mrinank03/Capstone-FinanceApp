@@ -7,6 +7,7 @@ import CityCanvas from '../game3d/CityCanvas';
 import GameHUD from './hud/GameHUD';
 import BottomBar from './hud/BottomBar';
 import CameraModeHint from './hud/CameraModeHint';
+import { usePhotoMode } from '../game3d/cameraMode';
 import ActiveJobHUD from './hud/ActiveJobHUD';
 import StatusPanels from './hud/StatusPanels';
 import OverlayContainer from './overlays/OverlayContainer';
@@ -33,8 +34,10 @@ import { useNarratorStore } from '../stores/narrator';
  * `visibility` rather than pointer-events, because the pieces set
  * pointer-events-auto on themselves and would override an inherited `none`.
  */
-function HudSlot({ piece, children }: { piece: HudPiece; children: React.ReactNode }) {
-    const visible = useHudVisible(piece);
+function HudSlot({ piece, photo, children }: { piece: HudPiece; photo: boolean; children: React.ReactNode }) {
+    // Photo mode (camera 4) clears the screen for a clean shot; the camera panel
+    // stays so it can say how to get back.
+    const visible = useHudVisible(piece) && (!photo || piece === 'camera');
     return (
         <div
             style={{
@@ -51,6 +54,14 @@ function HudSlot({ piece, children }: { piece: HudPiece; children: React.ReactNo
 export default function GameLayout() {
     const [gameReady, setGameReady] = useState(false);
     const handleReady = useCallback(() => setGameReady(true), []);
+    const photo = usePhotoMode();
+
+    // The labels floating over buildings and the player are drei <Html> nodes
+    // beside the canvas, outside this tree; index.css hides them on this class.
+    useEffect(() => {
+        document.body.classList.toggle('photo-mode', photo);
+        return () => document.body.classList.remove('photo-mode');
+    }, [photo]);
     const refreshProperties = usePropertyStore((s) => s.refresh);
     const fetchProgression = useProgressionStore((s) => s.fetch);
     const heartbeat = useProgressionStore((s) => s.heartbeat);
@@ -110,16 +121,16 @@ export default function GameLayout() {
             {gameReady && (
                 <>
                     {/* Each piece fades in as the first-run tutorial introduces it. */}
-                    <HudSlot piece="top"><GameHUD /></HudSlot>
-                    <HudSlot piece="objectives"><ObjectiveTracker /></HudSlot>
-                    <HudSlot piece="camera"><CameraModeHint /></HudSlot>
-                    <HudSlot piece="phone"><Phone /></HudSlot>
-                    <HudSlot piece="status">
+                    <HudSlot photo={photo} piece="top"><GameHUD /></HudSlot>
+                    <HudSlot photo={photo} piece="objectives"><ObjectiveTracker /></HudSlot>
+                    <HudSlot photo={photo} piece="camera"><CameraModeHint /></HudSlot>
+                    <HudSlot photo={photo} piece="phone"><Phone /></HudSlot>
+                    <HudSlot photo={photo} piece="status">
                         <ActiveJobHUD />
                         <StatusPanels />
                         <FuelGauge />
                     </HudSlot>
-                    <HudSlot piece="bottom"><BottomBar /></HudSlot>
+                    <HudSlot photo={photo} piece="bottom"><BottomBar /></HudSlot>
                 </>
             )}
 
@@ -144,11 +155,11 @@ export default function GameLayout() {
                 </>
             )}
             {/* Free-roam route to the building picked in Navigation. */}
-            {gameReady && <NavigationPointer />}
+            {gameReady && !photo && <NavigationPointer />}
             {/* First-run tutorial (z-60): above everything it spotlights. */}
             {gameReady && <Tutorial />}
             {/* Going to work (z-80): the fade to black and "MONEY CREDITED". */}
-            {gameReady && <SalaryToast />}
+            {gameReady && !photo && <SalaryToast />}
         </div>
     );
 }

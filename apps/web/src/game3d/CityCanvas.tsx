@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Sky, Environment, Stars } from '@react-three/drei';
+import { PerspectiveCamera, Environment, Stars } from '@react-three/drei';
 import { EffectComposer, SMAA, Vignette, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { BUILDING_CONFIG, GREENERY_CONFIG } from './config';
@@ -17,7 +17,7 @@ import NPCs from './NPCs';
 import PlayerCharacter from './PlayerCharacter';
 import JobWorld from './JobWorld';
 import { playerPosition } from './playerPosition';
-import { cameraModeState } from './cameraMode';
+import { cameraModeState, usePhotoMode } from './cameraMode';
 import { tutorialWorld } from './tutorialWorld';
 import TutorialBeacon from './TutorialBeacon';
 import StreetLights from './StreetLights';
@@ -118,8 +118,29 @@ const VEHICLE_RECENTER_RATE = 2;
 const RECENTER_DELAY_MS = 1500;   // how long the mouse stays quiet before a car takes the view back
 const RECENTER_MIN_SPEED = 0.5;   // world units/second; a parked car leaves the view alone
 
+// -----------------------------------------------------------------------------
+// '4' photo — one fixed, hand-picked aerial of the whole island, for a clean
+// screenshot. It ignores the player entirely. Seen from the south-west, so the
+// sun (SUN_OFFSET, from the south-east) lights the buildings from the side and
+// their shadows give the blocks depth instead of being hidden behind them.
+// CityCanvas pushes the fog and the far plane out while it is live, and
+// SunLight widens its shadow box to cover the whole city.
+// The wheel zooms along the view line.
+// -----------------------------------------------------------------------------
+const PHOTO_TARGET = new THREE.Vector3(0, 0, 4);
+const PHOTO_YAW = -0.55;          // radians from due south, negative = towards the west
+const PHOTO_PITCH = 0.62;         // radians above the horizon (~36 degrees)
+const PHOTO_DISTANCE = 80;
+const PHOTO_ZOOM_MIN = 0.45;
+const PHOTO_ZOOM_MAX = 1.5;
+const PHOTO_FAR = 400;
+const PHOTO_FOG_NEAR = 120;
+const PHOTO_FOG_FAR = 320;
+const DEFAULT_FAR = 120;          // matches the PerspectiveCamera below
+
 function FollowCamera() {
     const camera = useThree((s) => s.camera);
+    const photoZoom = useRef(1);
     const domElement = useThree((s) => s.gl.domElement);
     const dolly = useRef(1);
     const chaseDistance = useRef(CHASE_DISTANCE_DEFAULT);
@@ -137,7 +158,13 @@ function FollowCamera() {
     useEffect(() => {
         const onWheel = (e: WheelEvent) => {
             e.preventDefault();
-            if (cameraModeState.mode === 'fixed') {
+            if (cameraModeState.mode === 'photo') {
+                photoZoom.current = THREE.MathUtils.clamp(
+                    photoZoom.current * (e.deltaY > 0 ? 1.06 : 0.94),
+                    PHOTO_ZOOM_MIN,
+                    PHOTO_ZOOM_MAX,
+                );
+            } else if (cameraModeState.mode === 'fixed') {
                 dolly.current = THREE.MathUtils.clamp(
                     dolly.current * (e.deltaY > 0 ? 1.08 : 0.92),
                     MIN_DOLLY,
@@ -180,8 +207,8 @@ function FollowCamera() {
         };
         const onKeyDown = (e: KeyboardEvent) => {
             if (isTyping()) return;
-            if (e.key === '1' || e.key === '2' || e.key === '3') {
-                cameraModeState.mode = e.key === '1' ? 'fixed' : e.key === '2' ? 'chase' : 'chaseFree';
+            if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+                cameraModeState.mode = e.key === '1' ? 'fixed' : e.key === '2' ? 'chase' : e.key === '3' ? 'chaseFree' : 'photo';
                 cameraModeState.cursor = false;
                 syncCursor();
             }
@@ -251,7 +278,17 @@ function FollowCamera() {
     // steady instead of floaty.
     useFrame((_, delta) => {
         const mode = cameraModeState.mode;
-        if (mode === 'chase' || mode === 'chaseFree') {
+
+        if (mode === 'photo') {
+            const d = PHOTO_DISTANCE * photoZoom.current;
+            const flat = d * Math.cos(PHOTO_PITCH);
+            camera.position.set(
+                PHOTO_TARGET.x + flat * Math.sin(PHOTO_YAW),
+                PHOTO_TARGET.y + d * Math.sin(PHOTO_PITCH),
+                PHOTO_TARGET.z + flat * Math.cos(PHOTO_YAW),
+            );
+            camera.lookAt(PHOTO_TARGET);
+        } else if (mode === 'chase' || mode === 'chaseFree') {
             const dt = Math.min(delta, 0.1);
 
             const speed = Math.hypot(
@@ -323,6 +360,9 @@ function FollowCamera() {
 const SUN_OFFSET = new THREE.Vector3(16, 24, 11);
 const SHADOW_HALF_SIZE = 18;
 const SHADOW_MAX_DRIFT = 0.4;
+// Photo mode: one shadow box over the whole island instead of the player's patch.
+const PHOTO_SHADOW_HALF_SIZE = 46;
+const PHOTO_SHADOW_FAR = 140;
 const LIGHT_FORWARD = SUN_OFFSET.clone().negate().normalize();
 const LIGHT_RIGHT = LIGHT_FORWARD.clone().cross(THREE.Object3D.DEFAULT_UP).normalize();
 const LIGHT_UP = LIGHT_RIGHT.clone().cross(LIGHT_FORWARD);
@@ -352,8 +392,22 @@ function SunLight({ mapSize, color, intensity }: { mapSize: number; color: strin
         const target = targetRef.current;
         if (!light || !target) return;
 
-        const texel = (SHADOW_HALF_SIZE * 2) / Math.max(mapSize, 1);
-        _focus.set(playerPosition.x, 0, playerPosition.z);
+        const photo = cameraModeState.mode === 'photo';
+        const half = photo ? PHOTO_SHADOW_HALF_SIZE : SHADOW_HALF_SIZE;
+        const cam = light.shadow.camera;
+        if (cam.right !== half) {
+            cam.left = -half;
+            cam.right = half;
+            cam.top = half;
+            cam.bottom = -half;
+            cam.far = photo ? PHOTO_SHADOW_FAR : 80;
+            cam.updateProjectionMatrix();
+            gl.shadowMap.needsUpdate = true;
+        }
+
+        const texel = (half * 2) / Math.max(mapSize, 1);
+        if (photo) _focus.set(PHOTO_TARGET.x, 0, PHOTO_TARGET.z);
+        else _focus.set(playerPosition.x, 0, playerPosition.z);
         const u = _focus.dot(LIGHT_RIGHT);
         const v = _focus.dot(LIGHT_UP);
         _focus.addScaledVector(LIGHT_RIGHT, Math.round(u / texel) * texel - u);
@@ -400,7 +454,7 @@ function SunLight({ mapSize, color, intensity }: { mapSize: number; color: strin
 // -----------------------------------------------------------------------------
 const LOOKS = {
     day: {
-        background: '#abdcf0', fog: '#c6e4f4', fogNear: 38, fogFar: 105,
+        background: '#c6e4f4', fog: '#c6e4f4', fogNear: 38, fogFar: 105, zenith: '#6fb6e6',
         ambient: 0.38, hemiSky: '#dceefb', hemiGround: '#5c7d4b', hemi: 0.42,
         sun: '#fff2d4', sunIntensity: 2.5, env: 0.55,
         saturation: 0.14, brightness: 0.015, contrast: 0.06, vignette: 0.26,
@@ -412,6 +466,57 @@ const LOOKS = {
         saturation: -0.05, brightness: -0.06, contrast: 0.12, vignette: 0.55,
     },
 } as const;
+
+/**
+ * Daytime sky: a plain vertical gradient on a sphere that rides with the camera.
+ * Its horizon is exactly the fog colour, so wherever the fogged sea meets the
+ * sky there is no seam. drei's <Sky> had a near-white horizon of its own, and
+ * whenever a zoomed-out camera saw past the fog it showed as a white strip.
+ * Drawn first, without depth, so its small radius never hides anything.
+ */
+const SKY_VERTEX = `
+varying vec3 vDir;
+void main() {
+    vDir = normalize(position);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const SKY_FRAGMENT = `
+uniform vec3 horizon;
+uniform vec3 zenith;
+varying vec3 vDir;
+void main() {
+    float t = smoothstep(0.0, 0.55, vDir.y);
+    gl_FragColor = vec4(mix(horizon, zenith, t), 1.0);
+    // Same output conversion as the fogged meshes, or the horizon would not
+    // match the fog colour exactly.
+    #include <colorspace_fragment>
+}`;
+
+function GradientSky({ horizon, zenith }: { horizon: string; zenith: string }) {
+    const mesh = useRef<THREE.Mesh>(null);
+    const uniforms = useRef({ horizon: { value: new THREE.Color() }, zenith: { value: new THREE.Color() } });
+    uniforms.current.horizon.value.set(horizon);
+    uniforms.current.zenith.value.set(zenith);
+    useFrame(({ camera }) => {
+        if (!mesh.current) return;
+        mesh.current.position.copy(camera.position);
+        mesh.current.updateMatrixWorld();
+    });
+    return (
+        <mesh ref={mesh} renderOrder={-1} frustumCulled={false}>
+            <sphereGeometry args={[10, 32, 16]} />
+            <shaderMaterial
+                uniforms={uniforms.current}
+                vertexShader={SKY_VERTEX}
+                fragmentShader={SKY_FRAGMENT}
+                side={THREE.BackSide}
+                depthWrite={false}
+                depthTest={false}
+                fog={false}
+            />
+        </mesh>
+    );
+}
 
 /** Stars that travel with the camera, so the far plane never clips them. */
 function NightSky() {
@@ -493,6 +598,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
     const preset = GRAPHICS_PRESETS[quality];
     const night = useGraphicsStore((s) => s.night);
     const look = night ? LOOKS.night : LOOKS.day;
+    const photo = usePhotoMode();
 
     useEffect(() => {
         setMounted(true);
@@ -505,6 +611,7 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
     return (
         <div className={`w-full h-full ${night ? 'bg-slate-950' : 'bg-sky-200'}`}>
             <Canvas
+                className="city-canvas"
                 shadows
                 // EffectComposer switches tone mapping off for as long as it is
                 // mounted, so `flat` is what the city has always been rendered
@@ -524,29 +631,33 @@ export default function CityCanvas({ onReady }: { onReady: () => void }) {
                         position={[CAM_OFFSET.x, CAM_OFFSET.y, CAM_OFFSET.z]}
                         fov={CAM_FOV}
                         near={0.5}
-                        far={120}
+                        far={photo ? PHOTO_FAR : DEFAULT_FAR}
                     />
                     <FollowCamera />
 
                     {/* Sky, horizon & fog — ocean fades into the sky colour. Fog
-                        is solid by 105, so `far` stops just past it; Sky pins its
-                        own depth to the far plane and is not clipped by it. */}
+                        is solid by 105, so `far` stops just past it. Photo mode
+                        pushes both out so the whole island is clear. */}
                     <color attach="background" args={[look.background]} />
                     {night ? (
                         <NightSky />
                     ) : (
-                        <Sky distance={1200} sunPosition={[50, 32, 28]} turbidity={3} rayleigh={0.5} mieCoefficient={0.004} mieDirectionalG={0.8} />
+                        <GradientSky horizon={LOOKS.day.fog} zenith={LOOKS.day.zenith} />
                     )}
                     {/* Pulled in from 62/140: at ground level the haze now reads as
                         real aerial depth and softens the island's edge. */}
-                    <fog attach="fog" args={[look.fog, look.fogNear, look.fogFar]} />
+                    <fog
+                        attach="fog"
+                        args={[look.fog, photo ? PHOTO_FOG_NEAR : look.fogNear, photo ? PHOTO_FOG_FAR : look.fogFar]}
+                    />
 
                     {/* Low ambient + strong warm sun = real contrast & grounded shadows */}
                     <ambientLight intensity={look.ambient} />
                     <hemisphereLight args={[look.hemiSky, look.hemiGround, look.hemi]} />
                     <SunLight key={`sun-${quality}`} mapSize={preset.shadowMapSize} color={look.sun} intensity={look.sunIntensity} />
                     {night && <PlayerLantern />}
-                    <Environment preset="city" environmentIntensity={look.env} />
+                    {/* Same HDR as drei's "city" preset, served locally: the githack CDN now redirects and the browser fetch fails, which crashes the whole canvas. */}
+                    <Environment files="/assets/hdri/potsdamer_platz_1k.hdr" environmentIntensity={look.env} />
 
 
                     {/* World */}

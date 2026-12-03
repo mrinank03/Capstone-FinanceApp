@@ -1,0 +1,2 @@
+# Raw source footage is too big for git; only the encoded hero.* files belong here.
+*.mov
